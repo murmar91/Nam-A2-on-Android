@@ -6,7 +6,15 @@
 Dentro ci sono ampli e pedali catturati con **Neural Amp Modeler (NAM)**, una pedaliera di effetti, l'accordatore, basi con controllo di velocità e tonalità, un registratore multitraccia (che ti salva anche la chitarra pulita) e i video con l'audio diretto dell'app. Ti servono solo una scheda audio USB e un paio di cuffie.
 
 È gratis, open source, senza account, senza pubblicità e senza nessuno che spia quello che fai. Perfetto per suonare in cuffia la sera, provare un assolo rallentato, buttare giù un'idea al volo o portarti dietro un rig tascabile.
-.
+
+**Scarica l'app:** [ultima versione (APK)](https://github.com/murmar91/Nam-A2-on-Android/releases/latest) · Android 10 o successivo
+
+<p align="center">
+  <img src="docs/screenshots/board.jpg" width="300" alt="Pagina Board: i 18 blocchi della pedaliera, preset e scene">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/live.jpg" width="300" alt="Modalità Live: manopole del modello NAM e pedali grandi">
+</p>
+<p align="center"><em>Board: pedaliera a blocchi, preset e scene · Live: manopole del NAM e pedali grandi da suonare</em></p>
 
 ```
 IN ─► Ingresso ─► [ pedalboard: 18 blocchi nell'ordine che vuoi ] ─► Master ─► (+ base del player) ─► Limiter ─► OUT
@@ -138,7 +146,7 @@ Nam-A2-on-Android/
 ├── .github/workflows/android.yml     CI: test su PC e della logica Kotlin; APK di debug solo su richiesta
 ├── scripts/setup_deps.sh             scarica NAM Core v0.6.0 + Eigen + Signalsmith Stretch/Linear
 ├── scripts/fetch_fonts.sh            scarica i font dell'interfaccia (Big Shoulders, Atkinson Hyperlegible Next)
-├── docs/                             decisioni tecniche e design dell'interfaccia
+├── docs/                             decisioni tecniche, design dell'interfaccia, screenshot (docs/screenshots/)
 ├── LICENSE / THIRD_PARTY_NOTICES.md  licenza MIT del progetto e componenti di terze parti
 ├── tests/check_strings.py            verifica i testi: stesse chiavi e segnaposto in inglese e italiano, argomenti di ogni T.s(...)
 ├── tests/check_params.py             verifica parametri, blocchi, statistiche, stato player, accordatore e funzioni JNI Kotlin <-> C++
