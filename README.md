@@ -131,6 +131,7 @@ Nam-A2-on-Android/
 ├── scripts/setup_deps.sh             scarica NAM Core v0.6.0 + Eigen + Signalsmith Stretch/Linear
 ├── scripts/fetch_fonts.sh            scarica i font dell'interfaccia (Big Shoulders, Atkinson Hyperlegible Next)
 ├── docs/                             decisioni tecniche e design dell'interfaccia
+├── LICENSE / THIRD_PARTY_NOTICES.md  licenza MIT del progetto e componenti di terze parti
 ├── tests/check_strings.py            verifica i testi: stesse chiavi e segnaposto in inglese e italiano, argomenti di ogni T.s(...)
 ├── tests/check_params.py             verifica parametri, blocchi, statistiche, stato player, accordatore e funzioni JNI Kotlin <-> C++
 ├── tests/host/                       test numerici del motore e del player (PC, anche con sanitizer)
@@ -311,8 +312,12 @@ A volte il servizio audio di Android si blocca mentre apre una scheda USB (visto
 - Ricampionamento dedicato per dispositivi che non supportano 48 kHz.
 - **iOS / macOS**: `EffectChain`, `NamSlot` e `dsp/` sono C++ portabile senza dipendenze Android. Basta sostituire `AudioEngine` con una render callback Core Audio (`AVAudioEngine` / AudioUnit) e scrivere la UI in SwiftUI; in alternativa Compose Multiplatform per condividere anche l'interfaccia.
 
+## Licenza
+Il codice dell'app è distribuito con licenza **MIT**: vedi [`LICENSE`](LICENSE). I file e le librerie di terze parti
+restano sotto la loro licenza: elenco e testi in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
 ## Licenze di terze parti
-NeuralAmpModelerCore — MIT (include il modello `A2.nam` di serie, MIT, in `app/src/main/assets/factory/`) · Eigen — MPL 2.0 · Oboe — Apache 2.0 · Signalsmith Stretch e Signalsmith Linear — MIT · Big Shoulders, Big Shoulders Stencil e Atkinson Hyperlegible Next — SIL Open Font License 1.1 (scaricati con le licenze in `app/src/main/assets/fonts/`). Gli effetti sono codice originale del progetto (i coefficienti half-band sono calcolati con l'algoritmo pubblico di Valenzuela–Constantinides, lo stesso di HIIR, WTFPL).
+NeuralAmpModelerCore — MIT (include il modello `A2.nam` di serie, MIT, in `app/src/main/assets/factory/`) · Eigen — MPL 2.0 · Oboe — Apache 2.0 · Signalsmith Stretch e Signalsmith Linear — MIT · NeuralAudio (NAM parametrici) — MIT, con math_approx — BSD 3-Clause · Big Shoulders, Big Shoulders Stencil e Atkinson Hyperlegible Next — SIL Open Font License 1.1 (scaricati con le licenze in `app/src/main/assets/fonts/`). Gli effetti sono codice originale del progetto (i coefficienti half-band sono calcolati con l'algoritmo pubblico di Valenzuela–Constantinides, lo stesso di HIIR, WTFPL).
 
 ## Firma dell'APK
 
