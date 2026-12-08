@@ -1,0 +1,274 @@
+package org.nama2.android.rig
+
+import org.nama2.android.Block
+import org.nama2.android.Param
+import java.io.File
+import java.util.UUID
+import kotlin.math.roundToInt
+import org.nama2.android.R
+import org.nama2.android.T
+
+/** Lettura/scrittura dei parametri del motore senza passare dalle regole di [Rig.setParam]. */
+interface ParamAccess {
+    fun param(id: Int): Float
+    fun setParamRaw(id: Int, value: Float)
+}
+
+/** Ciò che [Rig] chiede all'app: ordine della pedalboard e modelli NAM caricati. */
+interface RigHost : ParamAccess {
+    fun currentOrder(): List<Int>
+    fun applyOrder(order: List<Int>)
+    /** Modelli caricati: [{slot, uri, name, full}]. */
+    fun modelsSnapshot(): List<Map<String, Any?>>
+    fun applyModels(models: List<Map<String, Any?>>)
+}
+
+/**
+ * Valori separati per ogni "tipo" di un effetto (Overdrive, Fuzz, … / Clean, Treble, …):
+ * cambiando tipo i valori del precedente vengono messi da parte e quelli del nuovo ripristinati
+ * (predefiniti se il tipo non è mai stato usato). I valori del tipo attivo stanno nei parametri.
+ */
+class TypeMemory(val typeParam: Int, val valueParams: List<Int>) {
+    private val saved = HashMap<Int, FloatArray>()
+
+    fun currentType(p: ParamAccess) = p.param(typeParam).roundToInt()
+
+    fun switchType(p: ParamAccess, newType: Int) {
+        val old = currentType(p)
+        if (old == newType) return
+        saved[old] = FloatArray(valueParams.size) { p.param(valueParams[it]) }
+        p.setParamRaw(typeParam, newType.toFloat())
+        val v = saved[newType]
+        valueParams.forEachIndexed { i, id -> p.setParamRaw(id, v?.getOrNull(i) ?: Param.DEFAULTS[id]) }
+    }
+
+    /** Tutti i tipi, compreso quello attivo (letto dai parametri). */
+    fun snapshot(p: ParamAccess): Map<String, Any?> {
+        val all = HashMap(saved)
+        all[currentType(p)] = FloatArray(valueParams.size) { p.param(valueParams[it]) }
+        return all.entries.sortedBy { it.key }.associate { (t, v) ->
+            t.toString() to valueParams.indices.associate { i -> valueParams[i].toString() to v[i].toDouble() }
+        }
+    }
+
+    /** Sostituisce la memoria; i valori del tipo attivo NON vengono toccati (li porta il preset). */
+    fun restore(json: Map<String, Any?>?) {
+        saved.clear()
+        json ?: return
+        for ((k, v) in json) {
+            val t = k.toIntOrNull() ?: continue
+            @Suppress("UNCHECKED_CAST")
+            val m = v as? Map<String, Any?> ?: continue
+            saved[t] = FloatArray(valueParams.size) { i -> m.float(valueParams[i].toString(), Param.DEFAULTS[valueParams[i]]) }
+        }
+    }
+
+    fun clear() = saved.clear()
+}
+
+enum class PresetKind(val key: String, private val labelRes: Int) {
+    GLOBAL("global", R.string.global_preset),
+    EFFECT("effect", R.string.effect_preset);
+
+    /** Nome nella lingua corrente (letto a ogni uso: non si congela all'avvio). */
+    val label: String get() = T.s(labelRes)
+
+    companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } }
+}
+
+/** Un preset salvato. [block] vale solo per i preset di effetto (altrimenti -1). */
+class Preset(
+    val id: String,
+    val kind: PresetKind,
+    val name: String,
+    val block: Int,
+    val data: Map<String, Any?>,
+) {
+    fun renamed(newName: String) = Preset(id, kind, newName, block, data)
+    fun withData(newData: Map<String, Any?>) = Preset(id, kind, name, block, newData)
+
+    fun toJson(): Map<String, Any?> = linkedMapOf(
+        "id" to id, "kind" to kind.key, "name" to name, "block" to block, "version" to VERSION, "data" to data,
+    )
+
+    companion object {
+        const val VERSION = 1
+
+        fun fromJson(m: Map<String, Any?>): Preset? {
+            val kind = PresetKind.of(m.str("kind")) ?: return null
+            val name = m.str("name") ?: return null
+            return Preset(m.str("id") ?: UUID.randomUUID().toString(), kind, name, m.int("block", -1), m.obj("data") ?: emptyMap())
+        }
+    }
+}
+
+/**
+ * Regole della pedalboard: memoria per tipo delle saturazioni, cattura e applicazione dei preset.
+ * Tutte le chiamate dal main thread.
+ */
+class Rig(private val host: RigHost) {
+    val driveMemory = TypeMemory(Param.DRIVE_TYPE, Blocks.def(Block.DRIVE).params - Param.DRIVE_ON - Param.DRIVE_TYPE)
+    val boostMemory = TypeMemory(Param.BOOST_TYPE, Blocks.def(Block.BOOST).params - Param.BOOST_ON - Param.BOOST_TYPE)
+
+    fun memoryFor(block: Int): TypeMemory? = when (block) {
+        Block.DRIVE -> driveMemory
+        Block.BOOST -> boostMemory
+        else -> null
+    }
+
+    /**
+     * Da usare per ogni modifica dell'utente: il cambio di tipo di una saturazione passa dalla
+     * memoria per tipo, tutto il resto va diretto al motore.
+     */
+    fun setParam(id: Int, value: Float) {
+        when (id) {
+            Param.DRIVE_TYPE -> driveMemory.switchType(host, value.roundToInt())
+            Param.BOOST_TYPE -> boostMemory.switchType(host, value.roundToInt())
+            else -> host.setParamRaw(id, value)
+        }
+    }
+
+    // ------------------------------------------------------------------ memorie (persistenza)
+
+    fun memoriesJson(): Map<String, Any?> = linkedMapOf(
+        Block.DRIVE.toString() to driveMemory.snapshot(host),
+        Block.BOOST.toString() to boostMemory.snapshot(host),
+    )
+
+    fun restoreMemories(m: Map<String, Any?>?) {
+        driveMemory.restore(m?.obj(Block.DRIVE.toString()))
+        boostMemory.restore(m?.obj(Block.BOOST.toString()))
+    }
+
+    // ------------------------------------------------------------------ preset
+
+    private fun paramsJson(ids: List<Int>): Map<String, Any?> = ids.associate { it.toString() to host.param(it).toDouble() }
+
+    /**
+     * Fotografia dello stato attuale come preset del tipo richiesto. Preset globale con [scenes]: tutte le scene, la prima
+     * in «params» (vedi [SceneSet.toData]), anche se adesso se ne sente un'altra.
+     */
+    fun capture(
+        kind: PresetKind, name: String, block: Int = -1, id: String = UUID.randomUUID().toString(), scenes: SceneSet? = null,
+    ): Preset {
+        val data = LinkedHashMap<String, Any?>()
+        when (kind) {
+            PresetKind.EFFECT -> {
+                val d = Blocks.def(block)
+                // l'interruttore non fa parte del suono salvato: caricare un preset non accende/spegne l'effetto
+                data["params"] = paramsJson(d.params - d.onParam)
+                memoryFor(block)?.let { data["typeMem"] = it.snapshot(host) }
+            }
+            PresetKind.GLOBAL -> {
+                if (scenes != null && scenes.size > 0) data.putAll(scenes.toData())
+                else data["params"] = paramsJson(Blocks.BOARD_PARAMS + Blocks.GLOBAL_ONLY)
+                data["order"] = host.currentOrder()
+                data["typeMem"] = memoriesJson()
+                data["models"] = host.modelsSnapshot()
+            }
+        }
+        return Preset(id, kind, name.trim().ifEmpty { T.s(R.string.unnamed) }, if (kind == PresetKind.EFFECT) block else -1, data)
+    }
+
+    /**
+     * Applica un preset: i parametri mancanti (preset vecchi) tornano ai valori predefiniti. Preset globale: [scenes]
+     * prende le sue scene prima dei valori, così i valori scritti (quelli della prima scena) finiscono nella scena giusta.
+     */
+    fun apply(p: Preset, scenes: SceneSet? = null) {
+        val params = p.data.obj("params") ?: emptyMap()
+        fun setAll(ids: List<Int>) = ids.forEach { id -> host.setParamRaw(id, params.float(id.toString(), Param.DEFAULTS[id])) }
+        when (p.kind) {
+            PresetKind.EFFECT -> {
+                if (p.block !in Block.DEFAULT_ORDER) return
+                val d = Blocks.def(p.block)
+                setAll(d.params - d.onParam)
+                memoryFor(p.block)?.restore(p.data.obj("typeMem"))
+            }
+            PresetKind.GLOBAL -> {
+                scenes?.loadPreset(p.data)
+                setAll(Blocks.BOARD_PARAMS)
+                setAll(Blocks.GLOBAL_ONLY)
+                val order = (p.data.list("order"))?.mapNotNull { (it as? Number)?.toInt() }
+                host.applyOrder(order?.let { Block.upgrade(it) } ?: Block.DEFAULT_ORDER)
+                restoreMemories(p.data.obj("typeMem"))
+                @Suppress("UNCHECKED_CAST")
+                val models = p.data.list("models")?.mapNotNull { it as? Map<String, Any?> } ?: emptyList()
+                host.applyModels(models)
+            }
+        }
+    }
+}
+
+/**
+ * Archivio dei preset: un file JSON per tipo (global.json, effect.json) nella cartella
+ * privata dell'app. L'ordine della lista è quello mostrato e, per i globali, il numero MIDI
+ * Program Change (PC 0 = primo preset).
+ */
+class PresetStore(private val dir: File) {
+    private val lists = HashMap<PresetKind, MutableList<Preset>>()
+
+    init {
+        dir.mkdirs()
+        File(dir, "board.json").delete() // preset pedalboard: funzione eliminata
+        for (k in PresetKind.entries) lists[k] = load(k)
+    }
+
+    private fun file(k: PresetKind) = File(dir, "${k.key}.json")
+
+    private fun load(k: PresetKind): MutableList<Preset> {
+        val f = file(k)
+        if (!f.exists()) return ArrayList()
+        @Suppress("UNCHECKED_CAST")
+        val root = MiniJson.parse(runCatching { f.readText() }.getOrDefault("")) as? Map<String, Any?> ?: return ArrayList()
+        @Suppress("UNCHECKED_CAST")
+        return root.list("presets")?.mapNotNull { (it as? Map<String, Any?>)?.let(Preset::fromJson) }
+            ?.filter { it.kind == k }?.toMutableList() ?: ArrayList()
+    }
+
+    private fun persist(k: PresetKind) {
+        val f = file(k)
+        val tmp = File(dir, "${k.key}.json.tmp")
+        tmp.writeText(MiniJson.write(mapOf("version" to Preset.VERSION, "presets" to lists[k]!!.map { it.toJson() })))
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) } // scrittura atomica: niente file a metà
+    }
+
+    fun list(k: PresetKind, block: Int = -1): List<Preset> =
+        lists[k]!!.filter { k != PresetKind.EFFECT || it.block == block }
+
+    fun get(k: PresetKind, id: String): Preset? = lists[k]!!.firstOrNull { it.id == id }
+
+    /** Aggiunge in fondo, o sostituisce il preset con lo stesso id (sovrascrittura). */
+    fun save(p: Preset) {
+        val l = lists[p.kind]!!
+        val i = l.indexOfFirst { it.id == p.id }
+        if (i >= 0) l[i] = p else l.add(p)
+        persist(p.kind)
+    }
+
+    fun rename(k: PresetKind, id: String, name: String) {
+        val l = lists[k]!!
+        val i = l.indexOfFirst { it.id == id }
+        if (i < 0) return
+        l[i] = l[i].renamed(name.trim().ifEmpty { l[i].name })
+        persist(k)
+    }
+
+    fun delete(k: PresetKind, id: String) {
+        if (lists[k]!!.removeAll { it.id == id }) persist(k)
+    }
+
+    /** Sposta di una posizione fra i preset visibili (stesso blocco per gli effetti). */
+    fun move(k: PresetKind, id: String, delta: Int) {
+        val l = lists[k]!!
+        val p = l.firstOrNull { it.id == id } ?: return
+        val visible = list(k, p.block)
+        val vi = visible.indexOf(p)
+        val vj = (vi + delta).coerceIn(0, visible.lastIndex)
+        if (vi == vj) return
+        val other = visible[vj]
+        val a = l.indexOf(p)
+        val b = l.indexOf(other)
+        l[a] = other; l[b] = p
+        persist(k)
+    }
+}

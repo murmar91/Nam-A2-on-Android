@@ -1,0 +1,853 @@
+package org.nama2.android.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.camera.view.PreviewView
+import android.widget.MediaController
+import android.widget.VideoView
+import org.nama2.android.rec.VideoQuality
+import org.nama2.android.rec.VideoTurn
+import org.nama2.android.rec.VideoRecorder
+import org.nama2.android.playalong.formatTime
+import org.nama2.android.rec.RecordingController
+import org.nama2.android.rec.Session
+import org.nama2.android.rec.Sessions
+import org.nama2.android.rec.Take
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.roundToInt
+import org.nama2.android.R
+import org.nama2.android.T
+
+/** Riga della timeline: una traccia con la sua forma d'onda in tempo di sessione. */
+private class LaneInfo(val label: String, val file: String?, val offsetSec: Double, val muted: Boolean, val reamp: Boolean)
+
+private fun lanes(s: Session): List<LaneInfo> = buildList {
+    s.base?.let { add(LaneInfo(T.s(R.string.backing), it.file, 0.0, it.mute, false)) }
+    val align = s.alignFrames()
+    for (t in s.takes) {
+        if (t.recording) continue
+        val reamp = s.reamp == t.id && t.di != null
+        add(LaneInfo(t.name, if (reamp) t.di else (t.wet ?: t.di), (t.start - t.latency - align).toDouble() / s.rate, t.mute, reamp))
+    }
+}
+
+private fun gainText(g: Float): String = if (g <= 0.001f) "−∞ dB" else {
+    val db = 20f * log10(g)
+    (if (db >= 0.05f) "+" else if (db <= -0.05f) "−" else "") + "%.1f dB".format(kotlin.math.abs(db)).replace('.', ',')
+}
+
+private fun ms(v: Float) = "%.1f ms".format(v).replace('.', ',')
+
+/** Lo spazio di un tempo fino a 99 minuti («00:00,0»): il tempo che scorre non sposta quello che gli sta accanto. */
+private val TIME_RESERVE: String get() = digitsToZero(formatTime(5999.9))
+
+/** Pagina Rec: registrazione, sessioni con più take, ri-amplificazione e esportazione. */
+@Composable
+fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifier) {
+    val rc = host.recorder
+    // solo con l'app visibile: in secondo piano la registrazione la segue già il ciclo dell'app (10 Hz, a motore acceso)
+    val visible = host.foreground
+    LaunchedEffect(rc, visible) { while (isActive && visible) { rc.poll(); delay(33) } }
+    var showSessions by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
+    var showProbe by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<Take?>(null) }
+    var renamingSession by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Take?>(null) }
+    var deletingBase by remember { mutableStateOf(false) }
+    var fullPreview by remember { mutableStateOf(false) }
+    var span by rememberSaveable { mutableDoubleStateOf(0.0) } // secondi visibili nella timeline (0 = tutto), zoom a due dita
+    var showLoad by remember { mutableStateOf(false) }
+    var askYouTube by remember { mutableStateOf(false) }
+    val pc = host.player
+    val s = rc.session
+    if (showLoad) LoadDialog(
+        onAudio = { showLoad = false; host.pickAudio() },
+        onYouTube = { showLoad = false; askYouTube = true },
+        onDismiss = { showLoad = false },
+    )
+    if (askYouTube) YouTubeLinkDialog(
+        onOpen = { link -> if (host.youtube.open(link)) { pc.setPlaying(false); askYouTube = false } },
+        onDismiss = { askYouTube = false },
+    )
+    if (host.youtube.active) { YouTubeMode(host, landscape, modifier); return }
+    // la base (Player) si muove con la stessa fluidità della sessione
+    LaunchedEffect(pc, visible) { while (isActive && visible) { pc.poll(); delay(33) } }
+    if (fullPreview) FullscreenPreview(host, rc) { fullPreview = false }
+    if (rc.videoTake != null) VideoDialog(rc, onDismiss = { rc.closeVideo() })
+
+    if (showSessions) SessionsDialog(rc, onDismiss = { showSessions = false })
+    if (showExport) ExportDialog(rc, onDismiss = { showExport = false })
+    if (showProbe) ProbeDialog(rc, onDismiss = { if (rc.probing) rc.cancelProbe(); showProbe = false })
+    renaming?.let { t -> NameDialog(T.s(R.string.take_name), t.name, { rc.renameTake(t.id, it); renaming = null }, { renaming = null }) }
+    if (renamingSession && s != null) NameDialog(T.s(R.string.session_name), s.name, { rc.rename(it); renamingSession = false }, { renamingSession = false })
+    deleting?.let { t ->
+        ConfirmDialog(T.s(R.string.delete_0, t.name), T.s(R.string.take_deleted_from_phone_direct), T.s(R.string.delete),
+            { rc.deleteTake(t.id); deleting = null }, { deleting = null })
+    }
+    if (deletingBase) ConfirmDialog(T.s(R.string.delete_backing_track), T.s(R.string.recorded_backing_track_deleted_takes), T.s(R.string.delete),
+        { rc.deleteBase(); deletingBase = false }, { deletingBase = false })
+
+    val header: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f).clickable(enabled = s != null && !rc.recording) { renamingSession = true }) {
+                NeuCardTitle(s?.name ?: T.s(R.string.no_session), maxLines = 1)
+                NeuMeta(
+                    if (s == null) T.s(R.string.press_rec_start)
+                    else buildString {
+                        append(if (s.takes.isEmpty()) T.s(R.string.no_takes) else if (s.takes.size == 1) T.s(R.string.s_1_take) else T.s(R.string.s_0_takes, s.takes.size))
+                        s.base?.let { append(T.s(R.string.backing_2)).append(it.source ?: "registrata") }
+                        append(" · ").append(RecordingController.formatSec(rc.lengthSeconds))
+                        append(" · ").append(RecordingController.khz(s.rate))
+                    },
+                )
+            }
+            NeuButton(T.s(R.string.load), { showLoad = true }, enabled = !rc.recording)
+            NeuButton(T.s(R.string.sessions), { showSessions = true }, enabled = !rc.recording)
+        }
+    }
+    val status: @Composable () -> Unit = {
+        val t = LocalNeu.current
+        val text = when {
+            !host.running -> T.s(R.string.audio_off_turn_on_record)
+            rc.videoStarting -> T.s(R.string.starting_camera)
+            rc.recording && !rc.recStarted -> T.s(R.string.rec_waiting_for_session)
+            rc.recording -> T.s(R.string.recording_0, formatTime(rc.recSeconds, false)) + (if (rc.overdub) T.s(R.string.over_session) else if (host.player.fileName != null) T.s(R.string.with_player_backing_track) else "") +
+                (if (rc.video.filming) T.s(R.string.video) else "")
+            rc.rateMismatch -> T.s(R.string.session_has_different_sample_rate)
+            rc.buffering -> T.s(R.string.waiting_for_disk)
+            rc.playing -> T.s(R.string.playing) + (s?.reamp?.let { id -> s.takes.firstOrNull { it.id == id }?.let { T.s(R.string.s_0_goes_through_amp, it.name) } } ?: "")
+            else -> ""
+        }
+        // tempo a sinistra in uno spazio fisso, stato a destra nello spazio che resta: il tempo che scorre non sposta lo
+        // stato, e uno stato lungo non schiaccia il tempo (prima poteva mandarlo a capo e far saltare la pagina)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NeuText(
+                formatTime(if (!rc.recording && (s == null || s.isEmpty) && host.player.fileName != null) host.player.position else rc.position),
+                size = 13, weight = FontWeight.Medium, maxLines = 1, reserve = listOf(TIME_RESERVE),
+            )
+            NeuText(
+                text, Modifier.weight(1f), size = 12, maxLines = 1, textAlign = TextAlign.End,
+                color = if (rc.recording) RecRed else t.ink, alpha = if (rc.recording) 1f else 0.7f,
+            )
+        }
+    }
+    val transport: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            val sessionMode = s != null && !s.isEmpty
+            val hasBase = pc.fileName != null
+            val canMove = (sessionMode || hasBase) && !rc.recording
+            // senza take registrate trasporto e salti agiscono sulla base caricata (come nel vecchio Player)
+            val playing = if (sessionMode) rc.playing && !rc.recording else pc.playing && !rc.recording
+            NeuIconButton(
+                NavKind.RESTART, { rc.restart() }, size = 48.dp, description = T.s(R.string.restart_from_start),
+                enabled = canMove,
+            )
+            NeuButton("−${pc.skipStep} s", { if (sessionMode) rc.skip(-pc.skipStep.toDouble()) else pc.skip(-1) }, Modifier.width(64.dp), enabled = canMove)
+            NeuIconButton(
+                if (rc.recording) NavKind.STOP else NavKind.REC, { rc.toggleRecording() }, size = 64.dp,
+                description = if (rc.recording) T.s(R.string.stop_recording) else T.s(R.string.record), active = rc.recording,
+                enabled = host.running && !rc.exporting && !rc.videoStarting && !rc.videoBuilding,
+            )
+            NeuIconButton(
+                if (playing) NavKind.PAUSE else NavKind.PLAY, { if (sessionMode) rc.togglePlay() else pc.togglePlay() }, size = 56.dp,
+                description = if (playing) T.s(R.string.pause) else T.s(R.string.listen), active = playing,
+                enabled = !rc.recording && (if (sessionMode) host.running else hasBase),
+            )
+            NeuButton("+${pc.skipStep} s", { if (sessionMode) rc.skip(pc.skipStep.toDouble()) else pc.skip(1) }, Modifier.width(64.dp), enabled = canMove)
+        }
+    }
+    val meters: @Composable () -> Unit = {
+        // sempre presenti, spenti finché non si registra: premendo Rec (e Stop) quello che sta sotto non si sposta
+        Column(Modifier.padding(horizontal = 4.dp).alpha(if (rc.recording) 1f else 0.4f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            NeuMeter("DI", rc.diLevel, host.running && rc.recording)
+            NeuMeter(T.s(R.string.gtr), rc.wetLevel, host.running && rc.recording)
+        }
+    }
+    val timeline: @Composable (Dp) -> Unit = { h ->
+        NeuWell(Modifier.fillMaxWidth()) {
+            if (s == null || s.isEmpty) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // con una base caricata: il nome e la forma d'onda del brano, da scorrere col dito come nel Player
+                    host.player.fileName?.let { name ->
+                        NeuText(T.s(R.string.rec_on_backing, name), size = 13, alpha = 0.7f, textAlign = TextAlign.Center, maxLines = 2)
+                        WaveformView(host.player, span, { span = it }, if (landscape) 80.dp else 96.dp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        NeuButton(T.s(R.string.load), { showLoad = true }, enabled = !rc.recording)
+                        NeuButton(T.s(R.string.delete), { host.player.close() }, enabled = !rc.recording && host.player.fileName != null)
+                    }
+                }
+            } else Timeline(rc, s, h, span) { span = it }
+        }
+    }
+    val tracks: @Composable () -> Unit = {
+        if (s != null) {
+            s.base?.let { b ->
+                TrackCard(
+                    title = T.s(R.string.backing), subtitle = (b.source ?: "registrata") + baseExtras(b), muted = b.mute, gain = b.gain,
+                    onMute = { rc.toggleBaseMute() }, onGain = { rc.setBaseGain(it) }, onDelete = { deletingBase = true }, enabled = !rc.recording,
+                )
+            }
+            for (t in s.takes.filter { !it.recording }) {
+                val solo = s.takes.count { !it.mute } == 1 && !t.mute && s.takes.size > 1
+                TrackCard(
+                    title = t.name,
+                    subtitle = "da ${formatTime(t.start.toDouble() / s.rate, false)} · ${RecordingController.formatSec(t.frames.toDouble() / s.rate)}" +
+                        T.s(R.string.delay_0, ms(t.latency * 1000f / s.rate)) + if (t.lost > 0) T.s(R.string.dropped_samples) else "",
+                    muted = t.mute, gain = t.gain, onMute = { rc.toggleTakeMute(t.id) }, onGain = { rc.setTakeGain(t.id, it) },
+                    onDelete = { deleting = t }, onRename = { renaming = t }, enabled = !rc.recording,
+                    solo = solo, onSolo = { rc.soloTake(t.id) },
+                    reamp = s.reamp == t.id, onReamp = if (t.di != null) ({ rc.toggleReamp(t.id) }) else null,
+                    onVideo = if (t.video != null) ({ rc.openVideo(t.id) }) else null,
+                )
+            }
+        }
+    }
+    val latency: @Composable () -> Unit = {
+        val (msVal, measured) = rc.latencyInfo()
+        NeuWell(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        NeuCardTitle(T.s(R.string.delay_compensation))
+                        NeuText(ms(msVal) + if (measured) T.s(R.string.measured) else T.s(R.string.estimated_by_system), size = 14, weight = FontWeight.Medium, maxLines = 1)
+                    }
+                    NeuButton(T.s(R.string.measure), { showProbe = true }, enabled = host.running && !rc.recording && !rc.playing)
+                }
+                if (s != null && !s.isEmpty) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NeuSubTitle(T.s(R.string.session_touch_up), Modifier.weight(1f))
+                        SmallButton("−", T.s(R.string.guitar_later_by_1_ms), enabled = !rc.recording) { rc.nudgeAlign(-1f) }
+                        Box(Modifier.width(72.dp), contentAlignment = Alignment.Center) {
+                            NeuText(
+                                (if (s.alignMs > 0) "+" else "") + ms(s.alignMs), size = 13, maxLines = 1, textAlign = TextAlign.End,
+                                reserve = listOf(digitsToZero("+" + ms(99.9f)), digitsToZero(ms(-99.9f))),
+                            )
+                        }
+                        SmallButton("+", T.s(R.string.guitar_earlier_by_1_ms), enabled = !rc.recording) { rc.nudgeAlign(1f) }
+                    }
+                }
+            }
+        }
+    }
+    val offer: @Composable () -> Unit = {
+        val id = rc.videoOffer
+        val take = id?.let { i -> s?.takes?.firstOrNull { it.id == i } }
+        if (take != null && !rc.recording) {
+            NeuWell(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        NeuCardTitle(T.s(R.string.s_0_has_video, take.name), maxLines = 1)
+                        NeuMeta(T.s(R.string.watch_with_backing_guitar_save))
+                    }
+                    NeuButton(T.s(R.string.watch), { rc.openVideo(take.id) }, primary = true)
+                    SmallButton("✕", T.s(R.string.later)) { rc.videoOffer = null }
+                }
+            }
+        }
+    }
+    val videoPanel: @Composable () -> Unit = {
+        val v = rc.video
+        val st = v.settings
+        NeuWell(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        NeuCardTitle("Video")
+                        NeuText(if (st.enabled) T.s(R.string.rec_also_captures_picture) else T.s(R.string.off_audio_only), size = 14, weight = FontWeight.Medium, maxLines = 1)
+                    }
+                    NeuChip(
+                        if (st.enabled) T.s(R.string.on) else T.s(R.string.off), st.enabled, { v.setEnabled(!st.enabled) },
+                        reserve = listOf(T.s(R.string.on), T.s(R.string.off)),
+                    )
+                }
+                if (st.enabled) {
+                    if (!v.hasPermission) {
+                        NeuText(T.s(R.string.camera_permission_required_phones_micr), size = 12, alpha = 0.7f)
+                        NeuButton(T.s(R.string.allow_camera), { v.askPermission() }, Modifier.fillMaxWidth(), primary = true)
+                    } else {
+                        Box(Modifier.fillMaxWidth().height(if (landscape) 190.dp else 240.dp).clip(RoundedCornerShape(14.dp))) {
+                            if (!fullPreview) CameraPreview(v, st.turns, Modifier.fillMaxSize())
+                            // doppio tocco = schermo intero (l'audio non si interrompe)
+                            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { fullPreview = true }) })
+                            // avvisi della ripresa sopra l'anteprima, che ha l'altezza fissa: comparendo non spostano i comandi sotto
+                            if (v.filming || v.status.isNotEmpty()) {
+                                Column(
+                                    Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.6f))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    if (v.filming) NeuText(T.s(R.string.recording_video_stay_on_this), size = 12, color = RecRed)
+                                    if (v.status.isNotEmpty()) NeuText(v.status, size = 12, color = RecRed)
+                                }
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            NeuButton(T.s(R.string.rotate_90), { v.setTurns(st.turns + 1) }, enabled = !v.filming && !rc.videoStarting)
+                            NeuText(T.s(R.string.rotation) + VideoTurn.degrees(st.turns) + "°", size = 13, alpha = 0.75f, maxLines = 1)
+                        }
+                        val cams = buildList { if (v.hasBack) add(false); if (v.hasFront) add(true) }
+                        if (cams.size > 1) {
+                            NeuSubTitle(T.s(R.string.camera))
+                            NeuChoiceRow(cams.map { if (it) T.s(R.string.front) else T.s(R.string.rear) }, cams.indexOf(st.front), { v.setFront(cams[it]) })
+                        }
+                        NeuSubTitle(T.s(R.string.quality_frame_rate))
+                        val qs = VideoQuality.entries.filter { it in v.qualities }.ifEmpty { VideoQuality.entries.toList() }
+                        NeuChoiceRow(qs.map { it.label }, qs.indexOf(st.effectiveQuality(qs)), { v.setQuality(qs[it]) })
+                        val fpsList = v.fpsOptions
+                        NeuChoiceRow(fpsList.map { "$it fps" }, fpsList.indexOf(st.effectiveFps(fpsList)), { v.setFps(fpsList[it]) })
+                    }
+                }
+            }
+        }
+    }
+    val loop: @Composable () -> Unit = {
+        if (pc.fileName != null) NeuWell(Modifier.fillMaxWidth()) { Box(Modifier.padding(14.dp)) { LoopPanel(pc) } }
+    }
+    val knobs: @Composable () -> Unit = {
+        if (pc.fileName != null) PitchSpeedKnobs(pc, if (landscape) 64.dp else 72.dp)
+    }
+    val options: @Composable () -> Unit = {
+        NeuButton(T.s(R.string.new_label), { rc.newSession() }, Modifier.fillMaxWidth(), enabled = !rc.recording && s?.isEmpty != true)
+    }
+    val export: @Composable () -> Unit = {
+        if (rc.exporting) {
+            NeuWell(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NeuCardTitle(T.s(R.string.export_0, (rc.exportProgress * 100).roundToInt()), maxLines = 1)
+                    NeuBar(rc.exportProgress, Modifier.fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        NeuText(rc.exportLabel, Modifier.weight(1f), size = 12, alpha = 0.7f, maxLines = 1)
+                        NeuButton(T.s(R.string.cancel), { rc.cancelExport() })
+                    }
+                }
+            }
+        } else {
+            NeuButton(T.s(R.string.export), { showExport = true }, Modifier.fillMaxWidth(), enabled = s != null && !s.isEmpty && !rc.recording, primary = true)
+        }
+    }
+    if (landscape) {
+        Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1.2f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                header(); timeline(130.dp); status(); transport(); meters(); loop(); knobs(); offer()
+            }
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                tracks(); videoPanel(); options(); export(); latency()
+            }
+        }
+    } else {
+        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            header(); timeline(150.dp); status(); transport(); meters(); loop(); knobs(); offer(); tracks(); videoPanel(); options(); export(); latency()
+        }
+    }
+}
+
+private fun baseExtras(b: org.nama2.android.rec.BaseTrack): String = buildString {
+    if (b.speed != 1f) append(" · ${(b.speed * 100).roundToInt()} %")
+    if (b.semitones != 0 || b.cents != 0) append(" · ${if (b.semitones > 0) "+" else ""}${b.semitones} st")
+}
+
+// ------------------------------------------------------------------------------------ timeline
+
+@Composable
+private fun Timeline(rc: RecordingController, s: Session, height: Dp, span: Double, onSpan: (Double) -> Unit) {
+    val t = LocalNeu.current
+    val ls = lanes(s)
+    val total = max(rc.lengthSeconds, 1.0)
+    val (w0, w1) = window(total, rc.position, span)
+    var dragFrac by remember { mutableStateOf<Float?>(null) }
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(height)
+            .semantics { contentDescription = T.s(R.string.session_timeline_0_tracks, ls.size) }
+            .pinchZoom { z -> onSpan(zoomedSpan(total, w1 - w0, z)) }
+            .pointerInput(total, rc.recording, w0, w1) {
+                if (rc.recording) return@pointerInput
+                detectTapGestures { o -> rc.seek(w0 + o.x / size.width * (w1 - w0)) }
+            }
+            .pointerInput(total, rc.recording, w0, w1) {
+                if (rc.recording) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> dragFrac = o.x / size.width },
+                    onDragEnd = { dragFrac?.let { rc.seek(w0 + it * (w1 - w0)) }; dragFrac = null },
+                    onDragCancel = { dragFrac = null },
+                    onHorizontalDrag = { ch, _ -> dragFrac = (ch.position.x / size.width).coerceIn(0f, 1f) },
+                )
+            },
+    ) {
+        val w = size.width
+        val pad = 6.dp.toPx()
+        val n = max(1, ls.size)
+        val laneH = (size.height - 2 * pad) / n
+        val cols = (w / 3.dp.toPx()).toInt().coerceAtLeast(1)
+        val colW = w / cols
+        ls.forEachIndexed { i, lane ->
+            val y0 = pad + i * laneH
+            val mid = y0 + laneH / 2f
+            val wave = rc.waveFor(s, lane.file)
+            val color = when {
+                lane.reamp -> t.primary
+                lane.muted -> t.ink.copy(alpha = 0.18f)
+                i == 0 && s.base != null -> t.ink.copy(alpha = 0.45f)
+                else -> t.primary.copy(alpha = 0.75f)
+            }
+            drawRect(t.ink.copy(alpha = 0.04f), Offset(0f, y0 + 1), Size(w, laneH - 2))
+            if (wave != null && wave.count > 0) {
+                for (c in 0 until cols) {
+                    val ts0 = w0 + c.toDouble() / cols * (w1 - w0) - lane.offsetSec
+                    val ts1 = w0 + (c + 1).toDouble() / cols * (w1 - w0) - lane.offsetSec
+                    if (ts1 <= 0 || ts0 >= wave.durationSec) continue
+                    val pk = wave.peak(max(0.0, ts0), ts1).coerceIn(0f, 1f)
+                    val hh = max(1f, pk * (laneH * 0.45f))
+                    drawRect(color, Offset(c * colW, mid - hh), Size(max(1f, colW - 1f), 2 * hh))
+                }
+            }
+        }
+        // testina (rossa mentre si registra)
+        val frac = dragFrac ?: ((rc.position - w0) / (w1 - w0)).toFloat().coerceIn(0f, 1f)
+        val x = frac * w
+        drawRect(if (rc.recording) RecRed else t.primary, Offset(x - 1f, 0f), Size(2.dp.toPx(), size.height))
+    }
+}
+
+// ------------------------------------------------------------------------------------ video
+
+/** Anteprima della camera: la camera si accende finché la vista è in pagina (o per tutta la ripresa). */
+@Composable
+private fun CameraPreview(video: VideoRecorder, turns: Int, modifier: Modifier = Modifier) {
+    val holder = remember { arrayOfNulls<PreviewView>(1) }
+    // [turns] quarti di giro orari: con 1 o 3 la vista ha larghezza e altezza scambiate, così una volta ruotata sta nel riquadro
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val sideways = turns % 2 != 0
+        AndroidView(
+            factory = { ctx ->
+                PreviewView(ctx).apply {
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE // si ritaglia e scorre come una vista normale
+                    scaleType = PreviewView.ScaleType.FIT_CENTER
+                    keepScreenOn = true
+                }.also { holder[0] = it; video.attachPreview(it) }
+            },
+            modifier = (if (sideways) Modifier.requiredSize(maxHeight, maxWidth) else Modifier.fillMaxSize())
+                .graphicsLayer { rotationZ = turns * 90f },
+        )
+    }
+    DisposableEffect(video) { onDispose { holder[0]?.let { video.detachPreview(it) }; holder[0] = null } }
+}
+
+/**
+ * Anteprima a schermo intero (doppio tocco sull'anteprima). Audio e ripresa non si fermano: cambia solo la vista.
+ * Sotto: riavvio (quadrato; con un loop A-B torna all'inizio della zona) e Rec/Stop. Per scorrere la traccia
+ * liberamente si esce dallo schermo intero (doppio tocco o ✕).
+ */
+@Composable
+private fun FullscreenPreview(host: PlayerHost, rc: RecordingController, onClose: () -> Unit) {
+    val v = rc.video
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            CameraPreview(v, v.settings.turns, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { onClose() }) })
+            // in alto: chiusura e comandi della traccia in ascolto (la sessione se ha tracce, altrimenti la base del Player)
+            val pl = host.player
+            val sessionMode = rc.session?.isEmpty == false
+            val hasTrack = sessionMode || pl.fileName != null
+            val isPlaying = if (sessionMode) rc.playing else pl.playing
+            val canMove = !rc.recording && hasTrack
+            Column(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    NeuIconButton(NavKind.CLOSE, onClose, size = 44.dp, description = T.s(R.string.close))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NeuButton("−2 s", { if (sessionMode) rc.skip(-2.0) else pl.seek(pl.position - 2.0) }, Modifier.width(60.dp), enabled = canMove)
+                    NeuIconButton(
+                        NavKind.PLAY, { if (!isPlaying) { if (sessionMode) rc.togglePlay() else pl.setPlaying(true) } }, size = 48.dp,
+                        description = T.s(R.string.play), enabled = canMove, active = isPlaying && canMove,
+                    )
+                    NeuIconButton(
+                        NavKind.PAUSE, { if (isPlaying) { if (sessionMode) rc.togglePlay() else pl.setPlaying(false) } }, size = 48.dp,
+                        description = T.s(R.string.pause), enabled = canMove,
+                    )
+                    NeuIconButton(NavKind.RESTART, { rc.restart() }, size = 48.dp, description = T.s(R.string.restart_from_start), enabled = canMove)
+                    NeuButton("+2 s", { if (sessionMode) rc.skip(2.0) else pl.seek(pl.position + 2.0) }, Modifier.width(60.dp), enabled = canMove)
+                }
+            }
+            Column(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                NeuText(
+                    formatTime(if (rc.recording) rc.recSeconds else if (rc.session?.isEmpty != false && host.player.fileName != null) host.player.position else rc.position), size = 18, weight = FontWeight.SemiBold,
+                    color = if (rc.recording) RecRed else Color.White, maxLines = 1, textAlign = TextAlign.End, reserve = listOf(TIME_RESERVE),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NeuIconButton(
+                        if (rc.recording) NavKind.STOP else NavKind.REC, { rc.toggleRecording() }, size = 72.dp,
+                        description = if (rc.recording) T.s(R.string.stop_recording) else T.s(R.string.record), active = rc.recording,
+                        enabled = host.running && !rc.exporting && !rc.videoStarting && !rc.videoBuilding,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoDialog(rc: RecordingController, onDismiss: () -> Unit) {
+    val take = rc.videoTake ?: return
+    val saved = rc.video.settings.nudgeMs
+    var nudge by remember(take.id) { mutableStateOf(saved) }
+    // la messa a punto rifà il montaggio dopo una breve pausa (il mix è già pronto: pochi secondi)
+    LaunchedEffect(nudge) {
+        if (nudge != rc.video.settings.nudgeMs) { delay(700); rc.setVideoNudge(nudge) }
+    }
+    // rotazione: si sceglie guardando l'anteprima (nessuna elaborazione); il file si rifà una volta sola, al salvataggio
+    var turns by remember(take.id) { mutableStateOf(take.videoTurns) }
+    val close = { if (turns != rc.videoTake?.videoTurns) rc.setVideoTurns(turns, rebuild = false); onDismiss() }
+    val file = rc.videoFile
+    AlertDialog(
+        onDismissRequest = close,
+        title = { DialogTitle(T.s(R.string.video_0, take.name)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // l'anteprima ha sempre il suo posto (nera finché il video non è pronto) e la preparazione e gli errori stanno
+                // sopra di lei: rifacendo il montaggio (sincronia) rotazione e sincronia sotto non si spostano sotto il dito
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (file != null && file.exists()) {
+                        // il file pronto ha la sua rotazione: l'anteprima lo gira della differenza fino alla scelta
+                        val extra = VideoTurn.normalize(turns - rc.videoFileTurns)
+                        androidx.compose.runtime.key(file.path) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    VideoView(ctx).apply {
+                                        val mc = MediaController(ctx)
+                                        mc.setAnchorView(this)
+                                        setMediaController(mc)
+                                        setVideoPath(file.absolutePath)
+                                        start()
+                                    }
+                                },
+                                modifier = (if (extra % 2 != 0) Modifier.requiredSize(maxHeight, maxWidth) else Modifier.fillMaxSize())
+                                    .graphicsLayer { rotationZ = extra * 90f },
+                            )
+                        }
+                    }
+                    val error = rc.videoError
+                    if (rc.videoBuilding || error != null) {
+                        Column(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.6f)).padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (rc.videoBuilding) {
+                                NeuLabel(T.s(R.string.preparing_video_0, (rc.videoProgress * 100).roundToInt()), alpha = 0.9f, color = Color.White)
+                                NeuBar(rc.videoProgress, Modifier.fillMaxWidth())
+                            }
+                            if (error != null) NeuText(error, size = 12, color = RecRed)
+                        }
+                    }
+                }
+                NeuSubTitle(T.s(R.string.image_rotation))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NeuButton(T.s(R.string.rotate_90), { turns = VideoTurn.normalize(turns + 1) })
+                    Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
+                        NeuText(VideoTurn.degrees(turns).toString() + "°", size = 14, maxLines = 1, textAlign = TextAlign.End, reserve = listOf("000°"))
+                    }
+                    NeuButton("0", { turns = 0 }, Modifier.width(52.dp))
+                }
+                NeuText(
+                    T.s(R.string.rotate_until_picture_upright_up) +
+                        T.s(R.string.video_prepared_once_with_chosen),
+                    size = 11, alpha = 0.6f,
+                )
+                NeuSubTitle(T.s(R.string.sound_picture_sync))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallButton("−", T.s(R.string.sound_earlier_by_5_ms)) { nudge = org.nama2.android.rec.VideoSync.clampNudge(nudge - org.nama2.android.rec.VideoSync.NUDGE_STEP_MS) }
+                    Box(Modifier.width(84.dp), contentAlignment = Alignment.Center) {
+                        NeuText(
+                            (if (nudge > 0) "+" else "") + "$nudge ms", size = 14, maxLines = 1, textAlign = TextAlign.End,
+                            reserve = listOf("+000 ms", "-000 ms"),
+                        )
+                    }
+                    SmallButton("+", T.s(R.string.sound_later_by_5_ms)) { nudge = org.nama2.android.rec.VideoSync.clampNudge(nudge + org.nama2.android.rec.VideoSync.NUDGE_STEP_MS) }
+                    NeuButton("0", { nudge = 0 }, Modifier.width(52.dp))
+                }
+                NeuText(
+                    T.s(R.string.if_sound_arrives_before_picture) +
+                        T.s(R.string.value_remembered_for_next_videos),
+                    size = 11, alpha = 0.6f,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { rc.saveVideo(false, turns) }, enabled = file != null && !rc.videoBuilding) { Text(T.s(R.string.save_movies)) } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { rc.saveVideo(true, turns) }, enabled = file != null && !rc.videoBuilding) { Text(T.s(R.string.share)) }
+                TextButton(onClick = close) { Text(T.s(R.string.close)) }
+            }
+        },
+    )
+}
+
+// ------------------------------------------------------------------------------------ tracce
+
+@Composable
+private fun TrackCard(
+    title: String,
+    subtitle: String,
+    muted: Boolean,
+    gain: Float,
+    onMute: () -> Unit,
+    onGain: (Float) -> Unit,
+    onDelete: () -> Unit,
+    enabled: Boolean,
+    onRename: (() -> Unit)? = null,
+    solo: Boolean = false,
+    onSolo: (() -> Unit)? = null,
+    reamp: Boolean = false,
+    onReamp: (() -> Unit)? = null,
+    onVideo: (() -> Unit)? = null,
+) {
+    var preview by remember { mutableStateOf<Float?>(null) }
+    NeuWell(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f).clickable(enabled = enabled && onRename != null) { onRename?.invoke() }) {
+                    NeuText(title, size = 14, weight = FontWeight.SemiBold, maxLines = 1, alpha = if (muted) 0.5f else 1f)
+                    NeuMeta(subtitle)
+                }
+                NeuChip("M", muted, onMute)
+                if (onSolo != null) NeuChip("Solo", solo, onSolo)
+                if (onReamp != null) NeuChip(T.s(R.string.chip_amp), reamp, { if (enabled) onReamp() })
+                if (onVideo != null) NeuChip("Video", false, { if (enabled) onVideo() })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeuSlider(
+                    fraction = (preview ?: gain) / 2f,
+                    onPreview = { preview = it * 2f; onGain(it * 2f) },
+                    onCommit = { preview = null; onGain(it * 2f) },
+                    modifier = Modifier.weight(1f), description = T.s(R.string.volume_0, title), valueText = gainText(preview ?: gain),
+                )
+                NeuText(gainText(preview ?: gain), size = 12, maxLines = 1, modifier = Modifier.width(62.dp), textAlign = TextAlign.End)
+                SmallButton("✕", T.s(R.string.delete_0_2, title), enabled = enabled, onClick = onDelete)
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------ finestre
+
+@Composable
+private fun SessionsDialog(rc: RecordingController, onDismiss: () -> Unit) {
+    var confirm by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { DialogTitle(T.s(R.string.sessions)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (rc.sessions.isEmpty()) Text(T.s(R.string.no_sessions_recorded))
+                for (s in rc.sessions) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f).clickable { rc.select(s.id); onDismiss() }) {
+                            NeuText(s.name, size = 14, weight = if (s.id == rc.session?.id) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                            NeuMeta(T.s(R.string.takes_0_1, s.takes.size, RecordingController.formatSec(s.lengthSeconds)) + if (s.base != null) T.s(R.string.with_backing) else "")
+                        }
+                        if (confirm == s.id) TextButton(onClick = { rc.deleteSession(s.id); confirm = null }) { Text(T.s(R.string.delete)) }
+                        else SmallButton("✕", T.s(R.string.delete_0_2, s.name)) { confirm = s.id }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { rc.newSession(); onDismiss() }) { Text(T.s(R.string.new_session)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(T.s(R.string.close)) } },
+    )
+}
+
+@Composable
+private fun ExportDialog(rc: RecordingController, onDismiss: () -> Unit) {
+    val s = rc.session ?: return
+    val contents = buildList {
+        add(T.s(R.string.full_mix) to Sessions.Content.MIX)
+        add(T.s(R.string.guitar_only) to Sessions.Content.GUITAR)
+        if (s.base != null) add(T.s(R.string.backing_only) to Sessions.Content.BASE)
+        add(T.s(R.string.direct_guitar_di) to Sessions.Content.DI)
+        add(T.s(R.string.separate_tracks) to null)
+    }
+    var c by remember { mutableStateOf(0) }
+    var f by remember { mutableStateOf(0) }
+    val formats = RecordingController.Format.entries
+    val describe = { content: Sessions.Content?, format: RecordingController.Format ->
+        when (content) {
+            null -> T.s(R.string.backing_each_take_its_direct)
+            Sessions.Content.DI -> T.s(R.string.clean_guitar_without_amp_or)
+            else -> T.s(R.string.as_sounds_now_volumes_mutes)
+        } + if (format == RecordingController.Format.M4A) T.s(R.string.m4a_compressed_opens_anywhere) else T.s(R.string.wav_lossless_for_working_on)
+    }
+    // la spiegazione ha lo spazio della più lunga: scegliendo contenuto e formato la finestra non cambia misura (e i chip
+    // non si spostano sotto il dito)
+    val allDescriptions = contents.flatMap { (_, content) -> formats.map { describe(content, it) } }.distinct()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { DialogTitle(T.s(R.string.export_2)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NeuSubTitle(T.s(R.string.content))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    contents.forEachIndexed { i, (label, _) -> NeuChip(label, i == c, { c = i }, Modifier.fillMaxWidth()) }
+                }
+                NeuSubTitle(T.s(R.string.format))
+                NeuChoiceRow(formats.map { it.label }, f, { f = it })
+                NeuText(
+                    describe(contents[c].second, formats[f]), size = 12, alpha = 0.7f,
+                    reserve = allDescriptions, reserveAlign = Alignment.TopStart,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val (_, content) = contents[c]
+                rc.export(content ?: Sessions.Content.MIX, formats[f], stems = content == null)
+                onDismiss()
+            }) { Text(T.s(R.string.export_2)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(T.s(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun ProbeDialog(rc: RecordingController, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { DialogTitle(T.s(R.string.delay_measurement)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    T.s(R.string.connect_interfaces_headphone_output_it) +
+                        T.s(R.string.close_speaker_app_emits_8),
+                )
+                Text(T.s(R.string.during_measurement_guitar_backing_are))
+                // le due righe dello stato hanno sempre il loro posto: misurando e dopo la misura la finestra non cambia misura
+                Text(T.s(R.string.measuring), Modifier.shownIf(rc.probing))
+                val last = rc.measuredLatency()?.let { T.s(R.string.last_measurement_for_this_interface, ms(rc.latencyInfo().first)) }
+                Reserve(
+                    ghosts = { Text(T.s(R.string.last_measurement_for_this_interface, digitsToZero(ms(999.9f))), Modifier.clearAndSetSemantics { }) },
+                    alignment = Alignment.TopStart,
+                ) { Text(last ?: "") }
+            }
+        },
+        confirmButton = {
+            // «Misura» e «Ferma» nello stesso spazio: i pulsanti accanto non si spostano
+            TextButton(onClick = { if (rc.probing) rc.cancelProbe() else rc.startProbe() }) {
+                Reserve(
+                    ghosts = { listOf(T.s(R.string.stop), T.s(R.string.measure)).forEach { Text(it, Modifier.clearAndSetSemantics { }) } },
+                    alignment = Alignment.Center,
+                ) { Text(if (rc.probing) T.s(R.string.stop) else T.s(R.string.measure)) }
+            }
+        },
+        dismissButton = {
+            Row {
+                if (!rc.probing && rc.measuredLatency() != null) TextButton(onClick = { rc.forgetMeasuredLatency() }) { Text(T.s(R.string.use_estimate)) }
+                TextButton(onClick = onDismiss) { Text(T.s(R.string.close)) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun NameDialog(title: String, initial: String, onOk: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { DialogTitle(title) },
+        text = { OutlinedTextField(value = text, onValueChange = { text = it.take(60) }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+        confirmButton = { TextButton(onClick = { onOk(text) }, enabled = text.isNotBlank()) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(T.s(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun ConfirmDialog(title: String, text: String, ok: String, onOk: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { DialogTitle(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onOk) { Text(ok) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(T.s(R.string.cancel)) } },
+    )
+}
+
+/** Cosa caricare come base: una traccia audio del telefono o un video di YouTube. */
+@Composable
+private fun LoadDialog(onAudio: () -> Unit, onYouTube: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { DialogTitle(T.s(R.string.load)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeuButton(T.s(R.string.audio_track), onAudio, Modifier.fillMaxWidth(), primary = true)
+                NeuButton("YouTube", onYouTube, Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(T.s(R.string.cancel)) } },
+    )
+}

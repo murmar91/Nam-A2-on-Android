@@ -1,0 +1,28 @@
+[versions]
+agp = "9.4.0"                 # Android Gradle Plugin (richiede Gradle 9.6+, Kotlin integrato)
+kotlin = "2.4.10"             # usato dal plugin del compilatore Compose
+composeBom = "2026.09.00"
+activityCompose = "1.13.0"
+oboe = "1.11.0"
+camerax = "1.5.1"            # ripresa video della pagina Rec (CameraX)
+junit = "4.13.2"              # test della logica pura (pedalboard, preset, MIDI)               # Google Oboe (AAudio/OpenSL ES), distribuito come prefab
+
+[libraries]
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
+androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+oboe = { group = "com.google.oboe", name = "oboe", version.ref = "oboe" }
+androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camerax" }
+androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+androidx-camera-video = { group = "androidx.camera", name = "camera-video", version.ref = "camerax" }
+androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

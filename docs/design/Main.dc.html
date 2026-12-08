@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Rig – catena effetti</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&amp;family=Barlow+Semi+Condensed:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.skin-minimal{--bg:#e6e9ef;--surface:#f1f3f8;--surface-var:#dde2ea;--primary:#12a58a;--on-primary:#ffffff;--secondary:#6b7a8c;--ink:#2b3138;--pad-top:#f9fafd;--pad-bottom:#ebeef4;--flash:#9ff2db;--led:#d3d9e3;--edge:#ffffffb3;--raised:5px 5px 12px #a3b1c680,-5px -5px 12px #ffffff;--raised-sm:3px 3px 7px #a3b1c680,-3px -3px 7px #ffffff;--sunken:inset 3px 3px 5px #a3b1c6a6,inset -3px -3px 5px #ffffff;--glow:0 0 14px #9ff2db8c;--nav-glow:0 2px 12px #12a58a66;--primary-nav:#12a58a26;--primary-soft:#12a58a29}
+.skin-night{--bg:#14161a;--surface:#1b1e24;--surface-var:#242830;--primary:#3ee0b9;--on-primary:#00201a;--secondary:#8a94a6;--ink:#e6e1e5;--pad-top:#292d36;--pad-bottom:#1e2128;--flash:#1fd1a5;--led:#3b404b;--edge:#ffffff1a;--raised:5px 5px 12px #000000e6,-5px -5px 12px #ffffff2e;--raised-sm:3px 3px 7px #000000e6,-3px -3px 7px #ffffff2e;--sunken:inset 3px 3px 5px #000000cc,inset -2px -2px 4px #ffffff14;--glow:0 0 14px #1fd1a58c;--nav-glow:0 2px 12px #3ee0b966;--primary-nav:#3ee0b926;--primary-soft:#3ee0b929}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div class="skin-{{skin}}" style="width: 390px; height: 844px; box-sizing: border-box; padding: 14px 12px 12px; display: flex; flex-direction: column; gap: 14px; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; overflow: hidden">
+
+  <!-- Barra superiore -->
+  <header style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 26px; background: var(--surface); box-shadow: var(--raised)">
+    <button onClick="{{togglePower}}" aria-label="Accendi o spegni il motore audio" aria-pressed="{{running}}" style="width: 44px; height: 44px; border: none; border-radius: 14px; display: flex; align-items: center; justify-content: center; cursor: pointer; background: linear-gradient(135deg, var(--pad-top), var(--pad-bottom)); box-shadow: {{powerShadow}}; color: {{powerColor}}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>
+    </button>
+    <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <div style="font-size: 14px; font-weight: 600; letter-spacing: 0.1px; line-height: 20px">Live Rig ▾</div>
+      <div style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; text-transform: uppercase; opacity: 0.55">{{statusLine}}</div>
+    </div>
+    <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px">
+      <div style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55">CPU</div>
+      <div style="font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 20px">{{cpu}}</div>
+    </div>
+  </header>
+
+  <!-- Meter IN / OUT -->
+  <section aria-label="Livelli" style="display: flex; flex-direction: column; gap: 8px; padding: 0 4px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span style="width: 30px; font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55">IN</span>
+      <div style="flex-grow: 1; height: 10px; border-radius: 999px; background: var(--bg); box-shadow: var(--sunken); overflow: hidden; padding: 2px; box-sizing: border-box">
+        <div style="width: {{inPct}}; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--flash))"></div>
+      </div>
+      <span style="width: 44px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums">{{inDb}}</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span style="width: 30px; font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55">OUT</span>
+      <div style="flex-grow: 1; height: 10px; border-radius: 999px; background: var(--bg); box-shadow: var(--sunken); overflow: hidden; padding: 2px; box-sizing: border-box">
+        <div style="width: {{outPct}}; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--flash))"></div>
+      </div>
+      <span style="width: 44px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums">{{outDb}}</span>
+    </div>
+  </section>
+
+  <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px">
+    <span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55">CATENA · PRE</span>
+    <span style="font-size: 12px; opacity: 0.8">Tocca per accendere</span>
+  </div>
+
+  <!-- Pedali prima dell'ampli -->
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 0 2px">
+    <sc-for list="{{pre}}" as="p" hint-placeholder-count="4">
+      <button onClick="{{p.toggle}}" aria-pressed="{{p.on}}" aria-label="{{p.aria}}" style="height: 84px; border: 1px solid var(--edge); border-radius: 22px; padding: 10px 8px; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; cursor: pointer; text-align: left; background: linear-gradient(135deg, var(--pad-top), var(--pad-bottom)); box-shadow: {{p.shadow}}">
+        <span style="width: 8px; height: 8px; border-radius: 50%; background: {{p.led}}; box-shadow: {{p.ledGlow}}"></span>
+        <span style="display: flex; flex-direction: column; gap: 1px">
+          <span style="font-size: 14px; font-weight: 500; letter-spacing: 0.1px; line-height: 18px">{{p.name}}</span>
+          <span style="font-size: 11px; font-weight: 500; letter-spacing: 0.3px; opacity: 0.7">{{p.sub}}</span>
+        </span>
+      </button>
+    </sc-for>
+  </div>
+
+  <!-- Modelli NAM -->
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 2px">
+    <sc-for list="{{amps}}" as="a" hint-placeholder-count="2">
+      <button onClick="{{a.toggle}}" aria-pressed="{{a.on}}" aria-label="{{a.aria}}" style="height: 104px; border: 1px solid var(--edge); border-radius: 22px; padding: 12px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; text-align: left; background: var(--surface); box-shadow: {{a.shadow}}">
+        <span style="display: flex; align-items: center; gap: 8px; width: 100%">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color: var(--primary)"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="12" r="3"/><path d="M15 10h3M15 14h3"/></svg>
+          <span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55; flex-grow: 1">{{a.slot}}</span>
+          <span style="width: 8px; height: 8px; border-radius: 50%; background: {{a.led}}; box-shadow: {{a.ledGlow}}"></span>
+        </span>
+        <span style="font-size: 14px; font-weight: 600; line-height: 18px">{{a.name}}</span>
+        <span style="align-self: flex-start; padding: 3px 10px; border-radius: 999px; background: var(--primary-soft); font-size: 12px; font-weight: 600">{{a.size}}</span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="padding: 0 4px">
+    <span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55">CATENA · POST</span>
+  </div>
+
+  <!-- Pedali dopo l'ampli -->
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 0 2px">
+    <sc-for list="{{post}}" as="p" hint-placeholder-count="5">
+      <button onClick="{{p.toggle}}" aria-pressed="{{p.on}}" aria-label="{{p.aria}}" style="height: 84px; border: 1px solid var(--edge); border-radius: 22px; padding: 10px 8px; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; cursor: pointer; text-align: left; background: linear-gradient(135deg, var(--pad-top), var(--pad-bottom)); box-shadow: {{p.shadow}}">
+        <span style="width: 8px; height: 8px; border-radius: 50%; background: {{p.led}}; box-shadow: {{p.ledGlow}}"></span>
+        <span style="display: flex; flex-direction: column; gap: 1px">
+          <span style="font-size: 14px; font-weight: 500; letter-spacing: 0.1px; line-height: 18px">{{p.name}}</span>
+          <span style="font-size: 11px; font-weight: 500; letter-spacing: 0.3px; opacity: 0.7">{{p.sub}}</span>
+        </span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="flex-grow: 1"></div>
+
+  <!-- Barra inferiore -->
+  <nav aria-label="Sezioni" style="display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 8px; margin: 0 4px; border-radius: 30px; background: var(--surface); box-shadow: var(--raised)">
+    <a href="Main.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 24px; background: var(--primary-nav); box-shadow: var(--nav-glow); color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color: var(--primary)"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>
+      Rig
+    </a>
+    <a href="Amp.dc.html" aria-label="Ampli" style="width: 48px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink); opacity: 0.6">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="12" r="3"/><path d="M15 10h3M15 14h3"/></svg>
+    </a>
+    <a href="Delay.dc.html" aria-label="Effetti" style="width: 48px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink); opacity: 0.6">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="9" r="2.2" fill="currentColor"/><circle cx="12" cy="15" r="2.2" fill="currentColor"/><circle cx="18" cy="7" r="2.2" fill="currentColor"/></svg>
+    </a>
+    <a href="Comp.dc.html" aria-label="Impostazioni" style="width: 48px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink); opacity: 0.6">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"skin":{"editor":"enum","options":["minimal","night"],"default":"minimal","section":"Tema"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      running: true,
+      on: { gate: true, comp: true, boost: false, drive: true, amp1: true, amp2: false, eq: true, chorus: false, phaser: false, delay: true, reverb: true }
+    };
+  }
+  toggle(id) {
+    const on = Object.assign({}, this.state.on);
+    on[id] = !on[id];
+    this.setState({ on });
+  }
+  tile(id, name, sub) {
+    const on = !!this.state.on[id];
+    return {
+      name, sub, on,
+      aria: name + (on ? ', acceso' : ', spento'),
+      toggle: () => this.toggle(id),
+      led: on ? 'var(--flash)' : 'var(--led)',
+      ledGlow: on ? 'var(--glow)' : 'none',
+      shadow: on ? 'var(--raised)' : 'var(--raised-sm)'
+    };
+  }
+  renderVals() {
+    const s = this.state;
+    const running = s.running;
+    const pre = [
+      this.tile('gate', 'Gate', '−60 dB'),
+      this.tile('comp', 'Comp', 'Dyna'),
+      this.tile('boost', 'Boost', 'Clean'),
+      this.tile('drive', 'Drive', 'Overdrive')
+    ];
+    const amp = (id, slot, name, size) => Object.assign(this.tile(id, name, ''), { slot, size });
+    const amps = [
+      amp('amp1', 'NAM 1', 'Marshall JCM800', 'A2-Lite'),
+      amp('amp2', 'NAM 2', 'Fender Twin Clean', 'A2-Full')
+    ];
+    const post = [
+      this.tile('eq', 'EQ', '3 bande'),
+      this.tile('chorus', 'Chorus', 'Ensemble'),
+      this.tile('phaser', 'Phaser', '6 stadi'),
+      this.tile('delay', 'Delay', 'Nastro'),
+      this.tile('reverb', 'Reverb', 'Shimmer')
+    ];
+    return {
+      skin: this.props.skin ?? 'minimal',
+      running,
+      togglePower: () => this.setState({ running: !running }),
+      powerShadow: running ? 'inset 3px 3px 4px #00000047' : 'var(--raised-sm)',
+      powerColor: running ? 'var(--primary)' : 'var(--ink)',
+      statusLine: running ? '48 kHz · buffer 96 · ~6 ms · MMAP' : 'Motore fermo',
+      cpu: running ? '18 %' : '—',
+      inPct: running ? '62%' : '0%',
+      outPct: running ? '74%' : '0%',
+      inDb: running ? '−14 dB' : '−∞',
+      outDb: running ? '−9 dB' : '−∞',
+      pre, amps, post
+    };
+  }
+}
+</script>
+</body>
+</html>

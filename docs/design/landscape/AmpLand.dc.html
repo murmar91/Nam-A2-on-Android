@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Modello NAM – orizzontale</title>
+<script src="../support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&amp;family=Barlow+Semi+Condensed:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.skin-minimal{--bg:#e6e9ef;--surface:#f1f3f8;--surface-var:#dde2ea;--primary:#12a58a;--on-primary:#ffffff;--secondary:#6b7a8c;--ink:#2b3138;--pad-top:#f9fafd;--pad-bottom:#ebeef4;--flash:#9ff2db;--led:#d3d9e3;--edge:#ffffffb3;--raised:5px 5px 12px #a3b1c680,-5px -5px 12px #ffffff;--raised-sm:3px 3px 7px #a3b1c680,-3px -3px 7px #ffffff;--sunken:inset 3px 3px 5px #a3b1c6a6,inset -3px -3px 5px #ffffff;--glow:0 0 14px #9ff2db8c;--nav-glow:0 2px 12px #12a58a66;--primary-nav:#12a58a26;--primary-soft:#12a58a29}
+.skin-night{--bg:#14161a;--surface:#1b1e24;--surface-var:#242830;--primary:#3ee0b9;--on-primary:#00201a;--secondary:#8a94a6;--ink:#e6e1e5;--pad-top:#292d36;--pad-bottom:#1e2128;--flash:#1fd1a5;--led:#3b404b;--edge:#ffffff1a;--raised:5px 5px 12px #000000e6,-5px -5px 12px #ffffff2e;--raised-sm:3px 3px 7px #000000e6,-3px -3px 7px #ffffff2e;--sunken:inset 3px 3px 5px #000000cc,inset -2px -2px 4px #ffffff14;--glow:0 0 14px #1fd1a58c;--nav-glow:0 2px 12px #3ee0b966;--primary-nav:#3ee0b926;--primary-soft:#3ee0b929}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div class="skin-{{skin}}" style="width: 844px; height: 390px; box-sizing: border-box; padding: 12px; display: flex; gap: 14px; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; overflow: hidden">
+
+  <nav aria-label="Sezioni" style="width: 64px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border-radius: 30px; background: var(--surface); box-shadow: var(--raised)">
+    <a href="RigLand.dc.html" aria-label="Rig" style="width: 48px; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; color: var(--ink); opacity: 0.6">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>
+    </a>
+    <a href="AmpLand.dc.html" aria-current="page" aria-label="Ampli" style="width: 48px; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; background: var(--primary-nav); box-shadow: var(--nav-glow); color: var(--primary)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="12" r="3"/><path d="M15 10h3M15 14h3"/></svg>
+    </a>
+    <a href="DelayLand.dc.html" aria-label="Delay" style="width: 48px; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; color: var(--ink); opacity: 0.6">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="12" r="3"/><circle cx="14" cy="12" r="2.2"/><circle cx="19.5" cy="12" r="1.5"/></svg>
+    </a>
+    <a href="CompLand.dc.html" aria-label="Compressore" style="width: 48px; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; color: var(--ink); opacity: 0.6">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20L12 12Q14 10 20 8"/><path d="M4 4v16h16"/></svg>
+    </a>
+  </nav>
+
+  <main style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+    <header style="display: flex; align-items: center; gap: 12px">
+      <a href="RigLand.dc.html" aria-label="Torna al rig" style="width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--pad-top), var(--pad-bottom)); box-shadow: var(--raised-sm); color: var(--ink)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </a>
+      <h1 style="margin: 0; flex-grow: 1; font-size: 24px; font-weight: 700; line-height: 32px">Modello NAM</h1>
+      <div role="group" aria-label="Slot" style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--bg); box-shadow: var(--sunken)">
+        <sc-for list="{{slots}}" as="s" hint-placeholder-count="2">
+          <button onClick="{{s.pick}}" aria-pressed="{{s.selected}}" style="border: none; padding: 8px 14px; border-radius: 999px; cursor: pointer; font-size: 13px; font-weight: 600; background: {{s.bg}}; box-shadow: {{s.shadow}}">{{s.label}}</button>
+        </sc-for>
+      </div>
+    </header>
+
+    <div style="flex-grow: 1; display: flex; gap: 16px; min-height: 0">
+      <!-- Colonna sinistra: modello -->
+      <section style="width: 360px; flex-shrink: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 22px; background: var(--surface); box-shadow: var(--raised)">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <div style="width: 48px; height: 48px; flex-shrink: 0; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: var(--bg); box-shadow: var(--sunken); color: var(--primary)">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="12" r="3"/><path d="M15 10h3M15 14h3"/></svg>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1; min-width: 0">
+            <div style="font-size: 16px; font-weight: 600; line-height: 22px">{{modelName}}</div>
+            <div style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55">A2 · 48 KHZ · −14,2 DB</div>
+          </div>
+          <button onClick="{{toggleOn}}" aria-pressed="{{on}}" aria-label="Attiva modello" style="width: 52px; height: 30px; flex-shrink: 0; border: none; border-radius: 999px; padding: 3px; cursor: pointer; display: flex; justify-content: {{switchSide}}; background: {{switchTrack}}; box-shadow: var(--sunken)">
+            <span style="width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, var(--pad-top), var(--pad-bottom)); box-shadow: var(--raised-sm)"></span>
+          </button>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55">DIMENSIONE DELLA RETE</span>
+          <div role="group" aria-label="Dimensione" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 5px; border-radius: 999px; background: var(--bg); box-shadow: var(--sunken)">
+            <sc-for list="{{sizes}}" as="z" hint-placeholder-count="2">
+              <button onClick="{{z.pick}}" aria-pressed="{{z.selected}}" style="border: none; padding: 9px 8px; border-radius: 999px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; background: {{z.bg}}; box-shadow: {{z.shadow}}">
+                <span style="font-size: 14px; font-weight: 600">{{z.label}}</span>
+                <span style="font-size: 11px; opacity: 0.7">{{z.hint}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+        <div style="flex-grow: 1"></div>
+        <div style="display: flex; gap: 10px">
+          <button style="flex-grow: 1; height: 44px; border: none; border-radius: 999px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 500; background: var(--primary-soft); box-shadow: var(--raised-sm)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--primary)"><path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            Carica .nam
+          </button>
+          <button style="height: 44px; padding: 0 18px; border: none; border-radius: 999px; cursor: pointer; font-size: 13px; font-weight: 500; background: var(--surface); box-shadow: var(--raised-sm); opacity: 0.85">Rimuovi</button>
+        </div>
+      </section>
+
+      <!-- Colonna destra: manopole e normalizzazione -->
+      <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+        <section aria-label="Livelli del modello" style="flex-grow: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: center">
+          <sc-for list="{{knobs}}" as="k" hint-placeholder-count="2">
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+              <div style="width: 118px; height: 118px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: {{k.arc}}; box-shadow: var(--sunken)">
+                <div style="width: 96px; height: 96px; border-radius: 50%; position: relative; background: linear-gradient(135deg, var(--pad-top), var(--pad-bottom)); box-shadow: var(--raised); border: 1px solid var(--edge); box-sizing: border-box">
+                  <div style="position: absolute; inset: 0; transform: rotate({{k.angle}})">
+                    <div style="position: absolute; left: 50%; top: 9px; width: 5px; height: 16px; margin-left: -2.5px; border-radius: 3px; background: var(--primary)"></div>
+                  </div>
+                </div>
+              </div>
+              <div style="font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">{{k.value}}</div>
+              <div style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55">{{k.label}}</div>
+            </div>
+          </sc-for>
+        </section>
+        <section style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 22px; background: var(--surface-var)">
+          <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 2px">
+            <span style="font-size: 14px; font-weight: 500">Normalizza volume</span>
+            <span style="font-size: 12px; opacity: 0.8">Allinea la loudness del file a −18 dB</span>
+          </div>
+          <button onClick="{{toggleNorm}}" aria-pressed="{{norm}}" aria-label="Normalizza volume" style="width: 52px; height: 30px; border: none; border-radius: 999px; padding: 3px; cursor: pointer; display: flex; justify-content: {{normSide}}; background: {{normTrack}}; box-shadow: var(--sunken)">
+            <span style="width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, var(--pad-top), var(--pad-bottom)); box-shadow: var(--raised-sm)"></span>
+          </button>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"skin":{"editor":"enum","options":["minimal","night"],"default":"minimal","section":"Tema"},"$preview":{"width":844,"height":390}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { slot: 0, full: [false, true], on: [true, false], norm: true };
+  }
+  knob(label, value, pct) {
+    const deg = Math.round(270 * pct);
+    return {
+      label, value,
+      angle: (-135 + deg) + 'deg',
+      arc: 'conic-gradient(from 225deg, var(--primary) 0deg ' + deg + 'deg, var(--led) ' + deg + 'deg 270deg, transparent 270deg 360deg)'
+    };
+  }
+  seg(selected) {
+    return {
+      bg: selected ? 'linear-gradient(135deg, var(--pad-top), var(--pad-bottom))' : 'transparent',
+      shadow: selected ? 'var(--raised-sm)' : 'none'
+    };
+  }
+  renderVals() {
+    const s = this.state;
+    const i = s.slot;
+    const set = (key, val) => { const a = s[key].slice(); a[i] = val; this.setState({ [key]: a }); };
+    const slots = [0, 1].map((n) => Object.assign({ label: 'NAM ' + (n + 1), selected: i === n, pick: () => this.setState({ slot: n }) }, this.seg(i === n)));
+    const full = s.full[i];
+    const sizes = [
+      Object.assign({ label: 'A2-Lite', hint: 'bassa CPU e latenza', selected: !full, pick: () => set('full', false) }, this.seg(!full)),
+      Object.assign({ label: 'A2-Full', hint: 'massima fedeltà', selected: full, pick: () => set('full', true) }, this.seg(full))
+    ];
+    const on = s.on[i];
+    const knobs = i === 0
+      ? [this.knob('DRIVE · INGRESSO', '+4,5 dB', 0.61), this.knob('VOLUME · USCITA', '−3,0 dB', 0.62)]
+      : [this.knob('DRIVE · INGRESSO', '0,0 dB', 0.5), this.knob('VOLUME · USCITA', '−6,0 dB', 0.57)];
+    return {
+      skin: this.props.skin ?? 'minimal',
+      slots, sizes, knobs, on,
+      modelName: i === 0 ? 'Marshall JCM800 · Drive' : 'Fender Twin · Clean',
+      toggleOn: () => set('on', !on),
+      switchSide: on ? 'flex-end' : 'flex-start',
+      switchTrack: on ? 'var(--primary)' : 'var(--bg)',
+      norm: s.norm,
+      toggleNorm: () => this.setState({ norm: !s.norm }),
+      normSide: s.norm ? 'flex-end' : 'flex-start',
+      normTrack: s.norm ? 'var(--primary)' : 'var(--bg)'
+    };
+  }
+}
+</script>
+</body>
+</html>

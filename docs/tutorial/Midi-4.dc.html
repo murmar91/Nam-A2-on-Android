@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>MIDI · Azioni</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+:root{--bg:#15120D;--surface:#1F1A12;--var:#2A241A;--primary:#CAA24F;--onp:#15110A;--sec:#CDBF9D;--ink:#EFE3C4;
+--pt:#2E281F;--pb:#1A1611;--flash:#E0443A;--led:#3A1A17;--edge:#3B3427;--glow:#E0443A8C;
+--plate-top:#E3C47A;--plate-mid:#CBA44F;--plate-bot:#B48C3C;--plate-ink:#15110A;--pipe:#F3ECD8;--rec:#E5484D;--clip:#E05050;
+--sh-raised:5px 5px 12px #000000E6,-5px -5px 12px #FFE9B014;--sh-raised-s:3px 3px 7px #000000E6,-3px -3px 7px #FFE9B014;
+--sh-sunk:inset 3px 3px 5px #000000CC,inset -3px -3px 5px #FFFFFF10;--sh-sunk-s:inset 2px 2px 4px #000000CC,inset -2px -2px 4px #FFFFFF10}
+body{margin:0}
+a{color:inherit}
+.app{position:relative;width:390px;height:844px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Josefin Sans',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
+.app,.app *{box-sizing:border-box}
+.tex{position:absolute;inset:0;pointer-events:none;background-size:4px 4px;
+background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><rect width='.4' height='.4' fill='white' fill-opacity='.055'/><rect x='2' y='2' width='.4' height='.4' fill='black' fill-opacity='.43'/></svg>")}
+.safe{position:absolute;left:0;right:0;top:32px;bottom:24px}
+.root{height:100%;display:flex;flex-direction:column;gap:14px;padding:14px 12px 12px}
+.content{flex:1;min-height:0;overflow:hidden;position:relative}
+.col{display:flex;flex-direction:column}
+.row{display:flex;flex-direction:row;align-items:center}
+.w1{flex:1;min-width:0}
+.tx{overflow:hidden}
+.ml1{white-space:nowrap;text-overflow:ellipsis}
+.lbl{font-size:11px;font-weight:500;letter-spacing:1.4px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.55;line-height:1.33}
+.panel{background:var(--surface);box-shadow:var(--sh-raised)}
+.well{background:var(--var)}
+.skinplate{background:linear-gradient(180deg,var(--plate-top),var(--plate-mid),var(--plate-bot));border:1.5px solid var(--pipe);border-radius:8px;box-shadow:var(--sh-raised-s);color:var(--plate-ink)}
+.btn{display:flex;flex:none;min-width:0;align-items:center;justify-content:center;padding:0 20px;font-size:14px;font-weight:600;line-height:1.35;white-space:nowrap;background:linear-gradient(112deg,var(--pt),var(--pb));border:1px solid var(--edge);box-shadow:var(--sh-raised-s)}
+.chip{display:flex;flex:none;align-items:center;justify-content:center;height:36px;padding:0 14px;border-radius:18px;font-size:13px;font-weight:500;line-height:1.35;white-space:nowrap;background:linear-gradient(114deg,var(--pt),var(--pb));border:1px solid var(--edge);box-shadow:var(--sh-raised-s)}
+.chip.sel{background:var(--bg);border:0;box-shadow:var(--sh-sunk-s);color:var(--primary);font-weight:600}
+.round{display:flex;align-items:center;justify-content:center;flex:none;border-radius:50%;background:linear-gradient(135deg,var(--pt),var(--pb));border:1px solid var(--edge);box-shadow:var(--sh-raised-s)}
+.sw{position:relative;flex:none;width:54px;height:30px;border-radius:15px;background:var(--bg);box-shadow:var(--sh-sunk-s)}
+.sw i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,var(--pt),var(--pb));box-shadow:var(--sh-raised-s);border:0}
+.sw.on i{left:27px;background:linear-gradient(135deg,var(--flash),var(--primary))}
+.bar{position:relative;height:10px;border-radius:50px;background:var(--bg);box-shadow:var(--sh-sunk-s);padding:2px}
+.bar b{display:block;height:100%;border-radius:50px;background:linear-gradient(90deg,var(--primary),var(--flash))}
+.bar u{position:absolute;top:2px;bottom:2px;width:2px;background:var(--ink);opacity:.85;text-decoration:none}
+.led{position:relative;flex:none;border-radius:50%;background:#8D8F8C}
+.led .ring{position:absolute;border-radius:50%;background:#0C0A07}
+.led .core{position:absolute;border-radius:50%}
+.dome{position:relative;flex:none;width:34px;height:34px;border-radius:50%;background:#1A1712}
+.dome i{position:absolute;left:2px;top:2px;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle 22.5px at 10.9px 8.2px,#FFFFFF,#D4D4CE 33%,#7D7F7C 66%,#3D3E3C)}
+.knob{position:relative;flex:none}
+.knob .body{position:absolute;border-radius:50%;background:#000}
+.knob .body i{position:absolute;border-radius:50%}
+.knob .cap{position:absolute;border-radius:50%;background:conic-gradient(from 90deg,#ECD08A,#A98233 25%,#ECD08A 50%,#A98233 75%,#ECD08A);box-shadow:inset 0 0 0 1px #00000059}
+.tile{position:relative;border-radius:12px;border:1.5px solid #000;overflow:hidden}
+.nav-it{flex:none;display:flex;align-items:center;justify-content:center;gap:8px;min-width:48px;height:48px;border-radius:24px}
+.nav-it.sel{padding:0 16px;background:#CAA24F26;border:1px solid #CAA24F40}
+.sbtn{display:flex;align-items:center;justify-content:center;flex:none;border-radius:50%;background:linear-gradient(135deg,var(--pt),var(--pb));border:1px solid var(--edge);box-shadow:var(--sh-raised-s);font-size:15px;font-weight:600}
+.dlg-scrim{position:absolute;inset:0;background:#00000073}
+.dlg{position:absolute;left:30px;right:30px;background:var(--var);border-radius:28px;padding:24px;box-shadow:0 8px 24px #00000080}
+.tbtn{display:flex;align-items:center;font-size:14px;font-weight:500;color:var(--primary);padding:10px 12px;letter-spacing:.1px;min-height:44px}
+.hs{overflow:hidden;display:flex;gap:10px;padding:4px 2px}
+.tool{display:flex;width:100%;height:46px;border-radius:16px;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;background:linear-gradient(112deg,var(--pt),var(--pb));border:1px solid var(--edge);box-shadow:var(--sh-raised-s)}
+.tool.sel{background:#CAA24F26;border:1px solid #CAA24F73;color:var(--primary);box-shadow:none}
+.badge{position:absolute;top:0;right:0;margin:6px;padding:3px 7px;border-radius:8px;background:#000000B3;color:#fff;font-size:11px;font-weight:700;line-height:1.2;z-index:2}
+.badge.wait{background:var(--primary);color:var(--onp)}
+.scrim{position:absolute;inset:0;z-index:4;background:rgba(8,6,3,.76);pointer-events:none}
+.hl{position:relative;z-index:5;outline:2px solid var(--primary);outline-offset:3px;box-shadow:0 0 22px 4px #CAA24F59}
+.tcard{position:absolute;left:18px;right:18px;z-index:9;background:var(--var);border:1px solid var(--edge);border-radius:24px;padding:16px 18px 10px;box-shadow:0 18px 44px #000000B3}
+.tk{font-size:11px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:var(--primary)}
+.tt{font-size:22px;line-height:1.2;font-weight:600;margin:4px 0 8px}
+.tb{font-size:14px;line-height:1.45;color:#EFE3C4E6;margin:0 0 4px}
+.ts{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+.ts li{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.4;color:#EFE3C4E6}
+.ts li i{flex:none;width:22px;height:22px;border-radius:50%;background:var(--primary);color:var(--onp);font-style:normal;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.ts b,.tb b{color:var(--ink);font-weight:700}
+.tf{display:flex;align-items:center;gap:6px;margin-top:8px}
+.dots{flex:1;display:flex;gap:6px;align-items:center}
+.dots span{width:6px;height:6px;border-radius:3px;background:#EFE3C440}
+.dots span.on{width:18px;background:var(--primary)}
+.tl,.tn{display:flex;align-items:center;justify-content:center;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:600;text-decoration:none}
+.tl{color:#EFE3C4B3}
+.tn{background:var(--primary);color:var(--onp)}
+.node{display:flex;align-items:center;gap:10px;padding:0 14px;height:42px;border-radius:14px;background:linear-gradient(112deg,var(--pt),var(--pb));border:1px solid var(--edge);box-shadow:var(--sh-raised-s)}
+.node.key{border:1.5px solid var(--primary)}
+.tag{flex:none;padding:3px 9px;border-radius:10px;font-size:11px;font-weight:700;letter-spacing:1.2px;background:var(--primary);color:var(--onp)}
+.link{width:2px;height:12px;background:#EFE3C455;margin:0 auto}
+
+</style>
+</helmet>
+<div class="app"><div class="tex"></div><div class="safe"><div class="root"><div class="col" style="gap:14px;flex:none"><div class="skinplate row" style="gap:10px;padding:10px 12px"><div style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;flex:none"><div class="led" style="width:18px;height:18px"><div class="ring" style="left:1.26px;top:1.26px;width:15.48px;height:15.48px"></div><div class="core" style="left:2.88px;top:2.88px;width:12.24px;height:12.24px;background:radial-gradient(circle 9.1px at 4.2px 4.0px,#FFC2B6,#E0443A 50%,#7E1610);box-shadow:0 0 10px #E0443A8C;"></div></div></div><div class="col w1" style="gap:2px"><div class="tx ml1" style="font-size:14px;line-height:18.9px;font-weight:600">NAM A2 on Android</div><button type="button" aria-label="Passa alla Live mode" style="margin:4px 0 0;align-self:flex-start;height:30px;display:flex;align-items:center;padding:0 12px;background:none;border:1px solid rgba(21,17,10,.6);border-radius:6px;font-family:inherit;font-size:12px;font-weight:700;line-height:1;color:var(--plate-ink)">LIVE MODE</button></div><div style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;flex:none;position:relative"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--plate-ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M8 3V11M16 3V11"></path><path d="M16 11A4 4 0 0 1 8 11"></path><path d="M12 15V21"></path></svg></div><div class="col" style="align-items:flex-end;gap:2px;flex:none"><div class="lbl">CPU</div><div class="tx ml1" style="font-size:16px;line-height:21.6px;font-weight:500">6 %</div></div></div></div><div class="content"><div class="panel" style="border-radius:24px;padding:16px"><div class="col" style="gap:14px"><div class="lbl">Assegnazioni</div><div class="col" style="gap:10px;padding:4px"><div class="node" style="gap:8px;padding:0 6px 0 10px"><div class="tag">CC 80</div><div class="w1 tx ml1" style="font-size:14px;font-weight:600">On/off Delay</div><div class="sbtn" style="width:34px;height:34px;font-size:14px">⇄</div><div class="sbtn" style="width:34px;height:34px;font-size:14px">✕</div></div><div class="node" style="gap:8px;padding:0 6px 0 10px"><div class="tag">CC 81</div><div class="w1 tx ml1" style="font-size:14px;font-weight:600">Accordatore</div><div class="sbtn" style="width:34px;height:34px;font-size:14px">⇄</div><div class="sbtn" style="width:34px;height:34px;font-size:14px">✕</div></div><div class="node" style="gap:8px;padding:0 6px 0 10px"><div class="tag">CC 82</div><div class="w1 tx ml1" style="font-size:14px;font-weight:600">Preset successivo</div><div class="sbtn" style="width:34px;height:34px;font-size:14px">⇄</div><div class="sbtn" style="width:34px;height:34px;font-size:14px">✕</div></div></div><div class="hl" style="border-radius:23px;"><div class="btn" style="height:46px;border-radius:23px;color:var(--primary);width:100%">Aggiungi assegnazione</div></div></div></div></div><div class="panel" style="border-radius:30px;margin:0 4px;flex:none"><div class="row" style="justify-content:space-between;padding:8px"><div class="nav-it"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#EFE3C499" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><rect x="3" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"></rect></svg></div><div class="nav-it"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#EFE3C499" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><rect x="3" y="5" width="18" height="14" rx="3"></rect><circle cx="9" cy="12" r="3"></circle><path d="M15 10H18M15 14H18"></path></svg></div><div class="nav-it"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#EFE3C499" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4 10V14"></path><path d="M8 7V17"></path><path d="M12 4V20"></path><path d="M16 8V16"></path><path d="M20 9.5V14.5"></path></svg></div><div class="nav-it sel"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="3.2"></circle><path d="M12 2.5V5.5M12 18.5V21.5M2.5 12H5.5M18.5 12H21.5M5.3 5.3L7.4 7.4M16.6 16.6L18.7 18.7M5.3 18.7L7.4 16.6M16.6 7.4L18.7 5.3"></path></svg><div class="tx" style="font-size:13px;line-height:17.55px;font-weight:600;overflow:visible;white-space:nowrap">Audio</div></div></div></div></div></div><div class="scrim" aria-hidden="true"></div><div class="tcard" style="bottom:36px"><div class="tk">MIDI · 4/5</div><div class="tt">Altre azioni</div><ol class="ts"><li><i>1</i><span>Tocca <b>Aggiungi assegnazione</b>.</span></li><li><i>2</i><span>Scegli l’azione: preset, accordatore…</span></li><li><i>3</i><span><font color="#efe3c4">Premi il tasto sul controller Usb</font></span></li></ol><div class="tf"><div class="dots" role="img" aria-label="Passo 4 di 5"><span class=""></span><span class=""></span><span class=""></span><span class="on"></span><span class=""></span></div><a class="tl" href="Midi-3.dc.html">Indietro</a><a class="tn" href="Midi-5.dc.html">Avanti</a></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
