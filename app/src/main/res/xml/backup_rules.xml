@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup automatico fino ad Android 11 (vedi data_extraction_rules.xml per il motivo delle esclusioni). -->
+<full-backup-content>
+    <exclude domain="file" path="rec" />
+    <exclude domain="file" path="library" />
+    <exclude domain="file" path="tone3000" />
+    <exclude domain="file" path="diagnostica.log" />
+    <exclude domain="file" path="operazione_in_corso.txt" />
+    <exclude domain="file" path="logcat-anomalia.txt" />
+</full-backup-content>

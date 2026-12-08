@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema minimo della finestra: l'interfaccia vera è disegnata da Jetpack Compose (Material 3). -->
+    <style name="Theme.NamA2" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+    <color name="bg">#FF121212</color>
+    <color name="accent">#FFE0A030</color>
+</resources>

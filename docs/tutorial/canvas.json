@@ -1,0 +1,202 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Edit-1.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Editare 1",
+      "w": 390,
+      "x": 0,
+      "y": 1244
+    },
+    "Edit-2.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Editare 2",
+      "w": 390,
+      "x": 470,
+      "y": 1244
+    },
+    "Edit-3.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Editare 3",
+      "w": 390,
+      "x": 940,
+      "y": 1244
+    },
+    "Edit-4.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Editare 4",
+      "w": 390,
+      "x": 1410,
+      "y": 1244
+    },
+    "Edit-5.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Editare 5",
+      "w": 390,
+      "x": 1880,
+      "y": 1244
+    },
+    "Gain-1.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Gain staging 1",
+      "w": 390,
+      "x": 0,
+      "y": 3732
+    },
+    "Gain-2.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Gain staging 2",
+      "w": 390,
+      "x": 470,
+      "y": 3732
+    },
+    "Gain-3.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Gain staging 3",
+      "w": 390,
+      "x": 940,
+      "y": 3732
+    },
+    "Gain-4.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Gain staging 4",
+      "w": 390,
+      "x": 1410,
+      "y": 3732
+    },
+    "Gain-5.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Gain staging 5",
+      "w": 390,
+      "x": 1880,
+      "y": 3732
+    },
+    "Main.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Indice",
+      "w": 390,
+      "x": 0,
+      "y": 0
+    },
+    "Midi-1.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "MIDI 1",
+      "w": 390,
+      "x": 0,
+      "y": 2488
+    },
+    "Midi-2.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "MIDI 2",
+      "w": 390,
+      "x": 470,
+      "y": 2488
+    },
+    "Midi-3.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "MIDI 3",
+      "w": 390,
+      "x": 940,
+      "y": 2488
+    },
+    "Midi-4.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "MIDI 4",
+      "w": 390,
+      "x": 1410,
+      "y": 2488
+    },
+    "Midi-5.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "MIDI 5",
+      "w": 390,
+      "x": 1880,
+      "y": 2488
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-19T12:00:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "noteOrder": [
+    "t1",
+    "t2",
+    "t4",
+    "legend"
+  ],
+  "notes": {
+    "legend": {
+      "fill": "orange",
+      "size": 24,
+      "text": "Come si legge: ogni schermata è un passo. In Play, «Avanti» e «Indietro» scorrono i passi; il riquadro oro indica dove agire.",
+      "w": 300,
+      "x": 470,
+      "y": 0
+    },
+    "t1": {
+      "kind": "title1",
+      "maxW": 2270,
+      "text": "1 · Editare in Setup e Live",
+      "w": 240,
+      "x": 0,
+      "y": 944
+    },
+    "t2": {
+      "kind": "title1",
+      "maxW": 2270,
+      "text": "2 · Assegnazioni MIDI",
+      "w": 240,
+      "x": 0,
+      "y": 2188
+    },
+    "t4": {
+      "kind": "title1",
+      "maxW": 2270,
+      "text": "3 · Gain staging",
+      "w": 240,
+      "x": 0,
+      "y": 3432
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Edit-1.dc.html",
+    "Edit-2.dc.html",
+    "Edit-3.dc.html",
+    "Edit-4.dc.html",
+    "Edit-5.dc.html",
+    "Midi-1.dc.html",
+    "Midi-2.dc.html",
+    "Midi-3.dc.html",
+    "Midi-4.dc.html",
+    "Midi-5.dc.html",
+    "Gain-1.dc.html",
+    "Gain-2.dc.html",
+    "Gain-3.dc.html",
+    "Gain-4.dc.html",
+    "Gain-5.dc.html"
+  ],
+  "pages": [],
+  "title": "Tutorial NAM A2 Player"
+}

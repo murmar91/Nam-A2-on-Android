@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Compressore</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&amp;family=Barlow+Semi+Condensed:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.skin-minimal{--bg:#e6e9ef;--surface:#f1f3f8;--surface-var:#dde2ea;--primary:#12a58a;--on-primary:#ffffff;--secondary:#6b7a8c;--ink:#2b3138;--pad-top:#f9fafd;--pad-bottom:#ebeef4;--flash:#9ff2db;--led:#d3d9e3;--edge:#ffffffb3;--raised:5px 5px 12px #a3b1c680,-5px -5px 12px #ffffff;--raised-sm:3px 3px 7px #a3b1c680,-3px -3px 7px #ffffff;--sunken:inset 3px 3px 5px #a3b1c6a6,inset -3px -3px 5px #ffffff;--glow:0 0 14px #9ff2db8c;--nav-glow:0 2px 12px #12a58a66;--primary-nav:#12a58a26;--primary-soft:#12a58a29}
+.skin-night{--bg:#14161a;--surface:#1b1e24;--surface-var:#242830;--primary:#3ee0b9;--on-primary:#00201a;--secondary:#8a94a6;--ink:#e6e1e5;--pad-top:#292d36;--pad-bottom:#1e2128;--flash:#1fd1a5;--led:#3b404b;--edge:#ffffff1a;--raised:5px 5px 12px #000000e6,-5px -5px 12px #ffffff2e;--raised-sm:3px 3px 7px #000000e6,-3px -3px 7px #ffffff2e;--sunken:inset 3px 3px 5px #000000cc,inset -2px -2px 4px #ffffff14;--glow:0 0 14px #1fd1a58c;--nav-glow:0 2px 12px #3ee0b966;--primary-nav:#3ee0b926;--primary-soft:#3ee0b929}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div class="skin-{{skin}}" style="width: 390px; height: 844px; box-sizing: border-box; padding: 14px 12px 12px; display: flex; flex-direction: column; gap: 14px; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; overflow: hidden">
+
+  <header style="display: flex; align-items: center; gap: 12px; padding: 4px 4px 0">
+    <a href="Main.dc.html" aria-label="Torna al rig" style="width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--pad-top), var(--pad-bottom)); box-shadow: var(--raised-sm); color: var(--ink)">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </a>
+    <h1 style="margin: 0; flex-grow: 1; font-size: 24px; font-weight: 700; line-height: 32px">Compressore</h1>
+    <span style="width: 10px; height: 10px; border-radius: 50%; background: var(--flash); box-shadow: var(--glow)"></span>
+    <button aria-pressed="true" aria-label="Attiva compressore" style="width: 52px; height: 30px; border: none; border-radius: 999px; padding: 3px; cursor: pointer; display: flex; justify-content: flex-end; background: var(--primary); box-shadow: var(--sunken)">
+      <span style="width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, var(--pad-top), var(--pad-bottom)); box-shadow: var(--raised-sm)"></span>
+    </button>
+  </header>
+
+  <div role="group" aria-label="Modalità" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 5px; border-radius: 999px; background: var(--bg); box-shadow: var(--sunken)">
+    <sc-for list="{{modes}}" as="m" hint-placeholder-count="2">
+      <button onClick="{{m.pick}}" aria-pressed="{{m.selected}}" style="border: none; padding: 9px 8px; border-radius: 999px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; background: {{m.bg}}; box-shadow: {{m.shadow}}">
+        <span style="font-size: 14px; font-weight: 600">{{m.label}}</span>
+        <span style="font-size: 11px; opacity: 0.7">{{m.hint}}</span>
+      </button>
+    </sc-for>
+  </div>
+
+  <!-- Riduzione di guadagno -->
+  <section aria-label="Riduzione di guadagno" style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 22px; background: var(--surface); box-shadow: var(--raised)">
+    <span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55">GR</span>
+    <div style="flex-grow: 1; height: 12px; border-radius: 999px; background: var(--bg); box-shadow: var(--sunken); padding: 2px; box-sizing: border-box; display: flex; justify-content: flex-end">
+      <div style="width: {{grPct}}; height: 100%; border-radius: 999px; background: linear-gradient(270deg, var(--primary), var(--flash))"></div>
+    </div>
+    <span style="width: 64px; text-align: right; font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">{{grText}}</span>
+  </section>
+
+  <sc-if value="{{simple}}" hint-placeholder-val="{{simple}}">
+    <p style="margin: 0; padding: 0 4px; font-size: 13px; line-height: 19px; opacity: 0.8">Stile pedale: attacco rapido, il Sustain schiaccia e allunga le note, il volume si compensa da solo.</p>
+    <section aria-label="Controlli Dyna" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px 0">
+      <sc-for list="{{simpleKnobs}}" as="k" hint-placeholder-count="3">
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 100px; height: 100px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: {{k.arc}}; box-shadow: var(--sunken)">
+            <div style="width: 80px; height: 80px; border-radius: 50%; position: relative; background: linear-gradient(135deg, var(--pad-top), var(--pad-bottom)); box-shadow: var(--raised); border: 1px solid var(--edge); box-sizing: border-box">
+              <div style="position: absolute; inset: 0; transform: rotate({{k.angle}})">
+                <div style="position: absolute; left: 50%; top: 8px; width: 4px; height: 15px; margin-left: -2px; border-radius: 2px; background: var(--primary)"></div>
+              </div>
+            </div>
+          </div>
+          <div style="font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums">{{k.value}}</div>
+          <div style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55">{{k.label}}</div>
+        </div>
+      </sc-for>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{advanced}}" hint-placeholder-val="{{advanced}}">
+    <!-- Curva di trasferimento -->
+    <section aria-label="Curva di compressione" style="display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 22px; background: var(--surface-var)">
+      <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Curva: soglia −24 dB, rapporto 4:1, ginocchio 6 dB" style="flex-shrink: 0; border-radius: 14px; background: var(--bg)">
+        <path d="M0 120L120 0" stroke="var(--secondary)" stroke-width="1" stroke-dasharray="3 4" fill="none" opacity="0.6"/>
+        <path d="{{curve}}" stroke="var(--primary)" stroke-width="3" stroke-linecap="round" fill="none"/>
+      </svg>
+      <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 18px">
+        <span style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.4px; opacity: 0.55">CURVA</span>
+        <span>Soglia −24 dB</span>
+        <span>Rapporto 4 : 1</span>
+        <span>Ginocchio 6 dB</span>
+      </div>
+    </section>
+    <section aria-label="Controlli avanzati" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 4px">
+      <sc-for list="{{advKnobs}}" as="k" hint-placeholder-count="8">
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 4px">
+          <div style="width: 66px; height: 66px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: {{k.arc}}; box-shadow: var(--sunken)">
+            <div style="width: 52px; height: 52px; border-radius: 50%; position: relative; background: linear-gradient(135deg, var(--pad-top), var(--pad-bottom)); box-shadow: var(--raised-sm); border: 1px solid var(--edge); box-sizing: border-box">
+              <div style="position: absolute; inset: 0; transform: rotate({{k.angle}})">
+                <div style="position: absolute; left: 50%; top: 5px; width: 4px; height: 10px; margin-left: -2px; border-radius: 2px; background: var(--primary)"></div>
+              </div>
+            </div>
+          </div>
+          <div style="font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums">{{k.value}}</div>
+          <div style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 11px; font-weight: 500; letter-spacing: 1.2px; opacity: 0.55">{{k.label}}</div>
+        </div>
+      </sc-for>
+    </section>
+  </sc-if>
+
+  <div style="flex-grow: 1"></div>
+
+  <nav aria-label="Sezioni" style="display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 8px; margin: 0 4px; border-radius: 30px; background: var(--surface); box-shadow: var(--raised)">
+    <a href="Main.dc.html" aria-label="Rig" style="width: 48px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink); opacity: 0.6">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>
+    </a>
+    <a href="Amp.dc.html" aria-label="Ampli" style="width: 48px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink); opacity: 0.6">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="12" r="3"/><path d="M15 10h3M15 14h3"/></svg>
+    </a>
+    <a href="Comp.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 24px; background: var(--primary-nav); box-shadow: var(--nav-glow); color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color: var(--primary)"><path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="9" r="2.2" fill="currentColor"/><circle cx="12" cy="15" r="2.2" fill="currentColor"/><circle cx="18" cy="7" r="2.2" fill="currentColor"/></svg>
+      Effetti
+    </a>
+    <a href="Delay.dc.html" aria-label="Delay" style="width: 48px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink); opacity: 0.6">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="12" r="3"/><circle cx="14" cy="12" r="2.2" opacity="0.7"/><circle cx="19.5" cy="12" r="1.5" opacity="0.45"/></svg>
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"skin":{"editor":"enum","options":["minimal","night"],"default":"minimal","section":"Tema"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { mode: 0 };
+  }
+  seg(selected) {
+    return {
+      bg: selected ? 'linear-gradient(135deg, var(--pad-top), var(--pad-bottom))' : 'transparent',
+      shadow: selected ? 'var(--raised-sm)' : 'none'
+    };
+  }
+  knob(label, value, pct) {
+    const deg = Math.round(270 * Math.max(0, Math.min(1, pct)));
+    return {
+      label, value,
+      angle: (-135 + deg) + 'deg',
+      arc: 'conic-gradient(from 225deg, var(--primary) 0deg ' + deg + 'deg, var(--led) ' + deg + 'deg 270deg, transparent 270deg 360deg)'
+    };
+  }
+  curvePath(thr, ratio, knee) {
+    // ingresso/uscita da -60 a 0 dBFS mappati su 0..120 px, ginocchio morbido quadratico
+    const pts = [];
+    for (let x = -60; x <= 0; x += 1) {
+      const over = x - thr, h = knee / 2, sl = 1 - 1 / ratio;
+      let gr = 0;
+      if (over >= h) gr = sl * over;
+      else if (over > -h) gr = sl * (over + h) * (over + h) / (2 * knee);
+      const y = x - gr;
+      pts.push(((x + 60) * 2).toFixed(1) + ' ' + (120 - (y + 60) * 2).toFixed(1));
+    }
+    return 'M' + pts.join('L');
+  }
+  renderVals() {
+    const simple = this.state.mode === 0;
+    const modes = [
+      Object.assign({ label: 'Dyna', hint: 'semplice', selected: simple, pick: () => this.setState({ mode: 0 }) }, this.seg(simple)),
+      Object.assign({ label: 'Avanzato', hint: 'tutti i parametri', selected: !simple, pick: () => this.setState({ mode: 1 }) }, this.seg(!simple))
+    ];
+    return {
+      skin: this.props.skin ?? 'minimal',
+      modes, simple, advanced: !simple,
+      grPct: simple ? '46%' : '30%',
+      grText: simple ? '−11,0 dB' : '−7,2 dB',
+      simpleKnobs: [this.knob('SUSTAIN', '60 %', 0.6), this.knob('LEVEL', '+2,0 dB', 0.58), this.knob('BLEND', '80 %', 0.8)],
+      advKnobs: [
+        this.knob('THRESHOLD', '−24 dB', 0.6), this.knob('RATIO', '4 : 1', 0.1), this.knob('ATTACK', '10 ms', 0.1), this.knob('RELEASE', '150 ms', 0.07),
+        this.knob('KNEE', '6 dB', 0.25), this.knob('MAKEUP', '+5 dB', 0.47), this.knob('MIX', '100 %', 1), this.knob('SC HPF', '60 Hz', 0.2)
+      ],
+      curve: this.curvePath(-24, 4, 6)
+    };
+  }
+}
+</script>
+</body>
+</html>
