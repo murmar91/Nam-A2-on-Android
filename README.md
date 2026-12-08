@@ -1,6 +1,13 @@
 # NAM A2 on Android
 
-Amp modeler per chitarra in tempo reale su Android: scheda audio USB (OTG) → pedaliera completa + fino a 2 modelli Neural Amp Modeler (A2 Lite/Full o A1), con latenza minima. Include un **player per suonare sopra le basi** (play-along) con forma d'onda, loop A-B, tonalità e velocità.
+# NAM A2 on Android
+
+**Il tuo telefono o tablet Android diventa un rig completo per chitarra e basso.**
+
+Dentro ci sono ampli e pedali catturati con **Neural Amp Modeler (NAM)**, una pedaliera di effetti, l'accordatore, basi con controllo di velocità e tonalità, un registratore multitraccia (che ti salva anche la chitarra pulita) e i video con l'audio diretto dell'app. Ti servono solo una scheda audio USB e un paio di cuffie.
+
+È gratis, open source, senza account, senza pubblicità e senza nessuno che spia quello che fai. Perfetto per suonare in cuffia la sera, provare un assolo rallentato, buttare giù un'idea al volo o portarti dietro un rig tascabile.
+.
 
 ```
 IN ─► Ingresso ─► [ pedalboard: 18 blocchi nell'ordine che vuoi ] ─► Master ─► (+ base del player) ─► Limiter ─► OUT
