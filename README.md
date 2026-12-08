@@ -1,4 +1,3 @@
-# NAM A2 on Android
 
 # NAM A2 on Android
 
