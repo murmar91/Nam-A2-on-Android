@@ -1,0 +1,25 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-10-25T15:05:00Z"},
+  "title": "NAM A2 Player – UI neumorfica",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 390, "h": 844, "title": "Rig – catena effetti", "is_interactive": true, "radius": 36},
+    "Amp.dc.html": {"x": 470, "y": 0, "w": 390, "h": 844, "title": "Modello NAM", "is_interactive": true, "radius": 36},
+    "Delay.dc.html": {"x": 940, "y": 0, "w": 390, "h": 844, "title": "Delay (skin Notte)", "is_interactive": true, "radius": 36},
+    "Comp.dc.html": {"x": 1410, "y": 0, "w": 390, "h": 844, "title": "Compressore", "is_interactive": true, "radius": 36},
+    "landscape/RigLand.dc.html": {"x": 0, "y": 1270, "w": 844, "h": 390, "title": "Rig – orizzontale", "is_interactive": true, "radius": 36},
+    "landscape/AmpLand.dc.html": {"x": 924, "y": 1270, "w": 844, "h": 390, "title": "Modello NAM – orizzontale", "is_interactive": true, "radius": 36},
+    "landscape/DelayLand.dc.html": {"x": 0, "y": 1780, "w": 844, "h": 390, "title": "Delay – orizzontale (Notte)", "is_interactive": true, "radius": 36},
+    "landscape/CompLand.dc.html": {"x": 924, "y": 1780, "w": 844, "h": 390, "title": "Compressore – orizzontale", "is_interactive": true, "radius": 36}
+  },
+  "order": ["Main.dc.html", "Amp.dc.html", "Delay.dc.html", "Comp.dc.html", "landscape/RigLand.dc.html", "landscape/AmpLand.dc.html", "landscape/DelayLand.dc.html", "landscape/CompLand.dc.html"],
+  "notes": {
+    "title": {"x": 0, "y": -300, "text": "NAM A2 Player · interfaccia neumorfica", "kind": "title1", "maxW": 1800},
+    "info": {"x": 1880, "y": 0, "w": 300, "size": "m", "fill": "teal", "text": "Tocca un pedale per accenderlo, TAP per il tempo, i chip per cambiare modello. Skin Minimal/Notte nei Tweaks di ogni schermata."},
+    "landTitle": {"x": 0, "y": 1000, "text": "Modalità orizzontale", "kind": "title1", "maxW": 1768},
+    "landInfo": {"x": 1848, "y": 1270, "w": 300, "size": "m", "fill": "teal", "text": "In orizzontale la navigazione passa in una barra laterale e i controlli si dispongono su due colonne: tutta la catena resta visibile senza scorrere."}
+  },
+  "designSystems": []
+}

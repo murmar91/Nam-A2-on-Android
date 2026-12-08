@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Backup automatico (Android 12+). Il backup su Google Drive ha un limite di 25 MB per app: oltre, NON si salva
+  nulla (nemmeno preset e impostazioni). Le registrazioni della pagina Rec (WAV a 32 bit e video) lo superano in
+  pochi minuti, quindi restano fuori dal backup nel cloud; nel trasferimento diretto a un telefono nuovo invece
+  passano. Anche la libreria di modelli e IR (library, tone3000) può superare i 25 MB: resta fuori dal cloud e passa
+  nel trasferimento diretto. I registri di diagnosi non servono altrove: il segnalibro "operazione in corso" farebbe credere a
+  un blocco sul telefono nuovo.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="rec" />
+        <exclude domain="file" path="library" />
+        <exclude domain="file" path="tone3000" />
+        <exclude domain="file" path="diagnostica.log" />
+        <exclude domain="file" path="operazione_in_corso.txt" />
+        <exclude domain="file" path="logcat-anomalia.txt" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="rec/video_rec.mp4" />
+        <exclude domain="file" path="diagnostica.log" />
+        <exclude domain="file" path="operazione_in_corso.txt" />
+        <exclude domain="file" path="logcat-anomalia.txt" />
+    </device-transfer>
+</data-extraction-rules>

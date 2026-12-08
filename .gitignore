@@ -1,0 +1,22 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+/app/.cxx/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.keystore
+*.jks
+
+# Dipendenze native scaricate da scripts/setup_deps.sh o da CMake
+/app/src/main/cpp/third_party/
+
+# Chiavi di firma: MAI nel repository
+*.jks
+*.keystore
+keystore.properties
+/tests/host/build/

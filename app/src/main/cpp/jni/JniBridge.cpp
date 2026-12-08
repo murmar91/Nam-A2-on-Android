@@ -1,0 +1,477 @@
+// JniBridge.cpp — ponte tra Kotlin (org.nama2.android.NativeEngine) e il motore C++.
+// Nessuna di queste funzioni viene chiamata dal thread audio.
+#include <jni.h>
+
+#include <algorithm>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "../engine/AudioEngine.h"
+#include "../engine/DiagLog.h"
+#include "../rec/WavFile.h"
+#include "../usbaudio/AAudioHost.h"
+#include "../usbaudio/UsbfsTransport.h"
+#include "Utf.h"
+
+namespace {
+std::once_flag gInit;
+std::unique_ptr<engine::AudioEngine> gEngine;
+
+engine::AudioEngine& eng() {
+    std::call_once(gInit, [] { gEngine = std::make_unique<engine::AudioEngine>(); });
+    return *gEngine;
+}
+
+// Testo fra C++ (UTF-8 standard) e Java (UTF-16) senza il Modified UTF-8 di NewStringUTF/GetStringUTFChars:
+// un'emoji nel nome di un modello o in un percorso non fa più abortire l'app (CheckJNI) né sbaglia file. Vedi Utf.h.
+jstring toJ(JNIEnv* env, const std::string& s) {
+    const std::u16string u = jniutf::toUtf16(s);
+    return env->NewString(reinterpret_cast<const jchar*>(u.data()), static_cast<jsize>(u.size()));
+}
+
+std::string fromJ(JNIEnv* env, jstring s) {
+    if (s == nullptr) return {};
+    const jsize n = env->GetStringLength(s);
+    const jchar* c = env->GetStringChars(s, nullptr);
+    if (c == nullptr) return {};
+    std::string r = jniutf::toUtf8(reinterpret_cast<const char16_t*>(c), static_cast<size_t>(n));
+    env->ReleaseStringChars(s, c);
+    return r;
+}
+
+void putDoubles(JNIEnv* env, jdoubleArray out, const double* v, int n) {
+    if (out == nullptr) return;
+    const jsize m = std::min<jsize>(env->GetArrayLength(out), n);
+    env->SetDoubleArrayRegion(out, 0, m, v);
+}
+} // namespace
+
+extern "C" {
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeStart(JNIEnv* env, jobject, jint inputDeviceId, jint outputDeviceId,
+                                               jint inputDeviceType, jint outputDeviceType, jint sampleRate,
+                                               jint inputChannelCount, jint inputChannel, jint bufferBursts,
+                                               jint autoStartBursts, jint firstAttempt, jint initialMargin, jboolean fixedRate) {
+    engine::EngineConfig cfg;
+    cfg.fixedRate = fixedRate == JNI_TRUE;
+    cfg.inputDeviceId = inputDeviceId;
+    cfg.outputDeviceId = outputDeviceId;
+    cfg.inputDeviceType = inputDeviceType;
+    cfg.outputDeviceType = outputDeviceType;
+    cfg.sampleRate = sampleRate;
+    cfg.inputChannelCount = inputChannelCount;
+    cfg.inputChannel = inputChannel;
+    cfg.bufferBursts = bufferBursts;
+    cfg.autoStartBursts = autoStartBursts;
+    cfg.firstAttempt = firstAttempt;
+    cfg.initialMargin = initialMargin;
+    return toJ(env, eng().start(cfg));
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeStop(JNIEnv*, jobject) { eng().stop(); }
+
+// ---------------- scheda USB col driver dell'app (vedi usbaudio/) ----------------
+
+/** Prende la scheda USB: fd di UsbDeviceConnection (resta dell'app Kotlin, che non deve chiuderla prima), descrittori e
+ *  uscita del telefono (l'altoparlante) per lo stream silenzioso che presta il thread in tempo reale al driver. */
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeUsbOpen(JNIEnv* env, jobject, jint fd, jbyteArray descriptors, jint hostDevice) {
+    const jsize n = descriptors != nullptr ? env->GetArrayLength(descriptors) : 0;
+    std::vector<uint8_t> d(static_cast<size_t>(n));
+    if (n > 0) env->GetByteArrayRegion(descriptors, 0, n, reinterpret_cast<jbyte*>(d.data()));
+    return toJ(env, eng().usbOpen(std::make_unique<usbaudio::UsbfsTransport>(fd), d.data(), d.size(),
+                                  std::make_unique<usbaudio::AAudioHost>(hostDevice))); // stream silenzioso sull'altoparlante
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeUsbClose(JNIEnv*, jobject) { eng().usbClose(); }
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeUsbInfo(JNIEnv* env, jobject) { return toJ(env, eng().usbInfoJson()); }
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeUsbStatus(JNIEnv* env, jobject) { return toJ(env, eng().usbStatusText()); }
+
+/** Avvio sulla scheda USB aperta con nativeUsbOpen: frequenza (0 = 48 kHz se c'è), canale della chitarra, coda degli URB. */
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeStartUsb(JNIEnv* env, jobject, jint sampleRate, jint inputChannel, jint urbMicros,
+                                                  jint urbCount) {
+    engine::EngineConfig cfg;
+    cfg.usbDirect = true;
+    cfg.sampleRate = sampleRate;
+    cfg.inputChannel = inputChannel;
+    cfg.usbUrbMicros = urbMicros;
+    cfg.usbUrbCount = urbCount;
+    return toJ(env, eng().start(cfg));
+}
+
+/** Registro di diagnosi del motore (operazioni su stream, errori). */
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeDiagLog(JNIEnv* env, jobject) { return toJ(env, diag::dump()); }
+
+/** Controllo del segnale della sessione (salti nei quattro punti del percorso, CPU): "" se il motore non ha mai suonato. */
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeSignalText(JNIEnv* env, jobject) { return toJ(env, eng().signalText()); }
+
+/** Operazione del motore in corso e da quanto ("" se nessuna): letta senza lock, anche se il motore è bloccato. */
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeDiagStage(JNIEnv* env, jobject) { return toJ(env, diag::stage()); }
+
+/** Annotazione dall'app (ciclo di vita, dispositivi) nello stesso registro, per avere un'unica sequenza. */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeDiagNote(JNIEnv* env, jobject, jstring text) {
+    if (text == nullptr) return;
+    diag::log("[app] %s", fromJ(env, text).c_str());
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetParam(JNIEnv*, jobject, jint id, jfloat value) {
+    eng().setParam(id, value);
+}
+
+/** Pad (7z21): comando della logica dei tocchi (dsp::Pad::Command: 1 Latch, 2 Moment, 3 rilascio, 4 svuota, 5 togli ultimo,
+ *  6/7 tenuta dell'Auto). false se la coda è piena. */
+JNIEXPORT jboolean JNICALL
+Java_org_nama2_android_NativeEngine_nativePadCommand(JNIEnv*, jobject, jint cmd) {
+    return eng().padCommand(static_cast<int>(cmd)) ? JNI_TRUE : JNI_FALSE;
+}
+
+/** Pad sulla Board: ascolta anche da spento (FREEZE congela l'istante appena suonato). Fuori dalla Board: zero CPU da spento. */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetPadOnBoard(JNIEnv*, jobject, jboolean onBoard) {
+    eng().setPadOnBoard(onBoard == JNI_TRUE);
+}
+
+/** Ordine dei blocchi della pedalboard (vedi engine::Block). false = non è una permutazione valida. */
+JNIEXPORT jboolean JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetChainOrder(JNIEnv* env, jobject, jintArray order) {
+    if (order == nullptr) return JNI_FALSE;
+    const jsize n = env->GetArrayLength(order);
+    if (n != engine::kNumBlocks) return JNI_FALSE;
+    jint v[engine::kNumBlocks];
+    env->GetIntArrayRegion(order, 0, n, v);
+    int b[engine::kNumBlocks];
+    for (int i = 0; i < engine::kNumBlocks; ++i) b[i] = static_cast<int>(v[i]);
+    return eng().setChainOrder(b, engine::kNumBlocks) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeLoadModel(JNIEnv* env, jobject, jint slot, jbyteArray data) {
+    if (data == nullptr) return toJ(env, "File vuoto");
+    const jsize len = env->GetArrayLength(data);
+    std::string json(static_cast<size_t>(len), '\0');
+    env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte*>(json.data()));
+    return toJ(env, eng().loadModel(slot, json));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_nama2_android_NativeEngine_nativeClearModel(JNIEnv*, jobject, jint slot) {
+    return eng().clearModel(slot) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeLoadIr(JNIEnv* env, jobject, jint slot, jbyteArray data) {
+    if (data == nullptr) return toJ(env, "File vuoto");
+    const jsize len = env->GetArrayLength(data);
+    std::vector<uint8_t> bytes(static_cast<size_t>(len));
+    env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte*>(bytes.data()));
+    return toJ(env, eng().loadIr(slot, bytes.data(), bytes.size()));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_nama2_android_NativeEngine_nativeClearIr(JNIEnv*, jobject, jint slot) {
+    return eng().clearIr(slot) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeIrInfo(JNIEnv* env, jobject, jint slot) {
+    return toJ(env, eng().irInfoJson(slot));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_nama2_android_NativeEngine_nativeApplyIrLengths(JNIEnv*, jobject) {
+    return eng().applyIrLengths() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeLoadPedal(JNIEnv* env, jobject, jbyteArray data) {
+    if (data == nullptr) return toJ(env, "File vuoto");
+    const jsize len = env->GetArrayLength(data);
+    std::string json(static_cast<size_t>(len), '\0');
+    env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte*>(json.data()));
+    return toJ(env, eng().loadPedal(json));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_nama2_android_NativeEngine_nativeClearPedal(JNIEnv*, jobject) {
+    return eng().clearPedal() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativePedalInfo(JNIEnv* env, jobject) {
+    return toJ(env, eng().pedalInfoJson());
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetPedalSize(JNIEnv*, jobject, jfloat size) {
+    eng().setPedalSize(size);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetModelSize(JNIEnv*, jobject, jint slot, jfloat size) {
+    eng().setModelSize(slot, size);
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeModelInfo(JNIEnv* env, jobject, jint slot) {
+    return toJ(env, eng().modelInfoJson(slot));
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetBufferBursts(JNIEnv*, jobject, jint bursts) {
+    eng().setBufferBursts(bursts);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetStrictDevices(JNIEnv*, jobject, jboolean input, jboolean output) {
+    eng().setStrictDevices(input == JNI_TRUE, output == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetMinLatency(JNIEnv*, jobject, jboolean on) {
+    eng().setMinLatency(on == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetInputOff(JNIEnv*, jobject, jboolean off) {
+    eng().setInputOff(off == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeGetStats(JNIEnv* env, jobject, jfloatArray out) {
+    float s[engine::kNumStats];
+    eng().getStats(s, engine::kNumStats);
+    const jsize n = std::min<jsize>(env->GetArrayLength(out), engine::kNumStats);
+    env->SetFloatArrayRegion(out, 0, n, s);
+}
+
+/** Picchi di ogni canale d'ingresso dall'ultima lettura (la lettura azzera): al massimo 8. */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeGetChannelPeaks(JNIEnv* env, jobject, jfloatArray out) {
+    float p[engine::InputBridge::kMaxChannels] = {};
+    const jsize n = std::min<jsize>(env->GetArrayLength(out), engine::InputBridge::kMaxChannels);
+    eng().takeChannelPeaks(p, n);
+    env->SetFloatArrayRegion(out, 0, n, p);
+}
+
+// ------------------------------------------------------------------ player play-along
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerBegin(JNIEnv*, jobject, jint sourceRate) {
+    eng().playerBegin(static_cast<double>(sourceRate));
+}
+
+/** PCM 16 bit stereo interleaved; ritorna false se il brano supera la durata massima. */
+JNIEXPORT jboolean JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerAppend(JNIEnv* env, jobject, jshortArray pcm, jint frames) {
+    if (pcm == nullptr || frames <= 0) return JNI_TRUE;
+    const jsize len = env->GetArrayLength(pcm);
+    const int64_t n = std::min<int64_t>(frames, len / 2);
+    auto* data = static_cast<jshort*>(env->GetPrimitiveArrayCritical(pcm, nullptr));
+    if (data == nullptr) return JNI_FALSE;
+    const bool ok = eng().player().append(reinterpret_cast<const int16_t*>(data), n);
+    env->ReleasePrimitiveArrayCritical(pcm, data, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerFinish(JNIEnv*, jobject) { eng().player().finish(); }
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerClear(JNIEnv*, jobject) { eng().playerClear(); }
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerSetPlaying(JNIEnv*, jobject, jboolean play) {
+    eng().player().setPlaying(play == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerSeek(JNIEnv*, jobject, jdouble seconds) {
+    eng().player().seekSeconds(seconds);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerSetLoop(JNIEnv*, jobject, jdouble a, jdouble b, jboolean enabled) {
+    eng().player().setLoop(a, b, enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerSetPitch(JNIEnv*, jobject, jfloat semitones) {
+    eng().player().setPitchSemitones(semitones);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerSetSpeed(JNIEnv*, jobject, jfloat speed) {
+    eng().player().setSpeed(speed);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerSetVolume(JNIEnv*, jobject, jfloat db) {
+    eng().player().setVolumeDb(db);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerGetState(JNIEnv* env, jobject, jdoubleArray out) {
+    double s[player::kNumPlayerState];
+    eng().player().getState(s, player::kNumPlayerState);
+    const jsize n = std::min<jsize>(env->GetArrayLength(out), player::kNumPlayerState);
+    env->SetDoubleArrayRegion(out, 0, n, s);
+}
+
+// ---------------------------------------------------------------- accordatore
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeTunerSetEnabled(JNIEnv*, jobject, jboolean on) {
+    eng().tuner().setEnabled(on == JNI_TRUE); // avvia/ferma il thread di analisi (attesa massima ~40 ms)
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeTunerGetState(JNIEnv* env, jobject, jfloatArray out) {
+    float s[tuner::kNumTunerFields];
+    eng().tuner().getState(s, tuner::kNumTunerFields);
+    const jsize n = std::min<jsize>(env->GetArrayLength(out), tuner::kNumTunerFields);
+    env->SetFloatArrayRegion(out, 0, n, s);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeTunerStartRecording(JNIEnv*, jobject, jfloat seconds) {
+    eng().tuner().startRecording(seconds);
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_org_nama2_android_NativeEngine_nativeTunerTakeRecording(JNIEnv* env, jobject) {
+    std::vector<float> v;
+    double rate = 0.0;
+    if (!eng().tuner().takeRecording(v, rate) || v.empty()) return nullptr;
+    jfloatArray a = env->NewFloatArray(static_cast<jsize>(v.size()));
+    if (a == nullptr) return nullptr;
+    env->SetFloatArrayRegion(a, 0, static_cast<jsize>(v.size()), v.data());
+    return a;
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetOutputMuted(JNIEnv*, jobject, jboolean muted) {
+    eng().setOutputMuted(muted == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetDelayHold(JNIEnv*, jobject, jboolean on, jboolean elastic) {
+    eng().setDelayHold(on == JNI_TRUE, elastic == JNI_TRUE); // lock-free: sicuro dal main thread
+}
+
+// ---------------------------------------------------------------- registrazione (pagina Rec)
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeRecStart(JNIEnv* env, jobject, jstring di, jstring wet, jstring base, jboolean waitSession) {
+    return toJ(env, eng().recStart(fromJ(env, di), fromJ(env, wet), fromJ(env, base), waitSession == JNI_TRUE));
+}
+
+/** out: frame registrati, frame d'inizio nella sessione, frame persi, errore di scrittura (0/1), picco della base. */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeRecStop(JNIEnv* env, jobject, jdoubleArray out) {
+    const rec::Recorder::Result r = eng().recStop();
+    const double v[5] = {static_cast<double>(r.frames), static_cast<double>(r.startFrame), static_cast<double>(r.overflow),
+                         r.writeError ? 1.0 : 0.0, static_cast<double>(r.basePeak)};
+    putDoubles(env, out, v, 5);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeRecGetState(JNIEnv* env, jobject, jdoubleArray out) {
+    double v[rec::kNumRecorderState];
+    eng().recorder().getState(v, rec::kNumRecorderState);
+    putDoubles(env, out, v, rec::kNumRecorderState);
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeSessionSetLayout(JNIEnv* env, jobject, jstring json) {
+    return toJ(env, eng().sessionSetLayout(fromJ(env, json)));
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSessionClear(JNIEnv*, jobject) { eng().sessionClear(); }
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSessionSetPlaying(JNIEnv*, jobject, jboolean play) {
+    eng().session().setPlaying(play == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSessionSeek(JNIEnv*, jobject, jlong frame) { eng().session().seek(frame); }
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSessionSetTrack(JNIEnv*, jobject, jint index, jfloat gain, jboolean mute) {
+    eng().session().setTrackGain(index, gain);
+    eng().session().setTrackMute(index, mute == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSessionSetReamp(JNIEnv*, jobject, jint index) { eng().session().setReamp(index); }
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSessionGetState(JNIEnv* env, jobject, jdoubleArray out) {
+    double v[rec::kNumSessionState];
+    eng().session().getState(v, rec::kNumSessionState);
+    putDoubles(env, out, v, rec::kNumSessionState);
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeLatencyProbeStart(JNIEnv*, jobject) { eng().latencyProbe().start(); }
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeLatencyProbeCancel(JNIEnv*, jobject) { eng().latencyProbe().cancel(); }
+
+/** out: stato (0 fermo, 1 in corso, 2 fatto, 3 non riuscito), ritardo in frame, clic ricevuti, dispersione in frame. */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeLatencyProbeState(JNIEnv* env, jobject, jdoubleArray out) {
+    auto& p = eng().latencyProbe();
+    const double v[4] = {static_cast<double>(p.status()), static_cast<double>(p.resultFrames()), static_cast<double>(p.detected()),
+                         static_cast<double>(p.spread())};
+    putDoubles(env, out, v, 4);
+}
+
+/** Bloccante: da chiamare da un thread in background. "" se ok. */
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeRender(JNIEnv* env, jobject, jstring job) {
+    return toJ(env, eng().render(fromJ(env, job)));
+}
+
+JNIEXPORT jfloat JNICALL
+Java_org_nama2_android_NativeEngine_nativeRenderProgress(JNIEnv*, jobject) { return eng().renderProgress(); }
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeRenderCancel(JNIEnv*, jobject) { eng().renderCancel(); }
+
+/** Forma d'onda di un WAV registrato (picco ogni bucketFrames frame); null se il file non si legge. */
+JNIEXPORT jfloatArray JNICALL
+Java_org_nama2_android_NativeEngine_nativeWavPeaks(JNIEnv* env, jobject, jstring path, jint bucketFrames) {
+    const std::vector<float> p = rec::wavPeaks(fromJ(env, path), bucketFrames);
+    jfloatArray a = env->NewFloatArray(static_cast<jsize>(p.size()));
+    if (a == nullptr) return nullptr;
+    if (!p.empty()) env->SetFloatArrayRegion(a, 0, static_cast<jsize>(p.size()), p.data());
+    return a;
+}
+
+/** Ripara l'intestazione di un WAV interrotto; ritorna i frame (-1 = non leggibile). */
+JNIEXPORT jlong JNICALL
+Java_org_nama2_android_NativeEngine_nativeWavRepair(JNIEnv* env, jobject, jstring path) {
+    return static_cast<jlong>(rec::repairWav(fromJ(env, path)));
+}
+
+JNIEXPORT jint JNICALL
+Java_org_nama2_android_NativeEngine_nativeEngineRate(JNIEnv*, jobject) { return eng().sampleRate(); }
+
+} // extern "C"
