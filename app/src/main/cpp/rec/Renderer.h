@@ -14,12 +14,15 @@ namespace rec {
 
 struct ChainSpec {
     std::array<float, engine::kNumParams> params{};
-    int order[engine::kNumBlocks] = {};
+    /// La fila (EffectChain::Topology): blocchi dei due esemplari e segnaposti; topoCount 0 = fila predefinita.
+    int topo[engine::kNumBlocksAll + 3] = {};
+    int topoCount = 0;
+    bool split = false;
     std::string modelJson[2];
     double slim[2] = {0.0, 0.0};
-    std::string pedalJson;  // pedale NAM parametrico (vuoto = nessuno)
-    double pedalSlim = 0.0;
-    dsp::IrSource ir[3]; // IR dopo ciascun modello e, al terzo posto, l'IR libera (vuota = nessuna)
+    std::string pedalJson[2];  // pedali NAM parametrici dei due esemplari (vuoto = nessuno)
+    double pedalSlim[2] = {0.0, 0.0};
+    dsp::IrSource ir[4]; // IR dopo ciascun modello, poi l'IR libera e il suo secondo esemplare (vuota = nessuna)
 };
 
 /// jobJson: {"rate","out","format":"pcm24|pcm16|float32","channels":1|2,"length","tail","clip",

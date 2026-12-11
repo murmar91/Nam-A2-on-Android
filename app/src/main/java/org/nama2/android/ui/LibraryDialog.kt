@@ -71,10 +71,13 @@ fun LibraryDialog(host: PlayerHost, slot: Int, ir: Boolean, onDismiss: () -> Uni
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<List<LibItem>?>(null) }
     var renaming by remember { mutableStateOf<LibRow.Folder?>(null) }
-    val pedal = slot == org.nama2.android.IR_FX_SLOT // l'IR libera non ha bisogno di un modello
-    val pnamPedal = slot == org.nama2.android.PNAM_FX_SLOT // il pedale NAM parametrico: la sua cattura è il "modello"
+    // (l'host di un secondo esemplare dello split riceve gli stessi slot del primo e li gira al suo esemplare)
+    val pedal = slot == org.nama2.android.IR_FX_SLOT || slot == org.nama2.android.IR_FX2_SLOT // l'IR libera non ha bisogno di un modello
+    val pnamPedal = slot == org.nama2.android.PNAM_FX_SLOT || slot == org.nama2.android.PNAM_FX2_SLOT // il pedale NAM parametrico: la sua cattura è il "modello"
     val hasModel = pedal || pnamPedal || host.slots[slot].fileName != null
-    val inUse = if (pedal) host.irFx.irName else if (pnamPedal) host.pnamFx.fileName else if (ir) host.slots[slot].irName else host.slots[slot].fileName
+    val inUse = if (pedal) (if (slot == org.nama2.android.IR_FX2_SLOT) host.irFx2 else host.irFx).irName
+        else if (pnamPedal) (if (slot == org.nama2.android.PNAM_FX2_SLOT) host.pnamFx2 else host.pnamFx).fileName
+        else if (ir) host.slots[slot].irName else host.slots[slot].fileName
     val searching = query.isNotBlank()
 
     fun matchesCat(cats: Set<LibCategory>) = when (val f = filter) {

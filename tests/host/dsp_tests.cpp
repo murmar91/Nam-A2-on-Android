@@ -2424,21 +2424,40 @@ static void testChain(const char* modelPath) {
         CHECK(finiteAll(l4) && finiteAll(r4) && peak(l4) <= 1.0f && peak(l4, from) > 0.01f, "catena, chorus stereo → Rotary: uscita finita e presente");
     }
 
-    // ---- ordine dei blocchi come indice di permutazione (codice di Lehmer): andata e ritorno, estremi ----
+    // ---- la fila (split, 7z31): valida solo con ogni blocco una volta e i tre segnaposti in ordine ----
     {
         std::mt19937 rng(3);
         bool ok = true;
-        int ord[kNumBlocks], back[kNumBlocks];
         for (int it = 0; it < 2000 && ok; ++it) {
-            for (int i = 0; i < kNumBlocks; ++i) ord[i] = i;
-            if (it > 0) std::shuffle(ord, ord + kNumBlocks, rng);
-            EffectChain::unpackOrder(EffectChain::packOrder(ord), back);
-            for (int i = 0; i < kNumBlocks; ++i) ok = ok && back[i] == ord[i];
+            std::vector<int> f;
+            for (int b = 0; b < kNumBlocksAll; ++b) f.push_back(b);
+            std::shuffle(f.begin(), f.end(), rng);
+            // segnaposti in posizioni casuali ma in ordine
+            std::vector<int> pos = {static_cast<int>(rng() % 35), static_cast<int>(rng() % 36), static_cast<int>(rng() % 37)};
+            std::sort(pos.begin(), pos.end());
+            f.insert(f.begin() + std::min<int>(pos[0], static_cast<int>(f.size())), kMarkSplit);
+            f.insert(f.begin() + std::min<int>(std::max(pos[1], pos[0] + 1), static_cast<int>(f.size())), kMarkRight);
+            f.insert(f.begin() + std::min<int>(std::max(pos[2], pos[1] + 2), static_cast<int>(f.size())), kMarkMix);
+            ok = ok && EffectChain::validTopology(f.data(), static_cast<int>(f.size()));
         }
-        uint64_t fact = 1; for (int i = 2; i <= kNumBlocks; ++i) fact *= static_cast<uint64_t>(i);
-        for (int i = 0; i < kNumBlocks; ++i) ord[i] = kNumBlocks - 1 - i;
-        CHECK(ok && EffectChain::defaultOrder() == 0 && EffectChain::packOrder(ord) == fact - 1,
-              "ordine come indice di permutazione: 2000 ordini casuali andata e ritorno, identità = 0, inverso = %d! - 1", kNumBlocks);
+        std::vector<int> base;
+        for (int b = 0; b < kNumBlocksAll; ++b) base.push_back(b);
+        auto with = [&](std::vector<int> marks) { std::vector<int> v = base; for (int m : marks) v.push_back(m); return v; };
+        auto good = with({kMarkSplit, kMarkRight, kMarkMix});
+        auto swapped = with({kMarkRight, kMarkSplit, kMarkMix});
+        auto missing = with({kMarkSplit, kMarkMix});
+        auto dup = good; dup[0] = 1;
+        const bool rejects = !EffectChain::validTopology(swapped.data(), static_cast<int>(swapped.size())) &&
+                             !EffectChain::validTopology(missing.data(), static_cast<int>(missing.size())) &&
+                             !EffectChain::validTopology(dup.data(), static_cast<int>(dup.size())) &&
+                             !EffectChain::validTopology(good.data(), 10);
+        EffectChain c0;
+        const auto d = EffectChain::defaultTopology();
+        bool defOk = d.n == EffectChain::kTopoSize && !d.split;
+        for (int i = 0; i < kNumBlocksAll; ++i) defOk = defOk && d.item[i] == i;
+        CHECK(ok && rejects && defOk && c0.setTopology(good.data(), static_cast<int>(good.size()), true),
+              "fila dello split: 2000 file casuali valide, segnaposti scambiati/mancanti, doppioni e lunghezza sbagliata rifiutati; "
+              "predefinita = blocchi in ordine e split spento");
     }
 
     // ---- Pedalboard: ordine dei blocchi e due NAM in serie/parallelo ----
@@ -2517,7 +2536,7 @@ static void testChain(const char* modelPath) {
             float maxJump = 0; // salto massimo campione-campione intorno al cambio
             for (int i = 23900; i < 25000; ++i) maxJump = std::max(maxJump, std::fabs(l[i] - l[i - 1]));
             float ref = 0; for (int i = 20000; i < 23900; ++i) ref = std::max(ref, std::fabs(l[i] - l[i - 1]));
-            int ordNow[kNumBlocks]; EffectChain::unpackOrder(c2.activeOrder(), ordNow);
+            const auto& ordNow = c2.activeTopology().item;
             CHECK(ok && ordNow[3] == kBlkDelay && ordNow[4] == kBlkDrive && maxJump <= 1.5f * ref + 1e-4f && finiteAll(l),
                   "riordino mentre suona: ordine adottato, nessun click (salto max %.4f, normale %.4f)", maxJump, ref);
         }
@@ -3032,6 +3051,260 @@ static void testPad() {
     }
 }
 
+// ------------------------------------------------------------------------------------------------------
+// Split (DECISIONI 7z31): fila con i segnaposti, secondo esemplare degli effetti, mixer dei due lati.
+static void testSplit() {
+    using namespace engine;
+    printf("\n[Split: due lati, secondi esemplari, mixer]\n");
+    const double fs = kFs;
+    // fila: prima dello split, lato sinistro, lato destro, dopo il mixer; i blocchi non citati vanno in fondo (spenti)
+    auto topo = [](std::vector<int> pre, std::vector<int> left, std::vector<int> right, std::vector<int> post) {
+        bool used[kNumBlocksAll] = {};
+        for (auto* v : {&pre, &left, &right, &post}) for (int b : *v) used[b] = true;
+        std::vector<int> f = pre;
+        f.push_back(kMarkSplit);
+        f.insert(f.end(), left.begin(), left.end());
+        f.push_back(kMarkRight);
+        f.insert(f.end(), right.begin(), right.end());
+        f.push_back(kMarkMix);
+        f.insert(f.end(), post.begin(), post.end());
+        for (int b = 0; b < kNumBlocksAll; ++b) if (!used[b]) f.push_back(b);
+        return f;
+    };
+    auto run = [&](EffectChain& c, ParamStore& q, const std::vector<float>& x, std::vector<float>& l, std::vector<float>& r) {
+        l.assign(x.size(), 0.0f); r.assign(x.size(), 0.0f);
+        for (size_t o = 0; o + 96 <= x.size(); o += 96) c.process(x.data() + o, l.data() + o, r.data() + o, 96, q);
+    };
+    auto quiet = [](ParamStore& q) { // niente gate (acceso di serie) nei due esemplari, master a 0 dB
+        q.set(kGateOn, 0); q.set(fx2Param(kGateOn), 0); q.set(kMasterDb, 0.0f);
+    };
+
+    // 1. due lati uguali (secondo esemplare con gli stessi valori), mixer predefinito: identico bit per bit a senza split
+    {
+        ParamStore q; quiet(q);
+        for (int id : {kCompOn, kDriveOn, kEqOn, kChorusOn, kPhaserOn, kDelayOn, kReverbOn, kTremoloOn}) { q.set(id, 1); q.set(fx2Param(id), 1); }
+        q.set(kTremoloStereo, 0.5f); q.set(fx2Param(kTremoloStereo), 0.5f);
+        q.set(kDelayTimeMs, 150.0f); q.set(fx2Param(kDelayTimeMs), 150.0f);
+        const auto f = topo({kBlkComp, kBlkDrive},
+                            {kBlkEq, kBlkChorus, kBlkPhaser, kBlkDelay, kBlkReverb, kBlkTremolo},
+                            {block2Of(kBlkEq), block2Of(kBlkChorus), block2Of(kBlkPhaser), block2Of(kBlkDelay), block2Of(kBlkReverb),
+                             block2Of(kBlkTremolo)}, {});
+        EffectChain ref; // stessa fila con lo split spento: suona solo il lato sinistro, nello stesso ordine
+        ref.setTopology(f.data(), static_cast<int>(f.size()), false);
+        ref.prepare(fs, q);
+        EffectChain sp;
+        const bool set = sp.setTopology(f.data(), static_cast<int>(f.size()), true);
+        sp.prepare(fs, q);
+        auto x = sine(330, 0.2f, 48000);
+        std::vector<float> l0, r0, l1, r1;
+        run(ref, q, x, l0, r0);
+        run(sp, q, x, l1, r1);
+        float d = 0;
+        for (size_t i = 0; i < x.size(); ++i) d = std::max(d, std::max(std::fabs(l0[i] - l1[i]), std::fabs(r0[i] - r1[i])));
+        CHECK(set && d == 0.0f && peak(l1, 24000) > 0.05f && finiteAll(l1) && finiteAll(r1),
+              "split con due lati uguali e mixer predefinito (sinistro tutto a L, destro tutto a R): identico a senza split (diff. max %g)", d);
+    }
+
+    // 2. mixer: livello, mono/stereo, pan (bilanciamento: −3 dB a metà corsa sul lato opposto)
+    {
+        ParamStore q; quiet(q);
+        EffectChain c;
+        const auto f = topo({}, {}, {}, {});
+        c.setTopology(f.data(), static_cast<int>(f.size()), true);
+        c.prepare(fs, q);
+        auto x = sine(1000, 0.1f, 9600);
+        std::vector<float> l, r;
+        auto gains = [&](float& gl, float& gr) { run(c, q, x, l, r); gl = peak(l, 4800) / 0.1f; gr = peak(r, 4800) / 0.1f; };
+        float a, b, cM, dM, e, g, h, k;
+        gains(a, b);                                          // predefinito: L = R = ingresso
+        q.set(kSplitStereoL, 0); q.set(kSplitPanL, 0.0f);     // sinistro mono al centro: va anche a destra
+        gains(cM, dM);
+        q.set(kSplitLevelR, -40.0f); q.set(kSplitPanL, 0.5f); // destro muto, sinistro a metà verso destra
+        gains(e, g);
+        q.set(kSplitLevelL, -6.0f);
+        gains(h, k);
+        const float c45 = std::cos(0.25f * kPi), m6 = std::pow(10.0f, -6.0f / 20.0f);
+        CHECK(std::fabs(a - 1) < 0.01f && std::fabs(b - 1) < 0.01f && std::fabs(cM - 1) < 0.01f && std::fabs(dM - 2) < 0.02f &&
+              std::fabs(e - c45) < 0.01f && std::fabs(g - 1) < 0.01f && std::fabs(h - c45 * m6) < 0.01f && std::fabs(k - m6) < 0.01f,
+              "mixer: predefinito %.3f/%.3f; sinistro mono al centro %.3f/%.3f (1/2); pan 0,5 %.3f/%.3f (0,707/1); −6 dB %.3f/%.3f",
+              a, b, cM, dM, e, g, h, k);
+    }
+
+    // 3. il secondo esemplare legge i suoi parametri; split spento: il lato destro non suona
+    {
+        ParamStore q; quiet(q);
+        const int eq2 = block2Of(kBlkEq);
+        q.set(fx2Param(kEqOn), 1); q.set(fx2Param(kEqMode), 1); q.set(fx2Param(kEqLevelDb), 12.0f); // EQ 2: +12 dB piatto
+        EffectChain c;
+        const auto f = topo({}, {}, {eq2}, {});
+        c.setTopology(f.data(), static_cast<int>(f.size()), true);
+        c.prepare(fs, q);
+        auto x = sine(1000, 0.05f, 9600);
+        std::vector<float> l, r;
+        run(c, q, x, l, r);
+        const float onL = peak(l, 4800) / 0.05f, onR = peak(r, 4800) / 0.05f;
+        EffectChain off;
+        off.setTopology(f.data(), static_cast<int>(f.size()), false);
+        off.prepare(fs, q);
+        run(off, q, x, l, r);
+        const float offL = peak(l, 4800) / 0.05f, offR = peak(r, 4800) / 0.05f;
+        const float g12 = std::pow(10.0f, 12.0f / 20.0f);
+        CHECK(std::fabs(onL - 1) < 0.01f && std::fabs(onR - g12) < 0.05f && std::fabs(offL - 1) < 0.01f && std::fabs(offR - 1) < 0.01f,
+              "EQ 2 (+12 dB) a destra: L %.3f, R %.3f (atteso %.3f); split spento: %.3f/%.3f (il lato destro non suona)",
+              onL, onR, g12, offL, offR);
+    }
+
+    // 4. NAM: uno per lato (Dual) e coppia solo dentro lo stesso lato
+    {
+        auto linear = [](float g) {
+            return std::string("{\"version\":\"0.5.4\",\"architecture\":\"Linear\",\"config\":{\"receptive_field\":1,\"bias\":false},"
+                               "\"weights\":[") + std::to_string(g) + "],\"sample_rate\":48000}";
+        };
+        ParamStore q; quiet(q);
+        auto build = [&](EffectChain& c, const std::vector<int>& f) {
+            c.setTopology(f.data(), static_cast<int>(f.size()), true);
+            c.prepare(fs, q);
+            std::string err;
+            auto m1 = NamSlot::build(linear(0.5f), fs, EffectChain::kMaxBlock, 0.0, err);
+            auto m2 = NamSlot::build(linear(3.0f), fs, EffectChain::kMaxBlock, 0.0, err);
+            if (!m1 || !m2) return false;
+            c.slot(0).install(std::move(m1), false); c.slot(1).install(std::move(m2), false);
+            return true;
+        };
+        auto x = sine(1000, 0.05f, 9600);
+        std::vector<float> l, r;
+        EffectChain dual, pair;
+        const bool ok1 = build(dual, topo({}, {kBlkNam1}, {kBlkNam2}, {}));
+        run(dual, q, x, l, r);
+        const float dL = peak(l, 4800) / 0.05f, dR = peak(r, 4800) / 0.05f;
+        const bool ok2 = build(pair, topo({}, {kBlkNam1, kBlkNam2}, {}, {}));
+        run(pair, q, x, l, r);
+        const float pL = peak(l, 4800) / 0.05f, pR = peak(r, 4800) / 0.05f;
+        CHECK(ok1 && ok2 && std::fabs(dL - 0.5f) < 0.01f && std::fabs(dR - 3.0f) < 0.02f && std::fabs(pL - 1.5f) < 0.01f &&
+                  std::fabs(pR - 1.0f) < 0.01f,
+              "NAM 1 a sinistra e NAM 2 a destra: %.3f/%.3f (0,5/3); i due nello stesso lato in serie: %.3f, lato vuoto %.3f",
+              dL, dR, pL, pR);
+    }
+
+    // 5. due Delay indipendenti: 100 ms a sinistra, 250 ms a destra
+    {
+        ParamStore q; quiet(q);
+        q.set(kDelayOn, 1); q.set(kDelayTimeMs, 100.0f); q.set(kDelayModel, 0);
+        q.set(fx2Param(kDelayOn), 1); q.set(fx2Param(kDelayTimeMs), 250.0f); q.set(fx2Param(kDelayModel), 0);
+        EffectChain c;
+        const auto f = topo({}, {kBlkDelay}, {block2Of(kBlkDelay)}, {});
+        c.setTopology(f.data(), static_cast<int>(f.size()), true);
+        c.prepare(fs, q);
+        std::vector<float> x(24000, 0.0f);
+        for (int i = 0; i < 48; ++i) x[i] = 0.5f; // impulso breve
+        std::vector<float> l, r;
+        run(c, q, x, l, r);
+        const float l100 = peak(l, 4500, 5300), l250 = peak(l, 11700, 12500), r100 = peak(r, 4500, 5300), r250 = peak(r, 11700, 12500);
+        CHECK(l100 > 0.02f && r250 > 0.02f && l250 < 0.2f * l100 && r100 < 0.2f * r250,
+              "Delay a sinistra 100 ms (eco %.3f, a 250 ms %.4f), Delay 2 a destra 250 ms (eco %.3f, a 100 ms %.4f)", l100, l250, r250, r100);
+    }
+
+    // 6. hold e stato del secondo Delay separati dal primo
+    {
+        ParamStore q; quiet(q);
+        EffectChain c; c.prepare(fs, q);
+        std::vector<float> x(960, 0.0f), l, r;
+        c.setDelayHold(1, true, true);
+        run(c, q, x, l, r);
+        const int s1 = c.delayHoldState.load(), s2 = c.delayHoldState2.load();
+        c.setDelayHold(1, false, true);
+        run(c, q, x, l, r);
+        CHECK(s1 == 0 && s2 == 3 && c.delayHoldState2.load() == 0,
+              "hold chiesto al Delay 2 spento e silenzioso: rifiutato solo lì (stato 1 = %d, stato 2 = %d)", s1, s2);
+    }
+
+    // 7. accendere e spegnere lo split mentre si suona: dissolvenza, niente click; nessuna allocazione nel thread audio
+    {
+        ParamStore q; quiet(q); q.set(kDelayOn, 1); q.set(fx2Param(kDelayOn), 1);
+        EffectChain c; c.prepare(fs, q);
+        const auto f = topo({}, {kBlkDelay}, {block2Of(kBlkDelay)}, {});
+        auto x = sine(220, 0.2f, 48000);
+        std::vector<float> l(x.size()), r(x.size());
+        auto span = [&](int from, int to) { // blocchi da 96, l'ultimo accorciato: mai oltre la fine dei vettori
+            for (int o = from; o < to; o += 96) c.process(x.data() + o, l.data() + o, r.data() + o, std::min(96, to - o), q);
+        };
+        span(0, 16000);
+        const long a0 = gAllocs.load();
+        const bool ok = c.setTopology(f.data(), static_cast<int>(f.size()), true);
+        const long a1 = gAllocs.load();
+        span(16000, 32000);
+        c.setTopology(f.data(), static_cast<int>(f.size()), false);
+        span(32000, 48000);
+        const long a2 = gAllocs.load();
+        float maxJump = 0, ref = 0;
+        for (int i = 15900; i < 17200; ++i) maxJump = std::max(maxJump, std::fabs(l[i] - l[i - 1]));
+        for (int i = 31900; i < 33200; ++i) maxJump = std::max(maxJump, std::fabs(l[i] - l[i - 1]));
+        for (int i = 12000; i < 15900; ++i) ref = std::max(ref, std::fabs(l[i] - l[i - 1]));
+        CHECK(ok && c.activeTopology().split == false && maxJump <= 1.5f * ref + 1e-4f && finiteAll(l) && finiteAll(r) &&
+                  a1 == a0 && a2 == a1,
+              "split acceso e spento mentre suona: nessun click (salto max %.4f, normale %.4f), nessuna allocazione (%ld)",
+              maxJump, ref, a2 - a0);
+    }
+}
+
+
+// Solo pad (7z32): con lo split acceso e il Pad in un ramo, in Latch o Moment, a Pad acceso il suonato non passa da quel lato
+// (resta il pad); a Pad spento passa. Non conta in Auto, con lo split spento né con il Pad nella parte comune.
+static void testPadSolo() {
+    using namespace engine;
+    printf("\n[Solo pad]\n");
+    auto topo = [](std::vector<int> pre, std::vector<int> left, std::vector<int> right, std::vector<int> post) {
+        bool used[kNumBlocksAll] = {};
+        for (auto* v : {&pre, &left, &right, &post}) for (int b : *v) used[b] = true;
+        std::vector<int> f = pre;
+        f.push_back(kMarkSplit);
+        f.insert(f.end(), left.begin(), left.end());
+        f.push_back(kMarkRight);
+        f.insert(f.end(), right.begin(), right.end());
+        f.push_back(kMarkMix);
+        f.insert(f.end(), post.begin(), post.end());
+        for (int b = 0; b < kNumBlocksAll; ++b) if (!used[b]) f.push_back(b);
+        return f;
+    };
+    // livello (dB) dei canali L e R nell'ultimo quarto di secondo: col mixer di serie il lato sinistro è tutto a L, il destro a R
+    auto level = [&](const std::vector<int>& f, bool split, auto setup) {
+        ParamStore q;
+        q.set(kGateOn, 0); q.set(fx2Param(kGateOn), 0); q.set(kMasterDb, 0.0f);
+        setup(q);
+        EffectChain c;
+        c.setTopology(f.data(), static_cast<int>(f.size()), split);
+        c.prepare(kFs, q);
+        auto x = sine(220, 0.2f, 48000);
+        std::vector<float> l(x.size(), 0.0f), r(x.size(), 0.0f);
+        for (size_t o = 0; o + 96 <= x.size(); o += 96) c.process(x.data() + o, l.data() + o, r.data() + o, 96, q);
+        const int tail = 12000;
+        return std::make_pair(rmsDb(l.data() + l.size() - tail, tail), rmsDb(r.data() + r.size() - tail, tail));
+    };
+    const auto left = topo({}, {kBlkPad}, {}, {});
+    auto padOn = [](ParamStore& q) { q.set(kPadOn, 1); q.set(kPadMode, 0); }; // Latch, acceso, niente catture: il pad tace
+    const auto plain = level(left, true, [&](ParamStore& q) { padOn(q); });
+    const auto solo = level(left, true, [&](ParamStore& q) { padOn(q); q.set(kPadSolo, 1); });
+    CHECK(plain.first > -25 && solo.first < -80 && solo.second > -25,
+          "Solo pad in Latch, Pad acceso nel ramo L: il suonato non passa da L (%.0f dB invece di %.0f), R invariato (%.0f dB)",
+          solo.first, plain.first, solo.second);
+    const auto moment = level(left, true, [&](ParamStore& q) { padOn(q); q.set(kPadMode, 1); q.set(kPadSolo, 1); });
+    CHECK(moment.first < -80, "Solo pad in Moment, Pad acceso: niente suonato da L (%.0f dB)", moment.first);
+    const auto autoMode = level(left, true, [&](ParamStore& q) { padOn(q); q.set(kPadMode, 2); q.set(kPadSolo, 1); });
+    CHECK(autoMode.first > -25, "Solo pad e Auto si escludono: in Auto il suonato passa (%.0f dB)", autoMode.first);
+    const auto padOff = level(left, true, [&](ParamStore& q) { q.set(kPadSolo, 1); });
+    CHECK(padOff.first > -25, "Solo pad con il Pad spento: il suonato passa (%.0f dB)", padOff.first);
+    const auto noSplit = level(left, false, [&](ParamStore& q) { padOn(q); q.set(kPadSolo, 1); });
+    CHECK(noSplit.first > -25 && noSplit.second > -25, "split spento: Solo pad non conta (%.0f / %.0f dB)", noSplit.first, noSplit.second);
+    const auto common = level(topo({kBlkPad}, {}, {}, {}), true, [&](ParamStore& q) { padOn(q); q.set(kPadSolo, 1); });
+    CHECK(common.first > -25 && common.second > -25, "Pad nella parte comune: Solo pad non conta (%.0f / %.0f dB)",
+          common.first, common.second);
+    const auto pad2 = level(topo({}, {}, {block2Of(kBlkPad)}, {}), true, [&](ParamStore& q) {
+        q.set(fx2Param(kPadOn), 1); q.set(fx2Param(kPadSolo), 1);
+    });
+    CHECK(fx2Param(kPadSolo) == kPadSolo2 && pad2.second < -80 && pad2.first > -25,
+          "Pad 2 nel ramo R con il suo Solo pad: R senza suonato (%.0f dB), L invariato (%.0f dB)", pad2.second, pad2.first);
+}
+
 int main(int argc, char** argv) {
     testOversampler();
     testDriveAliasing();
@@ -3054,6 +3327,8 @@ int main(int argc, char** argv) {
     testRotary();
     testPad();
     testChain(argc > 1 ? argv[1] : nullptr);
+    testSplit();
+    testPadSolo();
     printf("\n%s (%d fallimenti)\n", gFailures == 0 ? "TUTTI I TEST SUPERATI" : "CI SONO FALLIMENTI", gFailures);
     return gFailures == 0 ? 0 : 1;
 }

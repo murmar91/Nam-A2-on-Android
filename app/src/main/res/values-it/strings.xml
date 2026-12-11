@@ -61,14 +61,12 @@
     <string name="ble_tag_midi">MIDI</string>
     <string name="ble_tag_no_midi">non annuncia il MIDI</string>
     <string name="ble_unnamed_0">Dispositivo senza nome %1$s</string>
-    <string name="ble_waiting_0">In attesa di %1$s: si collega da solo quando lo accendi</string>
     <string name="blend_parallel">Blend parallelo</string>
     <string name="blend_series">Blend serie</string>
     <string name="bluetooth_high_latency">Bluetooth (alta latenza!)</string>
     <string name="bluetooth_le_not_available">Bluetooth LE non disponibile</string>
     <string name="bluetooth_permission_missing">Permesso Bluetooth mancante</string>
     <string name="bluetooth_scan_failed_error_0">Ricerca Bluetooth non riuscita (errore %1$s)</string>
-    <string name="both">Entrambi</string>
     <string name="built_in_microphone">Microfono interno</string>
     <string name="call_audio_stopped_so_interface">Chiamata: audio fermato per non bloccare la scheda. Riparte da solo alla fine.</string>
     <string name="call_ended">Chiamata finita</string>
@@ -235,7 +233,6 @@
     <string name="last_measurement_for_this_interface">Ultima misura per questa scheda: %1$s</string>
     <string name="last_message_0">Ultimo messaggio: %1$s</string>
     <string name="later">Più tardi</string>
-    <string name="left_only_0_center_both">Sinistra: solo %1$s · centro: entrambi · destra: solo %2$s. Se uno è spento suona solo l\'altro.</string>
     <string name="level">Livello</string>
     <string name="level_0">Livello %1$s</string>
     <string name="level_0_db">"Livello %1$s dB · "</string>
@@ -424,7 +421,6 @@
     <string name="s_0_audio_restarted">%1$s: audio riavviato.</string>
     <string name="s_0_backing">%1$s - base</string>
     <string name="s_0_cents">%1$s cent</string>
-    <string name="s_0_feeds_into_1">%1$s entra in %2$s.</string>
     <string name="s_0_fixed_size">%1$s (dimensione fissa)</string>
     <string name="s_0_goes_through_amp">" · «%1$s» passa dall\'ampli"</string>
     <string name="s_0_has_video">«%1$s» ha il video</string>
@@ -515,7 +511,6 @@
     <string name="treble_3_2_khz">Alti (3.2 kHz)</string>
     <string name="try_powered_interface_or_one">"Prova: scheda alimentata o con batterie cariche, cavo OTG diretto (senza hub), "</string>
     <string name="tuner">Accordatore</string>
-    <string name="tuner_listens_interface_input_turn">L\'accordatore ascolta l\'ingresso della scheda audio: accendi il motore audio.</string>
     <string name="tuning">Intonazione</string>
     <string name="turn_audio_on">Accendi l\'audio</string>
     <string name="turn_off_0">Spegni %1$s</string>
@@ -706,14 +701,15 @@
     <string name="usb_thread_realtime">in tempo reale</string>
     <string name="usb_thread_normal">normale</string>
     <string name="if_problems_send_report">In caso di problemi salva o condividi il rapporto</string>
-    <string name="pnam_pedal_title">Pedale NAM (parametrico)</string>
+    <string name="pnam_pedal_title">NAM parametrico</string>
+    <string name="block_pnam">NAM parametrico</string>
     <string name="load_pnam">Carica cattura pedale</string>
     <string name="pnam_pedal_empty">Carica un NAM parametrico (.pnam)</string>
     <string name="pnam_size">Dimensione</string>
     <string name="pnam_parametric">parametrico, %1$s controlli</string>
     <string name="pnam_not_parametric">Questo file non è un NAM parametrico: non si può usare come pedale.</string>
-    <string name="nam_pedal_error">Pedale NAM: %1$s</string>
-    <string name="tone3000_pnam_pedal">TONE3000 → pedale NAM</string>
+    <string name="nam_pedal_error">NAM parametrico: %1$s</string>
+    <string name="tone3000_pnam_pedal">TONE3000 → NAM parametrico</string>
     <string name="pick_pnam_tap_download_file">Scegli una cattura parametrica (.pnam)</string>
     <string name="cat_pedal">Pedali</string>
     <string name="rec_on_backing">Registra su «%1$s»</string>
@@ -729,7 +725,7 @@
     <string name="gate_auto_needs_engine">Accendi il motore per regolare il gate.</string>
     <string name="tremolo_hint_classic">Classic: il volume sale e scende, come il tremolo di un ampli.</string>
     <string name="tremolo_hint_harmonic">Harmonic: bassi e alti si alternano (divisi a 700 Hz): uno scintillio più morbido, vintage.</string>
-    <string name="tremolo_hint_pan">Pan: il suono passa da sinistra a destra a potenza costante (serve l\'uscita stereo).</string>
+    <string name="tremolo_hint_pan">Pan: il suono passa da left a right a potenza costante (serve l\'uscita stereo).</string>
     <string name="tremolo_sync_hint" formatted="false">Frequenza dal tempo (%1$.0f BPM): tocca un valore di nota.</string>
     <string name="tremolo_sync_none">Imposta il tempo con TAP nella pagina Delay per agganciare la frequenza.</string>
     <string name="pitch_hint_poly">Poly: fino a due ottave sopra e sotto, ogni nota dell\'accordo per conto suo, con poco ritardo. Detune sulle ottave sopra dà il luccichio delle 12 corde; Attack fa entrare piano ogni nota; Q rende il filtro risonante.</string>
@@ -819,11 +815,11 @@
     <string name="pad_clear">Svuota</string>
     <string name="pad_undo">Togli ultimo</string>
     <string name="pad_speed_is">In Auto la manopola Velocità regola</string>
-    <string name="pad_hint_latch">Latch: premi FREEZE per catturare la nota che stai suonando (senza l\'attacco). Resta fino alla pressione successiva, che aggiunge uno strato; due tocchi veloci svuotano e spengono. Strati decide quanto restano gli strati di prima (Sostituisce: ogni pressione sostituisce il suono).</string>
-    <string name="pad_hint_moment">Moment: il suono resta congelato finché tieni premuto FREEZE e sfuma quando lo lasci. Velocità decide quanto piano entra e quanto piano sfuma.</string>
-    <string name="pad_hint_auto">Auto: ogni nota nuova si congela da sola, senza l\'attacco, e la successiva prende il suo posto. Tieni premuto FREEZE per tenere il suono di adesso; due tocchi veloci svuotano e spengono. Sensibilità decide quanto forte deve arrivare una nota.</string>
+    <string name="pad_hint_latch">Latch: premi SUSTAIN per catturare la nota che stai suonando (senza l\'attacco). Resta fino alla pressione successiva, che aggiunge uno strato; due tocchi veloci svuotano e spengono. Strati decide quanto restano gli strati di prima (Sostituisce: ogni pressione sostituisce il suono).</string>
+    <string name="pad_hint_moment">Moment: il suono resta congelato finché tieni premuto SUSTAIN e sfuma quando lo lasci. Velocità decide quanto piano entra e quanto piano sfuma.</string>
+    <string name="pad_hint_auto">Auto: ogni nota nuova si congela da sola, senza l\'attacco, e la successiva prende il suo posto. Tieni premuto SUSTAIN per tenere il suono di adesso; due tocchi veloci svuotano e spengono. Sensibilità decide quanto forte deve arrivare una nota.</string>
     <string name="pad_hint_hidden">Il Pad non è sulla Board, quindi comincia ad ascoltare solo quando premi: il congelato arriva circa 0,15 s dopo. Mettilo sulla Board per un congelato immediato.</string>
-    <string name="pad_hint_midi">Con una pedaliera MIDI: Impostazioni › Controller MIDI › PAD freeze fa da questo FREEZE e segue il modo del Pad.</string>
+    <string name="pad_hint_midi">Con una pedaliera MIDI: Impostazioni › Controller MIDI › PAD sustain fa da questo SUSTAIN e segue il modo del Pad.</string>
     <string name="pad_state_held">Tenuto</string>
     <string name="pad_state_capturing">Cattura…</string>
     <string name="pad_state_one_layer">1 strato</string>
@@ -833,11 +829,11 @@
     <string name="pad_state_ready">Pronto</string>
     <string name="pad_state_off">Spento</string>
     <string name="pad_open_page">Il Pad suona: apri la sua pagina</string>
-    <string name="midi_pad_freeze">PAD freeze</string>
+    <string name="midi_pad_freeze">PAD sustain</string>
     <string name="midi_pad_clear">PAD svuota</string>
     <string name="midi_pad_undo">PAD togli ultimo strato</string>
     <string name="midi_pad_no_release">Questo messaggio non ha il rilascio: in Moment fa come il Latch, in Auto non può tenere.</string>
-    <string name="midi_pad_freeze_hint">Premi il tasto o il pedale da usare come FREEZE. Una nota, o un CC che manda 127 e poi 0, ha anche il rilascio che serve al Moment e alla tenuta dell\'Auto. Segue il modo del Pad; due pressioni veloci svuotano e spengono.</string>
+    <string name="midi_pad_freeze_hint">Premi il tasto o il pedale da usare come SUSTAIN. Una nota, o un CC che manda 127 e poi 0, ha anche il rilascio che serve al Moment e alla tenuta dell\'Auto. Segue il modo del Pad; due pressioni veloci svuotano e spengono.</string>
     <!-- MIDI: pressione lunga (2/12) -->
     <string name="gesture_label">Pressione</string>
     <string name="gesture_short">Breve</string>
@@ -854,8 +850,9 @@
     <string name="midi_outcome_held">in attesa: breve al rilascio, lunga se lo tieni premuto</string>
     <string name="midi_outcome_no_short">niente: questo tasto ha solo la pressione lunga</string>
     <string name="midi_outcome_cancelled">niente: mentre era premuto è arrivato un altro tasto</string>
-    <string name="long_press_after">Pressione lunga dopo</string>
-    <string name="long_press_caption">Un tasto che ha anche la pressione lunga agisce al rilascio (breve) o allo scadere del tempo (lunga). I tasti con la sola breve agiscono subito.</string>
+    <string name="long_press_after">Assegnazione con pressione prolungata</string>
+    <string name="blend_all_left">%1$s tutto a sx</string>
+    <string name="blend_all_right">%1$s tutto a dx</string>
     <string name="learn_hold_hint">Pressione lunga: tocca un pedale, una scena o l\'accordatore, poi premi e rilascia il tasto del controller. Deve essere un tasto momentaneo (CC o note).</string>
     <string name="pedal_on_midi_hold">Pedale on – MIDI hold</string>
     <string name="leslie_fast_slow_midi_hold">Leslie fast/slow – MIDI hold</string>
@@ -876,7 +873,7 @@
     <string name="scenes_edit_this">Solo questa scena</string>
     <string name="scenes_edit_all">Tutte le scene</string>
     <string name="scenes_edit_all_on">Le modifiche fatte sullo schermo vanno in tutte le scene del preset (i tasti MIDI agiscono sempre e solo sulla scena che si sente).</string>
-    <string name="scenes_hint">Ogni scena è un suono completo del preset: ogni manopola e ogni pedale acceso o spento. Tocca una scena per sentirla. Nell\'Editor il + aggiunge una copia della scena che si sente; trascinando una scena la sposti o la elimini; toccandola le dai un nome. Modelli NAM, IR e ordine dei pedali sono del preset, uguali in tutte le scene. «Salva preset» salva tutte le scene; il preset si apre sulla prima.</string>
+    <string name="scenes_hint">Ogni scena è un suono completo del preset: manopole e pedali. Tocca una scena per sentirla; il + ne aggiunge una copia.</string>
     <string name="scene_name">Nome della scena</string>
     <string name="scene_color">Colore</string>
     <string name="scene_color_0">Colore %1$s</string>
@@ -890,11 +887,11 @@
     <string name="midi_outcome_mode_aborted">niente: per cambiare modalità tieni il tasto fino in fondo</string>
     <string name="midi_outcome_very_long_aborted">niente: per la pressione molto lunga tieni il tasto fino in fondo</string>
     <string name="midi_outcome_tap_ended">fine del tap tempo</string>
-    <string name="perf_intro">Configura la pedaliera: premi i tasti uno alla volta e l\'app impara che cosa manda ognuno. Poi scegli che cosa fa ogni tasto con la pressione breve, lunga o molto lunga, o tenendolo premuto, in una o più modalità. Con questa pagina aperta i tasti fanno solo quello che vedi qui; nel resto dell\'app valgono le assegnazioni della pagina MIDI.</string>
+    <string name="perf_intro">Configura la pedaliera: premi i tasti uno alla volta e l\'app impara che cosa manda ognuno. Poi scegli che cosa fa ogni tasto con la pressione breve, lunga o molto lunga, o tenendolo premuto, in una o più modalità.</string>
     <string name="perf_connect_first">Prima collega la pedaliera in Impostazioni › Controller MIDI.</string>
     <string name="perf_configure">Configura la pedaliera</string>
     <string name="perf_scan_title">Premi i tasti, uno alla volta</string>
-    <string name="perf_scan_hint">Premi e rilascia ogni tasto una volta, da sinistra a destra. Se c\'è un pedale d\'espressione, muovilo. Poi tocca Fine.</string>
+    <string name="perf_scan_hint">Premi e rilascia ogni tasto una volta, da left a right. Se c\'è un pedale d\'espressione, muovilo. Poi tocca Fine.</string>
     <string name="perf_scan_waiting">In attesa del primo tasto…</string>
     <string name="perf_key_momentary">Manda il rilascio: breve, lunga, molto lunga e tasto dedicato</string>
     <string name="perf_key_no_release">Senza rilascio (Program Change o a levetta): solo breve</string>
@@ -921,7 +918,7 @@
     <string name="perf_mode_name">Nome della modalità</string>
     <string name="perf_delete_mode">Elimina modalità</string>
     <string name="perf_delete_mode_confirm">Tocca di nuovo per eliminare la modalità</string>
-    <string name="perf_needs_release">Questo tasto non manda il rilascio: niente pressione lunga né molto lunga, e dei tasti dedicati solo DLY hold e FREEZE del Pad.</string>
+    <string name="perf_needs_release">Questo tasto non manda il rilascio: niente pressione lunga né molto lunga, e dei tasti dedicati solo DLY hold e SUSTAIN del Pad.</string>
     <string name="perf_mode_key_conflict">Il tasto della modalità non può essere un tasto dedicato.</string>
     <string name="perf_not_possible">Con questo tasto non si può</string>
     <string name="perf_group_scenes">Scene</string>
@@ -939,12 +936,10 @@
     <string name="perf_dly_hold_0">DLY hold · %1$s</string>
     <string name="perf_leslie_fast">Leslie fast</string>
     <string name="perf_own_excludes">Un\'azione da tasto dedicato prende il posto di breve, lunga e molto lunga su questo tasto.</string>
-    <string name="perf_own_hint">Il tasto fa solo questo. Acceso finché premuto: il pedale (o il Leslie veloce) resta acceso solo finché tieni il tasto. DLY hold: Auto = tocco resta, tenuto = solo finché tieni; Momentaneo = finché tieni; Fisso = ogni pressione accende o spegne. FREEZE del Pad: pressione, tenuta e doppio tocco seguono il modo del Pad.</string>
-    <string name="perf_screen_hint">Con questa pagina aperta i tasti fanno solo quello che vedi.</string>
+    <string name="perf_own_hint">Il tasto fa solo questo. Acceso finché premuto: il pedale (o il Leslie veloce) resta acceso solo finché tieni il tasto. DLY hold: Auto = tocco resta, tenuto = solo finché tieni; Momentaneo = finché tieni; Fisso = ogni pressione accende o spegne. SUSTAIN del Pad: pressione, tenuta e doppio tocco seguono il modo del Pad.</string>
     <string name="perf_touch_to_edit">Tocca un tasto per scegliere che cosa fa in questa modalità.</string>
     <string name="perf_very_long_0">Molto lunga: %1$s</string>
-    <string name="perf_very_long_time">Pressione molto lunga dopo</string>
-    <string name="perf_very_long_caption">Sugli altri tasti: breve, lunga e molto lunga. Su un tasto con la molto lunga, la lunga scatta al rilascio.</string>
+    <string name="perf_very_long_time">Assegnazione con pressione molto prolungata</string>
     <string name="perf_very_long_adjusted_0_1">Con la pressione lunga a %1$s s (pagina MIDI) la molto lunga scatta a %2$s s.</string>
     <string name="perf_mode_key_very_long">Il tasto della modalità non può avere la pressione molto lunga: tenuto a lungo cambia modalità.</string>
     <string name="perf_gesture_times_0_1">Breve sotto %1$s s · lunga da %1$s s, al rilascio · molto lunga a %2$s s</string>
@@ -954,4 +949,33 @@
     <string name="perf_tap_exit">Esci</string>
     <string name="perf_tap_here">Batti qui</string>
     <string name="perf_tap_mode_hint">Abilita tap tempo: da lì questo tasto batte il tempo del delay, un altro tasto chiude.</string>
+    <string name="split_on_msg">Split acceso</string>
+    <string name="split_off_msg">Split spento</string>
+    <string name="copy_to_0">Copia su %1$s</string>
+    <string name="copied_to_0">Impostazioni copiate su %1$s</string>
+    <string name="split_title">Split</string>
+    <string name="tab_before_split">Pre</string>
+    <string name="tab_left">Left</string>
+    <string name="tab_right">Right</string>
+    <string name="tab_mix">Mix</string>
+    <string name="mark_split">SPLIT</string>
+    <string name="mark_mix">MIX</string>
+    <string name="second_pedals">Aggiungi pedali</string>
+    <string name="mixer_left">Left</string>
+    <string name="mixer_right">Right</string>
+    <string name="mix_level">Livello</string>
+    <string name="mix_pan">Pan</string>
+    <string name="mix_stereo">Stereo</string>
+    <string name="mix_mono">Mono</string>
+    <string name="mix_muted">Muto</string>
+    <string name="pan_left_0">L %1$s</string>
+    <string name="pan_right_0">R %1$s</string>
+    <string name="pan_center">Centro</string>
+    <string name="after_mixer">Dopo il mixer</string>
+    <string name="setup_before_split">Pre · comune</string>
+    <string name="setup_after_mix">Dopo il mix · comune</string>
+    <string name="branch_left">L · Left</string>
+    <string name="branch_right">R · Right</string>
+    <string name="right_silent_title">Right · non suona</string>
+    <string name="pad_solo">Solo pad</string>
 </resources>

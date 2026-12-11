@@ -4,9 +4,11 @@ package org.nama2.android.backup
  * Nomi dei parametri, nell'ordine degli indici di [org.nama2.android.Param]. Il backup salva i valori per NOME, così
  * un backup resta leggibile se in futuro si aggiungono parametri o si cambia l'ordine, e da un'altra piattaforma.
  * Un test confronta questo elenco con `Param` (nome e indice): se si aggiunge un parametro va aggiunto anche qui.
+ * I secondi esemplari degli effetti (split, 7z31) hanno il nome del primo con «_2» (GATE_ON_2…), nell'ordine di Param.FX_IDS.
  */
 object ParamNames {
-    val ALL: List<String> = listOf(
+    /** Nomi dei parametri con nome proprio (0 until Param.FX2_BASE). */
+    val NAMED: List<String> = listOf(
         "INPUT_GAIN_DB", "GATE_ON", "GATE_THRESHOLD_DB", "GATE_RELEASE_MS",
         "AMP1_ON", "AMP1_IN_DB", "AMP1_OUT_DB", "AMP2_ON",
         "AMP2_IN_DB", "AMP2_OUT_DB", "AMP_NORMALIZE", "EQ_ON",
@@ -47,8 +49,15 @@ object ParamNames {
         "REVERB_MOD", "ROTARY_MIX", "PAD_ON", "PAD_MODE",
         "PAD_DRY_DB", "PAD_EFFECT_DB", "PAD_SPEED", "PAD_GLISS",
         "PAD_AUTO_ATTACK", "PAD_SENS", "PAD_MEMORY", "PAD_CHARACTER",
-        "PAD_TONE"
+        "PAD_TONE", "SPLIT_LEVEL_L", "SPLIT_STEREO_L", "SPLIT_PAN_L",
+        "SPLIT_LEVEL_R", "SPLIT_STEREO_R", "SPLIT_PAN_R"
     )
+
+    /** Aggiunti in coda dopo lo split (Param.FX_EXTRA), ognuno seguito dal suo secondo esemplare («…_2»). */
+    val EXTRA: List<String> = listOf("PAD_SOLO")
+
+    /** Tutti i nomi, nell'ordine degli indici di Param: quelli con nome proprio, i secondi esemplari («…_2»), quelli in coda. */
+    val ALL: List<String> = NAMED + org.nama2.android.Param.FX_IDS.map { NAMED[it] + "_2" } + EXTRA.flatMap { listOf(it, it + "_2") }
 
     private val index: Map<String, Int> = ALL.withIndex().associate { it.value to it.index }
 

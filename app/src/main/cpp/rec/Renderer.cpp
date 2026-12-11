@@ -69,8 +69,8 @@ std::string renderSession(const std::string& jobJson, const ChainSpec& chain, st
         params = std::make_unique<engine::ParamStore>();
         for (int i = 0; i < engine::kNumParams; ++i) params->set(i, chain.params[i]);
         fx = std::make_unique<engine::EffectChain>();
-        fx->prepare(rate, *params);
-        fx->setOrder(chain.order, engine::kNumBlocks);
+        if (chain.topoCount > 0 && !fx->setTopology(chain.topo, chain.topoCount, chain.split)) return "fila della catena non valida";
+        fx->prepare(rate, *params); // a stream fermo la fila si adotta subito
         for (int s = 0; s < 2; ++s) {
             if (chain.modelJson[s].empty()) continue;
             std::string err;
@@ -79,18 +79,20 @@ std::string renderSession(const std::string& jobJson, const ChainSpec& chain, st
             if (!model) return "modello " + std::to_string(s + 1) + ": " + err;
             fx->slot(s).install(std::move(model), false);
         }
-        if (!chain.pedalJson.empty()) {
+        for (int k = 0; k < 2; ++k) {
+            if (chain.pedalJson[k].empty()) continue;
             std::string err;
-            auto v = engine::PnamVoice::create(chain.pedalJson, chain.pedalSlim < 0.5, engine::EffectChain::kMaxBlock, err);
-            if (!v) return "pedale NAM: " + err;
+            auto v = engine::PnamVoice::create(chain.pedalJson[k], chain.pedalSlim[k] < 0.5, engine::EffectChain::kMaxBlock, err);
+            if (!v) return std::string("pedale NAM") + (k == 0 ? "" : " 2") + ": " + err;
             v->prepare(rate);
-            fx->pedal().install(std::move(v), false);
+            fx->pedal(k).install(std::move(v), false);
         }
         for (int s = 0; s < engine::EffectChain::kNumIrs; ++s) {
             if (chain.ir[s].mono.empty()) continue;
             std::string err;
             auto f = engine::EffectChain::buildIr(s, chain.ir[s], rate, err, dsp::irLengthIndex(chain.params[engine::irLenParam(s)]));
-            if (!f) return "IR " + (s == engine::EffectChain::kIrFxSlot ? std::string("libera") : std::to_string(s + 1)) + ": " + err;
+            if (!f) return "IR " + (s >= engine::EffectChain::kIrFxSlot ? std::string(s == engine::EffectChain::kIrFxSlot ? "libera" : "libera 2")
+                                                                         : std::to_string(s + 1)) + ": " + err;
             fx->ir(s).install(std::move(f), false);
         }
     }

@@ -183,8 +183,8 @@ private fun PerfBoard(host: PlayerHost, landscape: Boolean, modifier: Modifier) 
             ModeRow(host, edit) { i -> naming = i }
             HoldBar(host)
             KeyGrid(host, landscape, edit) { editingKey = it }
-            NeuText(
-                if (edit) T.s(R.string.perf_touch_to_edit) else T.s(R.string.perf_screen_hint),
+            if (edit) NeuText(
+                T.s(R.string.perf_touch_to_edit),
                 Modifier.fillMaxWidth().padding(horizontal = 6.dp), size = 12, alpha = 0.7f, textAlign = TextAlign.Center, maxLines = 3,
             )
             if (edit) PerfSettings(host) { choosingExpression = true }
@@ -474,21 +474,27 @@ private fun isLit(host: PlayerHost, m: MidiMapping?): Boolean {
     if (m == null) return false
     return when (m.action) {
         MidiActionKind.TOGGLE_BLOCK, MidiActionKind.BLOCK_HOLD ->
-            m.target in 0 until Block.COUNT && host.params[Blocks.def(m.target).onParam] > 0.5f
+            m.target in 0 until Block.ALL && host.params[Blocks.def(m.target).onParam] > 0.5f
         MidiActionKind.SELECT_SLOT -> host.scenes.active == m.target
         MidiActionKind.TUNER -> host.tunerOpen
-        MidiActionKind.DELAY_HOLD -> host.delayHold
-        MidiActionKind.ROTARY_SPEED, MidiActionKind.ROTARY_HOLD -> host.params[Param.ROTARY_SPEED].roundToInt() == 2
-        MidiActionKind.PAD_FREEZE -> padSounding(host)
+        // split (7z31): il bersaglio può essere il secondo esemplare
+        MidiActionKind.DELAY_HOLD -> if (m.target == Block.secondOf(Block.DELAY)) host.delayHold2 else host.delayHold
+        MidiActionKind.ROTARY_SPEED, MidiActionKind.ROTARY_HOLD ->
+            host.params[Param.fx(Param.ROTARY_SPEED, if (m.target == Block.secondOf(Block.ROTARY)) 1 else 0)].roundToInt() == 2
+        MidiActionKind.PAD_FREEZE -> padSounding(if (m.target == Block.secondOf(Block.PAD)) InstanceHost(host, 1) else host)
         else -> false
     }
 }
 
 /** Nome breve di un'azione, per i riquadri e le scelte. */
-internal fun perfActionLabel(host: PlayerHost, m: MidiMapping): String = when (m.action) {
+internal fun perfActionLabel(host: PlayerHost, m: MidiMapping): String = perfActionLabelBase(host, m) +
+    // azioni con stato del secondo esemplare (split, 7z31): «… 2»
+    if (m.action != MidiActionKind.TOGGLE_BLOCK && m.action != MidiActionKind.BLOCK_HOLD && m.target in Block.B2_BASE until Block.ALL) Blocks.suffix(m.target, host.topology) else ""
+
+private fun perfActionLabelBase(host: PlayerHost, m: MidiMapping): String = when (m.action) {
     MidiActionKind.SELECT_SLOT -> host.scenes.scenes.getOrNull(m.target)?.let { sceneTitle(it, m.target) } ?: T.s(R.string.scene_0, m.target + 1)
-    MidiActionKind.TOGGLE_BLOCK -> Blocks.all.getOrNull(m.target)?.name ?: "?"
-    MidiActionKind.BLOCK_HOLD -> Blocks.all.getOrNull(m.target)?.name ?: "?"
+    MidiActionKind.TOGGLE_BLOCK -> if (m.target in 0 until Block.ALL) Blocks.shownName(m.target, host.topology) else "?"
+    MidiActionKind.BLOCK_HOLD -> if (m.target in 0 until Block.ALL) Blocks.shownName(m.target, host.topology) else "?"
     MidiActionKind.SCENE_NEXT -> T.s(R.string.perf_scene_plus)
     MidiActionKind.SCENE_PREV -> T.s(R.string.perf_scene_minus)
     MidiActionKind.PRESET_NEXT -> T.s(R.string.perf_preset_plus)
@@ -558,9 +564,8 @@ private fun PerfSettings(host: PlayerHost, onExpression: () -> Unit) {
             })
             val holdMs = host.midi.holdMs
             val vlAt = MidiMapper.veryLongAt(holdMs, perf.veryLongMs)
-            NeuText(
-                if (vlAt != perf.veryLongMs) T.s(R.string.perf_very_long_adjusted_0_1, secs(holdMs), secs(vlAt))
-                else T.s(R.string.perf_very_long_caption),
+            if (vlAt != perf.veryLongMs) NeuText(
+                T.s(R.string.perf_very_long_adjusted_0_1, secs(holdMs), secs(vlAt)),
                 size = 12, alpha = 0.7f, maxLines = 3,
             )
         }
@@ -670,18 +675,24 @@ private class PerfChoice(val group: String, val label: String, val action: MidiA
 /** Le azioni che un tasto può fare con quel gesto (senza rilascio niente lunga e niente momentaneo, l'hold del delay sì). */
 private fun perfChoices(host: PlayerHost, gesture: PerfGesture, key: PedalKey): List<PerfChoice> {
     val out = ArrayList<PerfChoice>()
-    val pedals = host.chainOrder.filter { host.isBlockPresent(it) }
+    val pedals = host.topology.blocks.filter { host.isBlockPresent(it) } // secondi esemplari compresi (split)
+    val delay2 = Block.secondOf(Block.DELAY)
+    val pad2 = Block.secondOf(Block.PAD)
+    val rotary2 = Block.secondOf(Block.ROTARY)
     if (gesture == PerfGesture.OWN) {
         if (key.release) {
             val g = T.s(R.string.perf_group_while_held)
-            pedals.forEach { b -> out.add(PerfChoice(g, Blocks.def(b).name, MidiActionKind.BLOCK_HOLD, b)) }
+            pedals.forEach { b -> out.add(PerfChoice(g, Blocks.shownName(b, host.topology), MidiActionKind.BLOCK_HOLD, b)) }
             out.add(PerfChoice(g, T.s(R.string.perf_leslie_fast), MidiActionKind.ROTARY_HOLD))
-            HoldMode.entries.forEach { h -> out.add(PerfChoice("DLY hold", holdModeShort(h), MidiActionKind.DELAY_HOLD, -1, h)) }
+            HoldMode.entries.forEach { h -> out.add(PerfChoice("DLY" + Blocks.suffix(Block.DELAY, host.topology) + " hold", holdModeShort(h), MidiActionKind.DELAY_HOLD, -1, h)) }
+            if (delay2 in pedals) HoldMode.entries.forEach { h -> out.add(PerfChoice("DLY" + Blocks.suffix(delay2, host.topology) + " hold", holdModeShort(h), MidiActionKind.DELAY_HOLD, delay2, h)) }
         } else {
-            out.add(PerfChoice("DLY hold", T.s(R.string.perf_hold_latch), MidiActionKind.DELAY_HOLD, -1, HoldMode.LATCH))
+            out.add(PerfChoice("DLY" + Blocks.suffix(Block.DELAY, host.topology) + " hold", T.s(R.string.perf_hold_latch), MidiActionKind.DELAY_HOLD, -1, HoldMode.LATCH))
+            if (delay2 in pedals) out.add(PerfChoice("DLY" + Blocks.suffix(delay2, host.topology) + " hold", T.s(R.string.perf_hold_latch), MidiActionKind.DELAY_HOLD, delay2, HoldMode.LATCH))
         }
         // il footswitch FREEZE del Pad: pressione, tenuta e doppio tocco seguono il modo del Pad
-        out.add(PerfChoice("Pad", MidiActionKind.PAD_FREEZE.label, MidiActionKind.PAD_FREEZE))
+        out.add(PerfChoice("Pad" + Blocks.suffix(Block.PAD, host.topology), MidiActionKind.PAD_FREEZE.label, MidiActionKind.PAD_FREEZE))
+        if (pad2 in pedals) out.add(PerfChoice("Pad" + Blocks.suffix(pad2, host.topology), MidiActionKind.PAD_FREEZE.label, MidiActionKind.PAD_FREEZE, pad2))
         return out
     }
     val scenes = T.s(R.string.perf_group_scenes)
@@ -695,14 +706,24 @@ private fun perfChoices(host: PlayerHost, gesture: PerfGesture, key: PedalKey): 
     out.add(PerfChoice(presets, T.s(R.string.perf_preset_plus), MidiActionKind.PRESET_NEXT))
     out.add(PerfChoice(presets, T.s(R.string.perf_preset_minus), MidiActionKind.PRESET_PREV))
     val pg = T.s(R.string.perf_group_pedals)
-    pedals.forEach { b -> out.add(PerfChoice(pg, Blocks.def(b).name, MidiActionKind.TOGGLE_BLOCK, b)) }
+    pedals.forEach { b -> out.add(PerfChoice(pg, Blocks.shownName(b, host.topology), MidiActionKind.TOGGLE_BLOCK, b)) }
     val other = T.s(R.string.perf_group_other)
     out.add(PerfChoice(other, MidiActionKind.TAP_TEMPO.label, MidiActionKind.TAP_TEMPO))
     out.add(PerfChoice(other, MidiActionKind.TAP_MODE.label, MidiActionKind.TAP_MODE))
     out.add(PerfChoice(other, MidiActionKind.TUNER.label, MidiActionKind.TUNER))
     out.add(PerfChoice(other, MidiActionKind.ROTARY_SPEED.label, MidiActionKind.ROTARY_SPEED))
-    out.add(PerfChoice("Pad", MidiActionKind.PAD_CLEAR.label, MidiActionKind.PAD_CLEAR))
-    out.add(PerfChoice("Pad", MidiActionKind.PAD_UNDO.label, MidiActionKind.PAD_UNDO))
+    out.add(PerfChoice("Pad" + Blocks.suffix(Block.PAD, host.topology), MidiActionKind.PAD_CLEAR.label, MidiActionKind.PAD_CLEAR))
+    out.add(PerfChoice("Pad" + Blocks.suffix(Block.PAD, host.topology), MidiActionKind.PAD_UNDO.label, MidiActionKind.PAD_UNDO))
+    // split (7z31): le stesse azioni per i secondi esemplari sulla Board
+    if (delay2 in pedals) {
+        out.add(PerfChoice("Delay" + Blocks.suffix(delay2, host.topology), MidiActionKind.TAP_TEMPO.label, MidiActionKind.TAP_TEMPO, delay2))
+        out.add(PerfChoice("Delay" + Blocks.suffix(delay2, host.topology), MidiActionKind.TAP_MODE.label, MidiActionKind.TAP_MODE, delay2))
+    }
+    if (rotary2 in pedals) out.add(PerfChoice("Rotary" + Blocks.suffix(rotary2, host.topology), MidiActionKind.ROTARY_SPEED.label, MidiActionKind.ROTARY_SPEED, rotary2))
+    if (pad2 in pedals) {
+        out.add(PerfChoice("Pad" + Blocks.suffix(pad2, host.topology), MidiActionKind.PAD_CLEAR.label, MidiActionKind.PAD_CLEAR, pad2))
+        out.add(PerfChoice("Pad" + Blocks.suffix(pad2, host.topology), MidiActionKind.PAD_UNDO.label, MidiActionKind.PAD_UNDO, pad2))
+    }
     return out
 }
 

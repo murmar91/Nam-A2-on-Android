@@ -100,15 +100,27 @@ private fun FxFrame(
 ) {
     val on = onParam?.let { host.params[it] > 0.5f } ?: true
     val block = Blocks.all.firstOrNull { it.onParam == onParam }?.id
+    // split (7z31): secondo esemplare, e la copia delle impostazioni sull'altro (se l'altro c'è sulla Board)
+    val inst = host.inst
+    val second = block?.let { Block.secondOf(it) }?.takeIf { it in Blocks.SECOND_READY }
+    val copyTo = when {
+        second == null -> null
+        inst == 1 -> block
+        host.isBlockPresent(second) -> second
+        else -> null
+    }
     var presets by remember { mutableStateOf(false) }
     if (presets && block != null) PresetDialog(host, PresetKind.EFFECT, block, onDismiss = { presets = false })
     // Titolo della pagina su una riga tutta sua (§7z30): grande, non si tronca più accanto a Preset e all'interruttore
     val head: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeuPageTitle(title, Modifier.fillMaxWidth(), size = if (landscape) 32 else 40)
+            NeuPageTitle(title + (block?.let { Blocks.suffix(if (inst == 1) Block.secondOf(it) else it, host.topology) } ?: ""), Modifier.fillMaxWidth(), size = if (landscape) 32 else 40)
             if (block != null || onParam != null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (block != null) NeuChip("Preset", false, { presets = true })
+                    if (block != null && copyTo != null) {
+                        NeuChip(T.s(R.string.copy_to_0, Blocks.shownName(copyTo, host.topology)), false, { host.copyEffect(block, inst) })
+                    }
                     Spacer(Modifier.weight(1f))
                     if (onParam != null) {
                         // stessa larghezza acceso o spento: la spia dell'interruttore non si sposta
@@ -155,6 +167,12 @@ private fun choiceRow(host: PlayerHost, options: List<String>, param: Int, onCha
 /** Pannello dell'effetto [selected] (senza barra di selezione): lo usa anche la modalità Live. */
 @Composable
 internal fun FxPage(host: PlayerHost, selected: Int, landscape: Boolean) {
+    // secondo esemplare (split, 7z31): la stessa pagina, con i parametri dell'altro esemplare
+    if (selected >= FxId.SECOND) {
+        val second = remember(host) { InstanceHost(host, 1) }
+        FxPage(second, selected - FxId.SECOND, landscape)
+        return
+    }
     when (selected) {
         FxId.GATE -> GatePage(host, landscape)
         FxId.COMP -> CompPage(host, landscape)
@@ -187,7 +205,8 @@ fun FxScreen(
     val body: @Composable () -> Unit = { FxPage(host, selected, landscape) }
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            fxDefsInChainOrder(host.chainOrder).forEach { d -> NeuChip(d.name, selected == d.id, { onSelect(d.id) }) }
+            fxDefsInChainOrder(host.topology.blocks.filter { it < Block.COUNT || host.isBlockPresent(it) }, host.topology)
+                .forEach { d -> NeuChip(d.name, selected == d.id, { onSelect(d.id) }) }
         }
         if (landscape) Box(Modifier.weight(1f).fillMaxWidth()) { body() }
         else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) { body() }
@@ -612,12 +631,24 @@ private fun PadPage(host: PlayerHost, landscape: Boolean) {
                 NeuButton(T.s(R.string.pad_clear), { host.padClear() }, Modifier.weight(1f), enabled = padSounding(host))
                 NeuButton(T.s(R.string.pad_undo), { host.padUndo() }, Modifier.weight(1f), enabled = layers > 0)
             }
+            // Solo pad (7z32): con lo split acceso e il Pad in un ramo; con Auto si esclude (resta spento e fermo)
+            val padBlock = if (host.inst == 1) Block.secondOf(Block.PAD) else Block.PAD
+            val topo = host.topology
+            val inBranch = topo.sectionOf(padBlock).let { it == org.nama2.android.rig.Topology.LEFT || it == org.nama2.android.rig.Topology.RIGHT }
+            if (topo.split && inBranch) {
+                val auto = mode == PadMode.AUTO
+                NeuSwitchRow(
+                    T.s(R.string.pad_solo), !auto && host.params[Param.PAD_SOLO] > 0.5f,
+                    { if (!auto) host.setParam(Param.PAD_SOLO, if (it) 1f else 0f) },
+                    Modifier.padding(horizontal = 4.dp).alpha(if (auto) 0.4f else 1f),
+                )
+            }
             if (mode == PadMode.AUTO) {
                 // al posto dei 2 s sul tasto Mode del pedale: un interruttore che si vede
                 NeuSubTitle(T.s(R.string.pad_speed_is), Modifier.padding(horizontal = 4.dp))
                 choiceRow(host, listOf(T.s(R.string.pad_decay), T.s(R.string.pad_attack)), Param.PAD_AUTO_ATTACK)
             }
-            if (Block.PAD in host.hiddenBlocks) Hint(T.s(R.string.pad_hint_hidden))
+            if ((if (host.inst == 1) Block.secondOf(Block.PAD) else Block.PAD) in host.hiddenBlocks) Hint(T.s(R.string.pad_hint_hidden))
             Hint(T.s(R.string.pad_hint_midi))
         },
         knobs = {
@@ -669,7 +700,8 @@ private fun DelayPage(host: PlayerHost, landscape: Boolean) {
             }
             if (reverse) Hint(T.s(R.string.reverse_fragments_as_long_as))
             // con l'hold acceso la riga c'è sempre (vuota finché non serve): quando compare non sposta le manopole
-            if (host.delayHold) NeuText(
+            // (il Delay 2 dello split non ha valori in attesa: entrano subito)
+            if (host.delayHold && host.inst == 0) NeuText(
                 T.s(R.string.delay_hold_pending), Modifier.padding(horizontal = 4.dp).shownIf(host.delayHoldPending), size = 12, alpha = 0.65f,
             )
             NeuSwitchRow(T.s(R.string.delay_hold_elastic), host.delayHoldElastic, { host.chooseDelayHoldElastic(it) },

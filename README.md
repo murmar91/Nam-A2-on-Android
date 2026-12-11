@@ -51,7 +51,7 @@ All the effects were written from scratch for this app.
 | **Drive** | Overdrive, Distortion, Fuzz, Tube and Tape. The overdrive is transparent: turning up the gain adds saturation while keeping your own tone. |
 | **NAM pedal** | A pedal captured as a "parametric" NAM model, with its original knobs. |
 | **EQ** | Three-band, or parametric with the curve shown on screen. |
-| **Pad** | Freezes the note you're playing, minus its attack, and sustains it as a backdrop under whatever you play next. You can stack up to 8 layers, sustain it only while the switch is held, or have every new note freeze automatically. |
+| **Pad** | Holds the note you’re playing, minus its attack, and sustains it as a backdrop under whatever you play next. You can stack up to 8 layers, sustain it only while the switch is held, or have every new note freeze automatically. |
 | **Phaser** | 4, 6, 8 or 12 stages, stereo. |
 | **Chorus** | Stereo chorus, three-voice Ensemble, and Vibrato. |
 | **Tremolo** | Classic, Harmonic (smoother, vintage) and Pan, with seven waveforms and the rate synced to tap tempo. |
@@ -248,7 +248,7 @@ Nam-A2-on-Android/
             ├── dsp/                   NoiseGate, Compressor, Boost, Drive (+Oversampler), Equalizer,
             │                          Chorus, Phaser, PitchShifter, Octaver + PolyOctave (filter bank for Poly mode),
             │                          Delay, Reverb, Convolver + IrLoader (IR), Rotary (Leslie),
-            │                          Pad (spectral freeze) + RealFft
+            │                          Pad (spectral sustain) + RealFft
             ├── player/                BackingPlayer (transport, loop, stretch), TrackBuffer, SincResampler
             ├── tuner/Tuner.*          chromatic tuner: lock-free ring buffer, YIN, fundamental in the spectrum
             ├── rec/                   Recorder (lock-free queues + WAV), SessionPlayer (tracks from disk), LatencyProbe, Renderer

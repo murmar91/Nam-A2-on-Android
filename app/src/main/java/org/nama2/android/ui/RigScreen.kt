@@ -2,7 +2,6 @@
 
 package org.nama2.android.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,36 +15,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.zIndex
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -59,6 +42,7 @@ import org.nama2.android.Param
 import org.nama2.android.Specs
 import org.nama2.android.rig.Blocks
 import org.nama2.android.rig.PresetKind
+import org.nama2.android.rig.Topology
 import kotlin.math.roundToInt
 import org.nama2.android.R
 import org.nama2.android.T
@@ -82,20 +66,26 @@ object FxId {
     const val ROTARY = 14
     const val PAD = 15
 
+    /** Split (7z31): la pagina del secondo esemplare dell'effetto f è SECOND + f (stesso ordine di Block.FX_KINDS). */
+    const val SECOND = 16
+
     /** Blocco della pedalboard corrispondente all'effetto. */
-    fun toBlock(fx: Int): Int = when (fx) {
+    fun toBlock(fx: Int): Int = if (fx >= SECOND) Block.B2_BASE + (fx - SECOND) else when (fx) {
         GATE -> Block.GATE; COMP -> Block.COMP; BOOST -> Block.BOOST; DRIVE -> Block.DRIVE; EQ -> Block.EQ
         CHORUS -> Block.CHORUS; PHASER -> Block.PHASER; DELAY -> Block.DELAY; IR -> Block.IR; PNAM -> Block.PNAM; TREMOLO -> Block.TREMOLO; WAH -> Block.WAH; PITCH -> Block.PITCH; ROTARY -> Block.ROTARY; PAD -> Block.PAD; else -> Block.REVERB
     }
 
     /** Effetto corrispondente al blocco, -1 per i NAM. */
-    fun ofBlock(b: Int): Int = when (b) {
+    fun ofBlock(b: Int): Int = if (b in Block.B2_BASE until Block.ALL) SECOND + (b - Block.B2_BASE) else when (b) {
         Block.GATE -> GATE; Block.COMP -> COMP; Block.BOOST -> BOOST; Block.DRIVE -> DRIVE; Block.EQ -> EQ
         Block.CHORUS -> CHORUS; Block.PHASER -> PHASER; Block.DELAY -> DELAY; Block.REVERB -> REVERB; Block.IR -> IR; Block.PNAM -> PNAM; Block.TREMOLO -> TREMOLO; Block.WAH -> WAH; Block.PITCH -> PITCH; Block.ROTARY -> ROTARY; Block.PAD -> PAD; else -> -1
     }
 }
 
-class FxDef(val id: Int, val name: String, val onParam: Int)
+class FxDef(val id: Int, private val label: String, val onParam: Int, private val nameRes: Int = 0, private val suffix: String = "") {
+    val name: String get() = (if (nameRes != 0) T.s(nameRes) else label) + suffix
+    fun withSuffix(id: Int, onParam: Int, suffix: String) = FxDef(id, label, onParam, nameRes, suffix)
+}
 
 val FxDefs = listOf(
     FxDef(FxId.GATE, "Gate", Param.GATE_ON),
@@ -108,7 +98,7 @@ val FxDefs = listOf(
     FxDef(FxId.DELAY, "Delay", Param.DELAY_ON),
     FxDef(FxId.REVERB, "Reverb", Param.REVERB_ON),
     FxDef(FxId.IR, "IR", Param.IR_FX_ON),
-    FxDef(FxId.PNAM, "NAM Pedal", Param.PNAM_FX_ON),
+    FxDef(FxId.PNAM, "Parametric NAM Pedal", Param.PNAM_FX_ON, R.string.block_pnam),
     FxDef(FxId.TREMOLO, "Tremolo", Param.TREMOLO_ON),
     FxDef(FxId.WAH, "Wah", Param.WAH_ON),
     FxDef(FxId.PITCH, "Pitch", Param.PITCH_ON),
@@ -117,7 +107,14 @@ val FxDefs = listOf(
 )
 
 /** Effetti nell'ordine della pedalboard (per la barra della pagina Effetti). */
-fun fxDefsInChainOrder(order: List<Int>): List<FxDef> = order.mapNotNull { b -> FxId.ofBlock(b).takeIf { it >= 0 }?.let { FxDefs[it] } }
+fun fxDefsInChainOrder(order: List<Int>, topo: Topology): List<FxDef> = order.mapNotNull { b ->
+    val f = FxId.ofBlock(b)
+    when {
+        f < 0 -> null
+        f >= FxId.SECOND -> FxDefs[f - FxId.SECOND].let { d -> d.withSuffix(f, Param.fx2(d.onParam), Blocks.suffix(b, topo)) }
+        else -> FxDefs[f].let { d -> Blocks.suffix(b, topo).let { s -> if (s.isEmpty()) d else d.withSuffix(d.id, d.onParam, s) } }
+    }
+}
 
 private fun idx(host: PlayerHost, p: Int, max: Int) = host.params[p].roundToInt().coerceIn(0, max)
 
@@ -208,7 +205,10 @@ private fun BlockTile(host: PlayerHost, block: Int, modifier: Modifier) {
         )
     } else {
         val id = FxId.ofBlock(block)
-        BoardTile(name = d.name, kind = fxKind(host, id), value = fxValue(host, id), on = on, modifier = modifier)
+        // secondo esemplare (split): stesse scritte, lette dai suoi parametri
+        val h = if (id >= FxId.SECOND) remember(host) { InstanceHost(host, 1) } else host
+        val k = id % FxId.SECOND
+        BoardTile(name = Blocks.shownName(block, host.topology), kind = fxKind(h, k), value = fxValue(h, k), on = on, modifier = modifier)
     }
 }
 
@@ -277,175 +277,16 @@ fun NamLinkPanel(host: PlayerHost, modifier: Modifier = Modifier) {
             }
             if (parallel) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ParamKnob(host, Specs.ampParallelBlend, size = 84.dp)
-                    NeuText(
-                        T.s(R.string.left_only_0_center_both, n1, n2),
-                        Modifier.weight(1f), size = 12, alpha = 0.7f,
-                    )
-                }
-            } else {
-                NeuText(T.s(R.string.s_0_feeds_into_1, n1, n2), size = 12, alpha = 0.7f)
-            }
-            }
-        }
-    }
-}
-
-/**
- * Modalità "Riordina" in stile pedalboard: i blocchi della catena sono pedali compatti (stessi colori
- * dello smalto) disposti nell'ordine del segnale, da sinistra a destra e dall'alto in basso. Si tiene
- * premuto un pedale e lo si trascina: una barra mostra dove verrà inserito, al rilascio la catena si
- * riordina. I NAM hanno il bordo evidenziato.
- */
-@Composable
-private fun ChainReorder(host: PlayerHost, order: List<Int>, stereo: List<Boolean>, columns: Int) {
-    val t = LocalNeu.current
-    val classic = t.skin.classic
-    val bounds = remember { mutableStateMapOf<Int, Rect>() }
-    var dragged by remember { mutableStateOf<Int?>(null) }
-    var pointer by remember { mutableStateOf(Offset.Zero) }
-    var insert by remember { mutableIntStateOf(-1) }
-    var boxOrigin by remember { mutableStateOf(Offset.Zero) }
-    // un tocco lungo che diventa trascinamento non deve anche accendere/spegnere il blocco
-    var pressAt by remember { mutableStateOf(0L) }
-    var dragAt by remember { mutableStateOf(0L) }
-    val curOrder by rememberUpdatedState(order)
-    val density = LocalDensity.current
-
-    /** Posizione (0..n) davanti alla quale inserire, per il puntatore [p] in coordinate della finestra. */
-    fun insertAt(p: Offset): Int {
-        val ord = curOrder
-        var best = -1
-        var bestD = Float.MAX_VALUE
-        ord.forEachIndexed { i, b ->
-            val r = bounds[b] ?: return@forEachIndexed
-            val dx = p.x - r.center.x
-            val dy = p.y - r.center.y
-            // la riga conta più della colonna
-            val d = dx * dx + dy * dy * 4f
-            if (d < bestD) { bestD = d; best = i }
-        }
-        if (best < 0) return -1
-        val r = bounds[ord[best]] ?: return -1
-        return if (p.x < r.center.x) best else best + 1
-    }
-
-    Box(Modifier.fillMaxWidth().onGloballyPositioned { boxOrigin = it.positionInRoot() }) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            order.chunked(columns).forEachIndexed { rowIdx, row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEachIndexed { colIdx, b ->
-                        val i = rowIdx * columns + colIdx
-                        val d = Blocks.def(b)
-                        val on = host.params[d.onParam] > 0.5f
-                        val present = host.isBlockPresent(b)
-                        val (base, fg) = enamel(t.skin, d.name)
-                        val shape = RoundedCornerShape(12.dp)
-                        val isDrag = dragged == b
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(64.dp)
-                                // tolto dalla catena: colore spento
-                                .alpha(if (isDrag) 0.3f else if (present) 1f else 0.32f)
-                                .onGloballyPositioned { bounds[b] = it.boundsInRoot() }
-                                .then(
-                                    if (!present) Modifier.background(t.ink.copy(alpha = 0.10f), shape).border(1.dp, t.ink.copy(alpha = 0.35f), shape)
-                                    else if (classic) Modifier.enamelBody(d.name, on) else Modifier.background(t.surfaceVar, shape),
-                                )
-                                .then(if (d.isNam && present) Modifier.border(2.dp, t.primary, shape) else Modifier)
-                                .pointerInput(b, present) {
-                                    detectTapGestures(
-                                        onPress = { pressAt = System.currentTimeMillis() },
-                                        onTap = { if (dragAt < pressAt) host.setBlockPresent(b, !present) },
-                                    )
-                                }
-                                .pointerInput(b) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = { off ->
-                                            val r = bounds[b] ?: return@detectDragGesturesAfterLongPress
-                                            dragAt = System.currentTimeMillis()
-                                            dragged = b
-                                            pointer = r.topLeft + off
-                                            insert = insertAt(pointer)
-                                        },
-                                        onDrag = { change, amount ->
-                                            change.consume()
-                                            pointer += amount
-                                            insert = insertAt(pointer)
-                                        },
-                                        onDragEnd = {
-                                            val from = curOrder.indexOf(b)
-                                            var to = insert
-                                            if (to >= 0 && from >= 0) {
-                                                if (to > from) to -= 1
-                                                val n = Blocks.moveTo(curOrder, b, to)
-                                                if (n != curOrder) host.applyOrder(n)
-                                            }
-                                            dragged = null; insert = -1
-                                        },
-                                        onDragCancel = { dragged = null; insert = -1 },
-                                    )
-                                }
-                                .semantics { contentDescription = d.name; stateDescription = if (present) T.s(R.string.in_chain) else T.s(R.string.removed_from_chain) },
-                        ) {
-                            PedalFace(d.name, if (classic && present) fg else t.ink, d.isNam, stereo[i], i + 1, on && present)
-                            // barra di inserimento davanti a questo pedale (o dopo l'ultimo)
-                            if (dragged != null && insert == i) {
-                                Box(Modifier.align(Alignment.CenterStart).offset(x = (-7).dp).width(4.dp).fillMaxHeight().background(t.primary, RoundedCornerShape(2.dp)))
-                            }
-                            if (dragged != null && insert == order.size && i == order.lastIndex) {
-                                Box(Modifier.align(Alignment.CenterEnd).offset(x = 7.dp).width(4.dp).fillMaxHeight().background(t.primary, RoundedCornerShape(2.dp)))
-                            }
-                        }
-                    }
-                    repeat(columns - row.size) { Box(Modifier.weight(1f)) }
+                    ParamKnob(host, Specs.ampParallelBlendNamed(n1, n2), size = 84.dp)
                 }
             }
-        }
-        // pedale sollevato che segue il dito
-        dragged?.let { b ->
-            val r = bounds[b]
-            if (r != null) {
-                val d = Blocks.def(b)
-                val on = host.params[d.onParam] > 0.5f
-                val shape = RoundedCornerShape(12.dp)
-                val (_, fg) = enamel(t.skin, d.name)
-                val w = with(density) { r.width.toDp() }
-                val h = with(density) { r.height.toDp() }
-                Box(
-                    Modifier
-                        .offset { IntOffset((pointer.x - boxOrigin.x - r.width / 2).roundToInt(), (pointer.y - boxOrigin.y - r.height / 2).roundToInt()) }
-                        .size(w, h)
-                        .zIndex(10f)
-                        .graphicsLayer { scaleX = 1.06f; scaleY = 1.06f; shadowElevation = 24f }
-                        .then(if (classic) Modifier.enamelBody(d.name, on) else Modifier.background(t.surfaceVar, shape))
-                        .then(if (d.isNam) Modifier.border(2.dp, t.primary, shape) else Modifier),
-                ) {
-                    val idx = order.indexOf(b)
-                    PedalFace(d.name, if (classic) fg else t.ink, d.isNam, stereo.getOrElse(idx) { false }, idx + 1, on)
-                }
             }
         }
-    }
-}
-
-/** Contenuto compatto di un pedale nella modalità Riordina: numero, nome, mono/stereo. */
-@Composable
-private fun PedalFace(name: String, fg: androidx.compose.ui.graphics.Color, isNam: Boolean, stereo: Boolean, number: Int, on: Boolean) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        NeuText("$number", size = 10, alpha = 0.7f, maxLines = 1, color = fg)
-        NeuTileName(name, color = fg, alpha = if (on) 1f else 0.65f, size = 16)
-        NeuText(if (stereo) "stereo" else "mono", size = 10, alpha = 0.7f, maxLines = 1, color = fg)
     }
 }
 
 /** Nome della scheda e frase sotto le schede. */
-private val sectionNames = listOf("Pre", "Amp", "Post")
+internal val sectionNames = listOf("Pre", "Amp", "Post")
 
 /**
  * Pagina Board: preset globale e tre schede — Pre (prima dei NAM), Amp (i due NAM e il loro
@@ -465,14 +306,21 @@ fun RigScreen(
     var editing by remember { mutableStateOf(false) }
     var presetDialog by remember { mutableStateOf<PresetKind?>(null) }
     var section by rememberSaveable { mutableIntStateOf(0) }
-    val order = host.chainOrder
-    val stereo = Blocks.stereoAfter(order) { b -> host.params[Blocks.def(b).onParam] > 0.5f }
-    // i blocchi tolti nella vista Setup non compaiono nelle schede
-    val visible = order.filter { host.isBlockPresent(it) }
+    val topo = host.topology
+    val split = topo.split
+    val isOn: (Int) -> Boolean = { b -> host.params[Blocks.def(b).onParam] > 0.5f }
+    // split spento: la catena in fila, schede Pre/Amp/Post secondo i NAM. Split acceso (7z31): Prima, Sinistra, Destra, Mix
+    val chain = topo.chain()
+    val visible = (if (split) topo.blocks else chain).filter { host.isBlockPresent(it) }
     val visibleSet = visible.toSet()
-    val sec = Blocks.sections(visible)
-    val lists = listOf(sec.pre, sec.amp, sec.post)
-    val sel = section.coerceIn(0, 2)
+    val lists: List<List<Int>> =
+        if (split) listOf(Topology.PRE, Topology.LEFT, Topology.RIGHT, Topology.POST).map { sec -> topo.section(sec).filter { it in visibleSet } }
+        else Blocks.sections(visible).let { listOf(it.pre, it.amp, it.post) }
+    val names =
+        if (split) listOf(T.s(R.string.tab_before_split), T.s(R.string.tab_left), T.s(R.string.tab_right), T.s(R.string.tab_mix))
+        else sectionNames
+    val last = lists.lastIndex
+    val sel = section.coerceIn(0, last)
     // scorrimento orizzontale = scheda precedente / successiva (i comandi che usano già il trascinamento hanno la precedenza)
     val swipeMin = with(LocalDensity.current) { 64.dp.toPx() }
 
@@ -482,7 +330,13 @@ fun RigScreen(
         SceneStrip(host)
 
         if (editing) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // la pagina del Setup scorre da sola quando si trascina un pedale vicino ai bordi (ChainSetup)
+            val setupScroll = rememberScrollState()
+            var viewport by remember { mutableStateOf(Rect.Zero) }
+            Column(
+                Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { viewport = it.boundsInRoot() }.verticalScroll(setupScroll),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         NeuSection(T.s(R.string.chain_order), topGap = 0.dp)
@@ -490,36 +344,37 @@ fun RigScreen(
                     }
                     NeuChip(T.s(R.string.done), true, { editing = false })
                 }
-                ChainReorder(host, order, stereo, if (landscape) 4 else 3)
-                NeuText(
-                    T.s(R.string.nams_work_in_mono_for) +
-                        T.s(R.string.delay_reverb_mono_block_after),
+                // split (7z31): due lati indipendenti e un mixer
+                NeuSwitchRow(T.s(R.string.split_title), split, { host.setSplit(it) }, Modifier.padding(horizontal = 4.dp))
+                // split acceso: due rami L e R fra SPLIT e MIX; spento: la catena divisa in Pre, Amp e Post
+                ChainSetup(host, landscape, setupScroll) { viewport }
+                if (!split) NeuText(
+                    T.s(R.string.nams_work_in_mono_for) + T.s(R.string.delay_reverb_mono_block_after),
                     Modifier.padding(horizontal = 4.dp), size = 12, alpha = 0.65f,
                 )
+                SecondPedals(host)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NeuButton(T.s(R.string.default_order), { host.resetChainOrder() }, enabled = order != Block.DEFAULT_ORDER)
+                    NeuButton(T.s(R.string.default_order), { host.resetChainOrder() }, enabled = topo != Topology.DEFAULT)
                 }
             }
         } else {
             SectionTabs(
-                tabs = lists.mapIndexed { i, l ->
-                    SectionTab(sectionNames[i], "${l.count { b -> host.params[Blocks.def(b).onParam] > 0.5f }}/${l.size}")
-                },
+                tabs = lists.mapIndexed { i, l -> SectionTab(names[i], "${l.count(isOn)}/${l.size}") },
                 selected = sel,
                 onSelect = { section = it },
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NeuSection(sectionNames[sel], Modifier.weight(1f), topGap = 0.dp)
+                NeuSection(names[sel], Modifier.weight(1f), topGap = 0.dp)
                 NeuChip(T.s(R.string.board_setup), false, { editing = true })
             }
             Column(
                 Modifier.weight(1f).fillMaxWidth()
-                    .pointerInput(sel) {
+                    .pointerInput(sel, last) {
                         var dx = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { dx = 0f },
                             onDragEnd = {
-                                if (dx <= -swipeMin) section = (sel + 1).coerceAtMost(2)
+                                if (dx <= -swipeMin) section = (sel + 1).coerceAtMost(last)
                                 else if (dx >= swipeMin) section = (sel - 1).coerceAtLeast(0)
                             },
                             onDragCancel = { dx = 0f },
@@ -529,8 +384,10 @@ fun RigScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // scheda Mix: i due lati del mixer, poi i pedali comuni dopo il mixer e l'uscita
+                if (split && sel == last) MixerPanel(host)
                 val shown = lists[sel]
-                if (shown.isEmpty() && sel != 2) {
+                if (shown.isEmpty() && sel != last) {
                     NeuText(
                         T.s(R.string.no_blocks_in_this_tab),
                         Modifier.padding(horizontal = 6.dp, vertical = 8.dp), size = 13, alpha = 0.7f,
@@ -538,25 +395,106 @@ fun RigScreen(
                 } else {
                     // la scheda è una sezione della catena: il riquadro sollevato si sposta solo fra i suoi blocchi
                     val open: (Int) -> Unit = { b -> if (Block.isNam(b)) onEditAmp(slotOf(b)) else onEditFx(FxId.ofBlock(b)) }
+                    val moved: (Int, Int) -> Topology? = { from, to ->
+                        if (split) topo.moveAmong(shown, shown[from], to)
+                        else Blocks.moveWithinSection(chain, visibleSet, shown, shown[from], to)?.let { topo.reorder(it) }
+                    }
                     DragGrid(
                         count = shown.size,
                         keyOf = { shown[it] },
                         columns = 2,
                         cell = Modifier.height(if (landscape) 120.dp else if (LocalNeu.current.skin.classic) 148.dp else 136.dp),
                         draggable = true,
-                        onMove = { from, to -> Blocks.moveWithinSection(order, visibleSet, shown, shown[from], to)?.let { host.applyOrder(it) } },
+                        onMove = { from, to -> moved(from, to)?.let { host.applyTopology(it) } },
                         onTap = { i -> host.toggleBlock(shown[i]) },
                         onDoubleTap = { i -> open(shown[i]) },
-                        tapLabel = { i -> switchLabel(host, shown[i], Blocks.def(shown[i]).name) },
-                        doubleTapLabel = { i -> T.s(R.string.open_0, Blocks.def(shown[i]).name) },
-                        canMove = { from, to -> Blocks.moveWithinSection(order, visibleSet, shown, shown[from], to) != null },
-                        trailing = if (sel == 2) listOf<@Composable (Modifier) -> Unit>({ m -> MasterTile(host, m) }) else emptyList(),
+                        tapLabel = { i -> switchLabel(host, shown[i], Blocks.shownName(shown[i], host.topology)) },
+                        doubleTapLabel = { i -> T.s(R.string.open_0, Blocks.shownName(shown[i], host.topology)) },
+                        canMove = { from, to -> moved(from, to) != null },
+                        trailing = if (sel == last) listOf<@Composable (Modifier) -> Unit>({ m -> MasterTile(host, m) }) else emptyList(),
                     ) { i, m -> BlockTile(host, shown[i], m) }
                 }
-                if (sel == 1) NamLinkPanel(host)
+                if (!split && sel == 1) NamLinkPanel(host)
             }
         }
     }
 
     presetDialog?.let { kind -> PresetDialog(host, kind, onDismiss = { presetDialog = null }) }
+}
+
+/** Mixer dello split (7z31): per ogni lato livello, pan e mono/stereo. */
+@Composable
+private fun MixerPanel(host: PlayerHost) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MixStrip(host, T.s(R.string.mixer_left), Param.SPLIT_LEVEL_L, Param.SPLIT_PAN_L, Param.SPLIT_STEREO_L, Modifier.weight(1f))
+            MixStrip(host, T.s(R.string.mixer_right), Param.SPLIT_LEVEL_R, Param.SPLIT_PAN_R, Param.SPLIT_STEREO_R, Modifier.weight(1f))
+        }
+        NeuSection(T.s(R.string.after_mixer), Modifier.padding(horizontal = 4.dp))
+    }
+}
+
+/** Un lato del mixer: livello (in fondo = muto), pan a bilanciamento, stereo o mono. */
+@Composable
+private fun MixStrip(host: PlayerHost, title: String, level: Int, pan: Int, stereo: Int, modifier: Modifier) {
+    val levelSpec = org.nama2.android.SliderSpec(level, T.s(R.string.mix_level), -40f, 6f) { v ->
+        if (v <= -39.95f) T.s(R.string.mix_muted) else "%+.1f dB".format(v)
+    }
+    val panSpec = org.nama2.android.SliderSpec(pan, T.s(R.string.mix_pan), -1f, 1f) { v -> panText(v) }
+    NeuWell(modifier) {
+        Column(
+            Modifier.fillMaxWidth().padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NeuCardTitle(title)
+            ParamKnob(host, levelSpec, size = 76.dp)
+            // doppio tocco sul pan: dal lato di partenza al centro, poi all'altro lato, poi di nuovo al lato di partenza
+            val home = org.nama2.android.Param.DEFAULTS[pan]
+            ParamKnob(host, panSpec, size = 76.dp, onDoubleTap = { host.setParam(pan, panDoubleTap(host.params[pan], home)) })
+            NeuChoiceRow(
+                listOf(T.s(R.string.mix_stereo), T.s(R.string.mix_mono)),
+                if (host.params[stereo] > 0.5f) 0 else 1,
+                { i -> host.setParam(stereo, if (i == 0) 1f else 0f) },
+            )
+        }
+    }
+}
+
+/** Il valore del pan dopo un doppio tocco: casa → centro → lato opposto → casa; da qualsiasi altro valore, al centro. */
+internal fun panDoubleTap(now: Float, home: Float): Float = when {
+    kotlin.math.abs(now - home) < 0.005f -> 0f
+    kotlin.math.abs(now) < 0.005f -> -home
+    kotlin.math.abs(now + home) < 0.005f -> home
+    else -> 0f
+}
+
+/** Pan: «L 100» … «Centro» … «R 100». */
+internal fun panText(v: Float): String {
+    val n = (kotlin.math.abs(v) * 100f).roundToInt()
+    return when {
+        n == 0 -> T.s(R.string.pan_center)
+        v < 0f -> T.s(R.string.pan_left_0, n)
+        else -> T.s(R.string.pan_right_0, n)
+    }
+}
+
+/** Secondi esemplari degli effetti non ancora sulla Board (split, 7z31): un tocco li aggiunge. */
+@Composable
+private fun SecondPedals(host: PlayerHost) {
+    val missing = Blocks.counterparts(host.topology) { host.isBlockPresent(it) }
+    if (missing.isEmpty()) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NeuSection(T.s(R.string.second_pedals), Modifier.padding(horizontal = 4.dp))
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            missing.forEach { c ->
+                val name = Blocks.def(Block.kindOf(c.block)).name + if (host.topology.split) (if (c.section == Topology.LEFT) " L" else " R") else " 2"
+                NeuChip("+ $name", false, { host.addSecond(c.block, c.section) })
+            }
+        }
+    }
 }

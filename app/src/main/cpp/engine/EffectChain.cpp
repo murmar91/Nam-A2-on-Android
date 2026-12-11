@@ -1,6 +1,7 @@
 #include "EffectChain.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "NAM/dsp.h"
@@ -15,141 +16,155 @@ inline bool on(float v) noexcept { return v > 0.5f; }
 inline int idx(float v) noexcept { return static_cast<int>(v + 0.5f); }
 } // namespace
 
-dsp::Rotary::Settings EffectChain::rotarySettings() const noexcept {
-    dsp::Rotary::Settings q;
-    q.speed = idx(p[kRotarySpeed]);
-    q.drive01 = p[kRotaryDrive];
-    q.volumeDb = p[kRotaryVolumeDb];
-    q.balance01 = p[kRotaryBalance];
-    return q;
+dsp::Rotary::Settings EffectChain::rotarySettings(const float* q) noexcept {
+    dsp::Rotary::Settings s;
+    s.speed = idx(q[kRotarySpeed]);
+    s.drive01 = q[kRotaryDrive];
+    s.volumeDb = q[kRotaryVolumeDb];
+    s.balance01 = q[kRotaryBalance];
+    return s;
 }
 
-dsp::Pad::Settings EffectChain::padSettings() const noexcept {
+dsp::Pad::Settings EffectChain::padSettings(const float* q) noexcept {
     dsp::Pad::Settings s;
-    s.mode = std::clamp(idx(p[kPadMode]), 0, 2);
-    s.dryDb = p[kPadDryDb];
-    s.effectDb = p[kPadEffectDb];
-    s.speed = p[kPadSpeed];
-    s.gliss = p[kPadGliss];
-    s.autoAttack = on(p[kPadAutoAttack]);
-    s.sens = p[kPadSens];
-    s.memory = p[kPadMemory];
-    s.character = p[kPadCharacter];
-    s.tone = p[kPadTone];
+    s.mode = std::clamp(idx(q[kPadMode]), 0, 2);
+    s.dryDb = q[kPadDryDb];
+    s.effectDb = q[kPadEffectDb];
+    s.speed = q[kPadSpeed];
+    s.gliss = q[kPadGliss];
+    s.autoAttack = on(q[kPadAutoAttack]);
+    s.sens = q[kPadSens];
+    s.memory = q[kPadMemory];
+    s.character = q[kPadCharacter];
+    s.tone = q[kPadTone];
     return s;
+}
+
+EffectChain::EffectChain() {
+    const Topology t = defaultTopology();
+    for (auto& s : mTopoSlots) s = t;
+    mTopoLast = t;
+    adoptTopology(t, false);
 }
 
 void EffectChain::prepare(double sampleRate, const ParamStore& params) {
     mSampleRate = sampleRate;
     const float fs = static_cast<float>(sampleRate);
 
-    for (auto* v : {&buf, &dry, &ampInBuf, &ampOutBuf, &dryL, &dryR, &pairIn, &wetA, &wetB, &irBuf, &irBufR, &irOld, &irOldR, &diBuf}) v->assign(kMaxBlock, 0.0f);
+    for (auto* v : {&buf, &dry, &ampInBuf, &ampOutBuf, &dryL, &dryR, &pairIn, &wetA, &wetB, &irBuf, &irBufR, &irOld, &irOldR, &diBuf,
+                    &splitIn, &splitInR, &leftL, &leftR}) v->assign(kMaxBlock, 0.0f);
     // stream fermo: nessuna dissolvenza fra IR in corso (una IR precedente rimasta in sospeso si restituisce)
     irSwapLen = std::max(1, static_cast<int>(std::lround(kIrSwapSeconds * sampleRate)));
     irSwapWarm = static_cast<int>(std::lround(kIrSwapWarmSeconds * sampleRate));
     for (int s = 0; s < kNumIrs; ++s) { mIr[s].donePrevious(); irSwapFrom[s] = nullptr; irSwapPos[s] = 0; irSwapUsed[s] = false; }
 
+    params.snapshot(p);
+    p2 = p;
+    for (int r = 0; r < kFxParamCount; ++r) p2[static_cast<size_t>(kFxParamIds[static_cast<size_t>(r)])] = p[static_cast<size_t>(kFx2Base + r)];
+    for (const auto& e : kFxExtra) p2[static_cast<size_t>(e[0])] = p[static_cast<size_t>(e[1])];
+
     dc.prepare(fs);
-    gate.prepare(fs);
-    comp.prepare(fs);
-    dcomp.prepare(fs);
-    mCompModeLast = 0;
-    boost.prepare(fs);
-    drive.prepare(fs, kMaxBlock);
-    eq.prepare(fs);
-    chorus.prepare(fs);
-    phaser.prepare(fs);
-    tremolo.prepare(fs);
-    paramEq.prepare(fs);
-    pitch.prepare(fs);
-    wah.prepare(fs);
-    rotary.prepare(fs, kMaxBlock);
-    pad.prepare(sampleRate); // riavvio del motore o frequenza nuova: il congelato si svuota
-    mEqModeLast = 0;
-    delay.prepare(fs);
-    reverb.prepare(fs, kMaxBlock);
+    for (int k = 0; k < 2; ++k) {
+        FxSet& F = fx[static_cast<size_t>(k)];
+        const float* q = k == 0 ? p.data() : p2.data();
+        F.gate.prepare(fs);
+        F.comp.prepare(fs);
+        F.dcomp.prepare(fs);
+        F.compModeLast = 0;
+        F.boost.prepare(fs);
+        F.drive.prepare(fs, kMaxBlock);
+        F.eq.prepare(fs);
+        F.chorus.prepare(fs);
+        F.phaser.prepare(fs);
+        F.tremolo.prepare(fs);
+        F.paramEq.prepare(fs);
+        F.pitch.prepare(fs);
+        F.wah.prepare(fs);
+        F.rotary.prepare(fs, kMaxBlock);
+        F.pad.prepare(sampleRate); // riavvio del motore o frequenza nuova: il congelato si svuota
+        F.eqModeLast = 0;
+        F.delay.prepare(fs);
+        F.reverb.prepare(fs, kMaxBlock);
+        F.irFxAmt = 0.0f; F.irFxWasOff = true; F.irFxGain.reset(dsp::dbToGain(q[kIrFxLevelDb]));
+        F.pedalBy.reset(false); F.pedalIn.reset(dsp::dbToGain(q[kPnamFxInDb])); F.pedalOut.reset(dsp::dbToGain(q[kPnamFxOutDb]));
+        if (PnamVoice* pv = const_cast<PnamVoice*>(F.pedal.owned())) pv->prepare(sampleRate);
+        F.gateBy.reset(on(q[kGateOn]));
+        F.compBy.reset(on(q[kCompOn]));
+        F.boostBy.reset(on(q[kBoostOn]));
+        F.driveBy.reset(on(q[kDriveOn]));
+        F.eqBy.reset(on(q[kEqOn]));
+        F.chorusBy.reset(on(q[kChorusOn]));
+        F.phaserBy.reset(on(q[kPhaserOn]));
+        F.pitchBy.reset(on(q[kPitchOn]));
+        F.wahBy.reset(on(q[kWahOn]));
+        // Rotary: rotori già alla velocità scelta (niente rampa all'avvio del motore)
+        F.rotary.set(rotarySettings(q));
+        F.rotary.resetMotion(idx(q[kRotarySpeed]));
+        F.rotary.clear();
+        F.rotaryBy.reset(on(q[kRotaryOn]));
+        F.rotaryMixCur = std::clamp(q[kRotaryMix], 0.0f, 1.0f);
+        for (Tail* t : {&F.delayTail, &F.reverbTail}) { t->feed.reset(false); t->active = false; t->quietSamples = 0; t->needsClear = false; }
+        // hold del delay: il buffer è vuoto, la richiesta riparte da spenta (l'interfaccia la azzera all'avvio e all'arresto)
+        F.holdReq.store(false, std::memory_order_relaxed);
+        F.holdReqPrev = false; F.holdRefused = false;
+    }
+    delayHoldState.store(0, std::memory_order_relaxed);
+    delayHoldState2.store(0, std::memory_order_relaxed);
     for (auto& s : mSlots) s.prepare(sampleRate, kMaxBlock);
 
-    params.snapshot(p);
     inGain.reset(dsp::dbToGain(p[kInputGainDb]));
     masterGain.reset(dsp::dbToGain(p[kMasterDb]));
     for (int k = 0; k < kNumSlots; ++k) {
         ampIn[k].reset(1.0f); ampOut[k].reset(1.0f); ampBy[k].reset(false);
         irBy[k].reset(false); irGain[k].reset(dsp::dbToGain(p[k == 0 ? kAmp1IrDb : kAmp2IrDb]));
     }
-    irFxAmt = 0.0f; irFxWasOff = true; irFxGain.reset(dsp::dbToGain(p[kIrFxLevelDb]));
-    pedalBy.reset(false); pedalIn.reset(dsp::dbToGain(p[kPnamFxInDb])); pedalOut.reset(dsp::dbToGain(p[kPnamFxOutDb]));
-    if (PnamVoice* pv = const_cast<PnamVoice*>(mPedal.owned())) pv->prepare(sampleRate);
-    gateBy.reset(on(p[kGateOn]));
-    compBy.reset(on(p[kCompOn]));
-    boostBy.reset(on(p[kBoostOn]));
-    driveBy.reset(on(p[kDriveOn]));
-    eqBy.reset(on(p[kEqOn]));
-    chorusBy.reset(on(p[kChorusOn]));
-    phaserBy.reset(on(p[kPhaserOn]));
-    pitchBy.reset(on(p[kPitchOn]));
-    wahBy.reset(on(p[kWahOn]));
-    // Rotary: rotori già alla velocità scelta (niente rampa all'avvio del motore)
-    rotary.set(rotarySettings());
-    rotary.resetMotion(idx(p[kRotarySpeed]));
-    rotary.clear();
-    rotaryBy.reset(on(p[kRotaryOn]));
-    rotaryMixCur = std::clamp(p[kRotaryMix], 0.0f, 1.0f);
-    for (Tail* t : {&delayTail, &reverbTail}) { t->feed.reset(false); t->active = false; t->quietSamples = 0; t->needsClear = false; }
-    // hold del delay: il buffer è vuoto, la richiesta riparte da spenta (l'interfaccia la azzera all'avvio e all'arresto)
-    mDelayHoldReq.store(false, std::memory_order_relaxed);
-    mHoldReqPrev = false; mHoldRefused = false;
-    delayHoldState.store(0, std::memory_order_relaxed);
     tailHoldSamples = static_cast<int>(0.5 * sampleRate);
     serialBlend.reset(std::clamp(p[kAmpSerialBlend], 0.0f, 1.0f));
     parallelBlend.reset(std::clamp(p[kAmpParallelBlend], 0.0f, 1.0f));
+    mMixInit = false;
 
-    // a stream fermo l'ordine richiesto si adotta subito, senza dissolvenza
-    const uint64_t ord = mRequestedOrder.load(std::memory_order_relaxed);
-    unpackOrder(ord, mOrder);
-    mActiveOrder.store(ord, std::memory_order_relaxed);
+    // a stream fermo la fila richiesta si adotta subito, senza dissolvenza
+    if (mTopoMid.load(std::memory_order_acquire) & 4) mTopoFront = mTopoMid.exchange(mTopoFront, std::memory_order_acq_rel) & 3;
+    adoptTopology(mTopoSlots[static_cast<size_t>(mTopoFront)], false);
     mOrderPhase = 0; mOrderGain = 1.0f;
     mOrderStep = 1.0f / std::max(1.0f, 0.005f * fs); // 5 ms
 }
 
-static_assert(kNumBlocks <= 20, "l'indice di permutazione di più di 20 blocchi non sta in 64 bit");
+// ------------------------------------------------ la fila ------------------------------------------------
 
-// Codice di Lehmer: per ogni posizione, quanti dei blocchi non ancora usati hanno un indice più piccolo; le cifre
-// (in base kNumBlocks, kNumBlocks-1, …, 1) formano un numero da 0 a kNumBlocks! - 1. Solo permutazioni valide (setOrder).
-uint64_t EffectChain::packOrder(const int* blocks) noexcept {
-    bool used[kNumBlocks] = {};
-    uint64_t v = 0;
-    for (int i = 0; i < kNumBlocks; ++i) {
-        const int b = std::clamp(blocks[i], 0, kNumBlocks - 1);
-        int digit = 0;
-        for (int j = 0; j < b; ++j) if (!used[j]) ++digit;
-        used[b] = true;
-        v = v * static_cast<uint64_t>(kNumBlocks - i) + static_cast<uint64_t>(digit);
-    }
-    return v;
-}
-
-void EffectChain::unpackOrder(uint64_t packed, int* blocks) noexcept {
-    int digits[kNumBlocks];
-    for (int i = kNumBlocks - 1; i >= 0; --i) {
-        const uint64_t base = static_cast<uint64_t>(kNumBlocks - i);
-        digits[i] = static_cast<int>(packed % base);
-        packed /= base;
-    }
-    bool used[kNumBlocks] = {};
-    for (int i = 0; i < kNumBlocks; ++i) {
-        int d = digits[i];
-        for (int j = 0; j < kNumBlocks; ++j) {
-            if (used[j]) continue;
-            if (d-- == 0) { blocks[i] = j; used[j] = true; break; }
-        }
-    }
-}
-
-uint64_t EffectChain::defaultOrder() noexcept {
+EffectChain::Topology EffectChain::defaultTopology() noexcept {
     int d[kNumBlocks];
     for (int i = 0; i < kNumBlocks; ++i) d[i] = i;
-    return packOrder(d);
+    return topologyFromOrder(d);
+}
+
+EffectChain::Topology EffectChain::topologyFromOrder(const int* blocks) noexcept {
+    Topology t;
+    for (int i = 0; i < kNumBlocks; ++i) t.item[t.n++] = static_cast<int8_t>(blocks[i]);
+    for (int b = kBlk2Base; b < kNumBlocksAll; ++b) t.item[t.n++] = static_cast<int8_t>(b);
+    t.item[t.n++] = kMarkSplit;
+    t.item[t.n++] = kMarkRight;
+    t.item[t.n++] = kMarkMix;
+    t.split = false;
+    return t;
+}
+
+bool EffectChain::validTopology(const int* items, int n) noexcept {
+    if (items == nullptr || n != kTopoSize) return false;
+    bool seen[kNumBlocksAll] = {};
+    int marks = 0; // segnaposti visti, nell'ordine SPLIT, B, MIX
+    for (int i = 0; i < n; ++i) {
+        const int it = items[i];
+        if (it == kMarkSplit || it == kMarkRight || it == kMarkMix) {
+            const int want = marks == 0 ? kMarkSplit : (marks == 1 ? kMarkRight : kMarkMix);
+            if (it != want) return false;
+            ++marks;
+            continue;
+        }
+        if (it < 0 || it >= kNumBlocksAll || seen[it]) return false;
+        seen[it] = true;
+    }
+    return marks == 3;
 }
 
 bool EffectChain::setOrder(const int* blocks, int n) noexcept {
@@ -159,12 +174,82 @@ bool EffectChain::setOrder(const int* blocks, int n) noexcept {
         if (blocks[i] < 0 || blocks[i] >= kNumBlocks || seen[blocks[i]]) return false;
         seen[blocks[i]] = true;
     }
-    mRequestedOrder.store(packOrder(blocks), std::memory_order_relaxed);
+    const Topology t = topologyFromOrder(blocks);
+    int items[kTopoSize];
+    for (int i = 0; i < t.n; ++i) items[i] = t.item[i];
+    return setTopology(items, t.n, false);
+}
+
+bool EffectChain::setTopology(const int* items, int n, bool split) noexcept {
+    if (!validTopology(items, n)) return false;
+    std::lock_guard<std::mutex> lock(mTopoWrite);
+    Topology& t = mTopoSlots[static_cast<size_t>(mTopoBack)];
+    t.n = n;
+    for (int i = 0; i < n; ++i) t.item[i] = static_cast<int8_t>(items[i]);
+    t.split = split;
+    mTopoLast = t;
+    // pubblica la copia scritta (bit 4 = nuova) e riprende quella che c'era in mezzo
+    mTopoBack = mTopoMid.exchange(mTopoBack | 4, std::memory_order_acq_rel) & 3;
     return true;
 }
 
+EffectChain::Topology EffectChain::requestedTopology() const {
+    std::lock_guard<std::mutex> lock(mTopoWrite);
+    return mTopoLast;
+}
+
+void EffectChain::adoptTopology(const Topology& t, bool resetNew) noexcept {
+    mTopoActive = t;
+    mSplitOn = t.split;
+    for (int& c : mSecN) c = 0;
+    mPadInBranch[0] = mPadInBranch[1] = false;
+    bool runs[kNumBlocksAll] = {};
+    int sec = 0;
+    for (int i = 0; i < t.n; ++i) {
+        const int it = t.item[i];
+        if (it == kMarkSplit) { sec = 1; continue; }
+        if (it == kMarkRight) { sec = 2; continue; }
+        if (it == kMarkMix) { sec = 3; continue; }
+        if (it < 0 || it >= kNumBlocksAll) continue;
+        // split spento: la fila senza il lato destro, in un pezzo solo
+        const int s = mSplitOn ? sec : (sec == 2 ? -1 : 0);
+        if (s < 0) continue;
+        mSec[s][mSecN[s]++] = static_cast<int8_t>(it);
+        runs[it] = true;
+        // Solo pad (7z32) vale solo con il Pad in uno dei due rami
+        if (mSplitOn && (s == 1 || s == 2) && blockKind(it) == kBlkPad) mPadInBranch[blockInst(it)] = true;
+    }
+    for (int b = 0; b < kNumBlocksAll; ++b) {
+        if (resetNew && runs[b] && !mRan[b]) resetBlock(b);
+        mRan[b] = runs[b];
+    }
+}
+
+void EffectChain::resetBlock(int block) noexcept {
+    FxSet& F = fx[static_cast<size_t>(blockInst(block))];
+    switch (blockKind(block)) {
+        case kBlkDelay:
+            F.delay.clear();
+            F.delayTail.active = false; F.delayTail.needsClear = false; F.delayTail.quietSamples = 0; F.delayTail.feed.reset(false);
+            break;
+        case kBlkReverb:
+            F.reverb.clear();
+            F.reverbTail.active = false; F.reverbTail.needsClear = false; F.reverbTail.quietSamples = 0; F.reverbTail.feed.reset(false);
+            break;
+        case kBlkRotary: F.rotary.clear(); break;
+        case kBlkIr: F.irFxWasOff = true; F.irFxAmt = 0.0f; break;
+        default: break;
+    }
+}
+
+// ------------------------------------------------ audio ------------------------------------------------
+
 void EffectChain::process(const float* in, float* outL, float* outR, int n, const ParamStore& params) noexcept {
     params.snapshot(p); // una lettura atomica per parametro per callback
+    // vista del secondo esemplare: i suoi valori ai posti dei parametri del primo
+    p2 = p;
+    for (int r = 0; r < kFxParamCount; ++r) p2[static_cast<size_t>(kFxParamIds[static_cast<size_t>(r)])] = p[static_cast<size_t>(kFx2Base + r)];
+    for (const auto& e : kFxExtra) p2[static_cast<size_t>(e[0])] = p[static_cast<size_t>(e[1])];
     float inPk = 0.0f, outPk = 0.0f, gr = 0.0f;
     for (int off = 0; off < n; off += kMaxBlock) {
         const int len = std::min(kMaxBlock, n - off);
@@ -177,29 +262,29 @@ void EffectChain::process(const float* in, float* outL, float* outR, int n, cons
     if (inPk > inputPeak.load(std::memory_order_relaxed)) inputPeak.store(inPk, std::memory_order_relaxed);
     if (outPk > outputPeak.load(std::memory_order_relaxed)) outputPeak.store(outPk, std::memory_order_relaxed);
     if (gr > compGainReductionDb.load(std::memory_order_relaxed)) compGainReductionDb.store(gr, std::memory_order_relaxed);
-    gateOpen.store(gate.isOpen() || !on(p[kGateOn]), std::memory_order_relaxed);
+    gateOpen.store(fx[0].gate.isOpen() || !on(p[kGateOn]), std::memory_order_relaxed);
 }
 
 // Effetto mono in-place su "buf" con bypass a dissolvenza (zero CPU se spento).
 template <typename F>
-void EffectChain::mono(dsp::BypassRamp& by, int onId, int n, F&& fx) noexcept {
-    by.set(on(p[onId]));
+void EffectChain::mono(dsp::BypassRamp& by, int onId, int n, F&& f) noexcept {
+    by.set(on(P[onId]));
     if (by.fullyOff()) return;
     float* x = buf.data();
-    if (by.fullyOn()) { fx(x, n); return; }
+    if (by.fullyOn()) { f(x, n); return; }
     std::memcpy(dry.data(), x, sizeof(float) * n);
-    fx(x, n);
+    f(x, n);
     by.crossfade(dry.data(), x, n);
 }
 
 template <typename F>
-void EffectChain::stereo(dsp::BypassRamp& by, int onId, float* L, float* R, int n, F&& fx) noexcept {
-    by.set(on(p[onId]));
+void EffectChain::stereo(dsp::BypassRamp& by, int onId, float* L, float* R, int n, F&& f) noexcept {
+    by.set(on(P[onId]));
     if (by.fullyOff()) return;
-    if (by.fullyOn()) { fx(L, R, n); return; }
+    if (by.fullyOn()) { f(L, R, n); return; }
     std::memcpy(dryL.data(), L, sizeof(float) * n);
     std::memcpy(dryR.data(), R, sizeof(float) * n);
-    fx(L, R, n);
+    f(L, R, n);
     dsp::crossfadeStereo(by, dryL.data(), dryR.data(), L, R, n);
 }
 
@@ -207,7 +292,7 @@ void EffectChain::stereo(dsp::BypassRamp& by, int onId, float* L, float* R, int 
 bool EffectChain::updateTail(Tail& t, int onId, const float* L, const float* R, const float* dL, const float* dR,
                              int n) noexcept {
     // chiamata DOPO l'elaborazione: misura la coda prodotta (uscita - ingresso)
-    if (on(p[onId]) || !t.active) { t.quietSamples = 0; return t.active; }
+    if (on(P[onId]) || !t.active) { t.quietSamples = 0; return t.active; }
     float pk = 0.0f;
     for (int i = 0; i < n; ++i) pk = std::max(pk, std::max(std::fabs(L[i] - dL[i]), std::fabs(R[i] - dR[i])));
     if (pk < 1.0e-5f) t.quietSamples += n; else t.quietSamples = 0;
@@ -369,63 +454,66 @@ void EffectChain::toStereo(float* L, float* R, int n) noexcept {
 }
 
 void EffectChain::runBlock(int block, float* L, float* R, int n) noexcept {
-    switch (block) {
+    const int inst = blockInst(block);
+    FxSet& F = fx[static_cast<size_t>(inst)];
+    P = inst == 0 ? p.data() : p2.data();
+    switch (blockKind(block)) {
         case kBlkGate:
-            if (!gateBy.fullyOff() || on(p[kGateOn])) {
+            if (!F.gateBy.fullyOff() || on(P[kGateOn])) {
                 if (mStereo) toMono(L, R, n);
-                mono(gateBy, kGateOn, n, [&](float* b, int len) {
-                    gate.setThresholdDb(p[kGateThresholdDb]);
-                    gate.setRelease(p[kGateReleaseMs]);
-                    gate.process(b, len);
+                mono(F.gateBy, kGateOn, n, [&](float* b, int len) {
+                    F.gate.setThresholdDb(P[kGateThresholdDb]);
+                    F.gate.setRelease(P[kGateReleaseMs]);
+                    F.gate.process(b, len);
                 });
             }
             break;
         case kBlkComp:
-            if (!compBy.fullyOff() || on(p[kCompOn])) {
+            if (!F.compBy.fullyOff() || on(P[kCompOn])) {
                 if (mStereo) toMono(L, R, n);
-                mono(compBy, kCompOn, n, [&](float* b, int len) {
-                    const int mode = idx(p[kCompMode]);
-                    if (mode != mCompModeLast) { comp.clear(); dcomp.clear(); mCompModeLast = mode; } // niente code del modo precedente
+                mono(F.compBy, kCompOn, n, [&](float* b, int len) {
+                    const int mode = idx(P[kCompMode]);
+                    if (mode != F.compModeLast) { F.comp.clear(); F.dcomp.clear(); F.compModeLast = mode; } // niente code del modo precedente
                     if (mode == 2) {
-                        dcomp.set(p[kCompSustain], p[kCompLevelDb], p[kCompMix]);
-                        dcomp.process(b, len);
-                        grHold = dcomp.gainReductionDb();
+                        F.dcomp.set(P[kCompSustain], P[kCompLevelDb], P[kCompMix]);
+                        F.dcomp.process(b, len);
+                        grHold = std::max(grHold, F.dcomp.gainReductionDb());
                         return;
                     }
                     if (mode == 0) {
-                        comp.setSimple(p[kCompSustain], p[kCompLevelDb], p[kCompMix]);
+                        F.comp.setSimple(P[kCompSustain], P[kCompLevelDb], P[kCompMix]);
                     } else {
                         dsp::Compressor::Settings s;
-                        s.thresholdDb = p[kCompThresholdDb];
-                        s.ratio = p[kCompRatio];
-                        s.attackMs = p[kCompAttackMs];
-                        s.releaseMs = p[kCompReleaseMs];
-                        s.kneeDb = p[kCompKneeDb];
-                        s.makeupDb = p[kCompMakeupDb];
-                        s.mix = p[kCompMix];
-                        s.scHpfHz = p[kCompScHpfHz];
-                        comp.setAdvanced(s);
+                        s.thresholdDb = P[kCompThresholdDb];
+                        s.ratio = P[kCompRatio];
+                        s.attackMs = P[kCompAttackMs];
+                        s.releaseMs = P[kCompReleaseMs];
+                        s.kneeDb = P[kCompKneeDb];
+                        s.makeupDb = P[kCompMakeupDb];
+                        s.mix = P[kCompMix];
+                        s.scHpfHz = P[kCompScHpfHz];
+                        F.comp.setAdvanced(s);
                     }
-                    comp.process(b, len);
-                    grHold = comp.gainReductionDb();
+                    F.comp.process(b, len);
+                    grHold = std::max(grHold, F.comp.gainReductionDb());
                 });
             }
             break;
         case kBlkBoost:
-            if (!boostBy.fullyOff() || on(p[kBoostOn])) {
+            if (!F.boostBy.fullyOff() || on(P[kBoostOn])) {
                 if (mStereo) toMono(L, R, n);
-                mono(boostBy, kBoostOn, n, [&](float* b, int len) {
-                    boost.setParams(idx(p[kBoostType]), p[kBoostGainDb]);
-                    boost.process(b, len);
+                mono(F.boostBy, kBoostOn, n, [&](float* b, int len) {
+                    F.boost.setParams(idx(P[kBoostType]), P[kBoostGainDb]);
+                    F.boost.process(b, len);
                 });
             }
             break;
         case kBlkDrive:
-            if (!driveBy.fullyOff() || on(p[kDriveOn])) {
+            if (!F.driveBy.fullyOff() || on(P[kDriveOn])) {
                 if (mStereo) toMono(L, R, n);
-                mono(driveBy, kDriveOn, n, [&](float* b, int len) {
-                    drive.setParams(idx(p[kDriveType]), p[kDriveGain], p[kDriveTone], p[kDriveLevelDb], p[kDriveMix]);
-                    drive.process(b, len);
+                mono(F.driveBy, kDriveOn, n, [&](float* b, int len) {
+                    F.drive.setParams(idx(P[kDriveType]), P[kDriveGain], P[kDriveTone], P[kDriveLevelDb], P[kDriveMix]);
+                    F.drive.process(b, len);
                 });
             }
             break;
@@ -439,90 +527,90 @@ void EffectChain::runBlock(int block, float* L, float* R, int n) noexcept {
             break;
         }
         case kBlkEq:
-            if (!eqBy.fullyOff() || on(p[kEqOn])) {
+            if (!F.eqBy.fullyOff() || on(P[kEqOn])) {
                 if (mStereo) toMono(L, R, n);
-                mono(eqBy, kEqOn, n, [&](float* b, int len) {
-                    const int mode = idx(p[kEqMode]);
-                    if (mode != mEqModeLast) { eq.clear(); paramEq.clear(); mEqModeLast = mode; } // niente code del modo precedente
+                mono(F.eqBy, kEqOn, n, [&](float* b, int len) {
+                    const int mode = idx(P[kEqMode]);
+                    if (mode != F.eqModeLast) { F.eq.clear(); F.paramEq.clear(); F.eqModeLast = mode; } // niente code del modo precedente
                     if (mode == 1) {
                         dsp::ParamEq::Settings q;
-                        q.hpfHz = p[kEqHpfHz]; q.lpfHz = p[kEqLpfHz];
-                        q.lsHz = p[kEqLsHz]; q.lsDb = p[kEqLsDb];
-                        q.p1Hz = p[kEqP1Hz]; q.p1Db = p[kEqP1Db]; q.p1Q = p[kEqP1Q];
-                        q.p2Hz = p[kEqP2Hz]; q.p2Db = p[kEqP2Db]; q.p2Q = p[kEqP2Q];
-                        q.hsHz = p[kEqHsHz]; q.hsDb = p[kEqHsDb]; q.levelDb = p[kEqLevelDb];
-                        paramEq.setParams(q);
-                        paramEq.process(b, len);
+                        q.hpfHz = P[kEqHpfHz]; q.lpfHz = P[kEqLpfHz];
+                        q.lsHz = P[kEqLsHz]; q.lsDb = P[kEqLsDb];
+                        q.p1Hz = P[kEqP1Hz]; q.p1Db = P[kEqP1Db]; q.p1Q = P[kEqP1Q];
+                        q.p2Hz = P[kEqP2Hz]; q.p2Db = P[kEqP2Db]; q.p2Q = P[kEqP2Q];
+                        q.hsHz = P[kEqHsHz]; q.hsDb = P[kEqHsDb]; q.levelDb = P[kEqLevelDb];
+                        F.paramEq.setParams(q);
+                        F.paramEq.process(b, len);
                     } else {
-                        eq.setParams(p[kEqBassDb], p[kEqMidDb], p[kEqMidHz], p[kEqTrebleDb]);
-                        eq.process(b, len);
+                        F.eq.setParams(P[kEqBassDb], P[kEqMidDb], P[kEqMidHz], P[kEqTrebleDb]);
+                        F.eq.process(b, len);
                     }
                 });
             }
             break;
         case kBlkChorus:
             // Chorus: mono -> stereo (anche il dry diventa stereo identico L=R)
-            chorusBy.set(on(p[kChorusOn]));
-            if (!chorusBy.fullyOff()) {
+            F.chorusBy.set(on(P[kChorusOn]));
+            if (!F.chorusBy.fullyOff()) {
                 if (mStereo) toMono(L, R, n);
                 const float* x = buf.data();
-                chorus.setParams(idx(p[kChorusMode]), p[kChorusRateHz], p[kChorusDepth], p[kChorusMix]);
-                chorus.process(x, L, R, n);
-                if (!chorusBy.fullyOn()) dsp::crossfadeStereo(chorusBy, x, x, L, R, n);
+                F.chorus.setParams(idx(P[kChorusMode]), P[kChorusRateHz], P[kChorusDepth], P[kChorusMix]);
+                F.chorus.process(x, L, R, n);
+                if (!F.chorusBy.fullyOn()) dsp::crossfadeStereo(F.chorusBy, x, x, L, R, n);
                 mStereo = true;
             }
             break;
         case kBlkPhaser:
-            if (!phaserBy.fullyOff() || on(p[kPhaserOn])) {
+            if (!F.phaserBy.fullyOff() || on(P[kPhaserOn])) {
                 if (!mStereo) toStereo(L, R, n);
-                stereo(phaserBy, kPhaserOn, L, R, n, [&](float* l, float* r, int len) {
-                    phaser.setParams(idx(p[kPhaserStages]), p[kPhaserRateHz], p[kPhaserDepth], p[kPhaserFeedback], p[kPhaserMix]);
-                    phaser.process(l, r, len);
+                stereo(F.phaserBy, kPhaserOn, L, R, n, [&](float* l, float* r, int len) {
+                    F.phaser.setParams(idx(P[kPhaserStages]), P[kPhaserRateHz], P[kPhaserDepth], P[kPhaserFeedback], P[kPhaserMix]);
+                    F.phaser.process(l, r, len);
                 });
             }
             break;
         case kBlkWah:
-            if (!wahBy.fullyOff() || on(p[kWahOn])) {
+            if (!F.wahBy.fullyOff() || on(P[kWahOn])) {
                 if (mStereo) toMono(L, R, n);
-                if (wahBy.fullyOff()) wah.clear(); // era spento: lo stato del filtro è vecchio
-                mono(wahBy, kWahOn, n, [&](float* b, int len) {
+                if (F.wahBy.fullyOff()) F.wah.clear(); // era spento: lo stato del filtro è vecchio
+                mono(F.wahBy, kWahOn, n, [&](float* b, int len) {
                     dsp::AutoWah::Settings q;
-                    q.mode = idx(p[kWahMode]); q.type = idx(p[kWahType]);
-                    q.freq01 = p[kWahFreq]; q.range01 = p[kWahRange]; q.sens01 = p[kWahSens]; q.q01 = p[kWahQ];
-                    q.rateHz = p[kWahRateHz]; q.attackMs = p[kWahAttackMs]; q.decayMs = p[kWahDecayMs];
-                    q.down = on(p[kWahDirection]); q.mix01 = p[kWahMix]; q.voice = idx(p[kWahVoice]);
-                    wah.set(q);
-                    wah.process(b, len);
+                    q.mode = idx(P[kWahMode]); q.type = idx(P[kWahType]);
+                    q.freq01 = P[kWahFreq]; q.range01 = P[kWahRange]; q.sens01 = P[kWahSens]; q.q01 = P[kWahQ];
+                    q.rateHz = P[kWahRateHz]; q.attackMs = P[kWahAttackMs]; q.decayMs = P[kWahDecayMs];
+                    q.down = on(P[kWahDirection]); q.mix01 = P[kWahMix]; q.voice = idx(P[kWahVoice]);
+                    F.wah.set(q);
+                    F.wah.process(b, len);
                 });
             }
             break;
         case kBlkPitch:
-            if (!pitchBy.fullyOff() || on(p[kPitchOn])) {
+            if (!F.pitchBy.fullyOff() || on(P[kPitchOn])) {
                 if (mStereo) toMono(L, R, n);
-                if (pitchBy.fullyOff()) pitch.clear(); // era spento: le linee di ritardo sono vecchie
-                mono(pitchBy, kPitchOn, n, [&](float* b, int len) {
+                if (F.pitchBy.fullyOff()) F.pitch.clear(); // era spento: le linee di ritardo sono vecchie
+                mono(F.pitchBy, kPitchOn, n, [&](float* b, int len) {
                     dsp::Octaver::Settings q;
-                    q.mode = idx(p[kPitchMode]); q.dry = p[kPitchDry]; q.m1 = p[kPitchM1]; q.m2 = p[kPitchM2];
-                    q.p1 = p[kPitchP1]; q.p2 = p[kPitchP2]; q.detuneCents = p[kPitchDetune];
-                    q.attack01 = p[kPitchAttack]; q.filter01 = p[kPitchFilter]; q.drive01 = p[kPitchDrive];
-                    q.shiftSemis = p[kPitchShift]; q.shiftMix = p[kPitchShiftMix];
-                    q.q01 = p[kPitchQ]; q.dryFx = idx(p[kPitchDryFx]);
-                    pitch.set(q);
-                    pitch.process(b, len);
+                    q.mode = idx(P[kPitchMode]); q.dry = P[kPitchDry]; q.m1 = P[kPitchM1]; q.m2 = P[kPitchM2];
+                    q.p1 = P[kPitchP1]; q.p2 = P[kPitchP2]; q.detuneCents = P[kPitchDetune];
+                    q.attack01 = P[kPitchAttack]; q.filter01 = P[kPitchFilter]; q.drive01 = P[kPitchDrive];
+                    q.shiftSemis = P[kPitchShift]; q.shiftMix = P[kPitchShiftMix];
+                    q.q01 = P[kPitchQ]; q.dryFx = idx(P[kPitchDryFx]);
+                    F.pitch.set(q);
+                    F.pitch.process(b, len);
                 });
             }
             break;
         case kBlkTremolo: {
             // Tremolo: mono finché non serve il secondo canale (auto-pan o L/R sfasati); spento = niente CPU
-            const bool isOn = on(p[kTremoloOn]);
-            tremolo.setParams(idx(p[kTremoloMode]), idx(p[kTremoloWave]), p[kTremoloRateHz], p[kTremoloDepth],
-                              p[kTremoloSmooth], p[kTremoloDuty], p[kTremoloStereo], isOn);
-            if (tremolo.idle()) break;
-            if (mStereo || tremolo.needsStereo()) {
+            const bool isOn = on(P[kTremoloOn]);
+            F.tremolo.setParams(idx(P[kTremoloMode]), idx(P[kTremoloWave]), P[kTremoloRateHz], P[kTremoloDepth],
+                                P[kTremoloSmooth], P[kTremoloDuty], P[kTremoloStereo], isOn);
+            if (F.tremolo.idle()) break;
+            if (mStereo || F.tremolo.needsStereo()) {
                 if (!mStereo) toStereo(L, R, n);
-                tremolo.processStereo(L, R, n);
+                F.tremolo.processStereo(L, R, n);
             } else {
-                tremolo.processMono(buf.data(), n);
+                F.tremolo.processMono(buf.data(), n);
             }
             break;
         }
@@ -530,15 +618,15 @@ void EffectChain::runBlock(int block, float* L, float* R, int n) noexcept {
             // Rotary (Leslie): un ingresso (un segnale stereo davanti si somma, come nel mobile vero), due microfoni in
             // uscita: rende stereo. Spento e dissolto = zero CPU, segnale invariato. All'accensione dissolvenza dal segnale
             // com'era (anche stereo) a quello del rotary; i rotori ripartono dalla velocità e dall'angolo in cui erano.
-            const bool isOn = on(p[kRotaryOn]);
-            if (rotaryBy.fullyOff() && !isOn) break;
-            rotary.set(rotarySettings());
-            if (rotaryBy.fullyOff()) rotary.clear(); // era spento: linee di ritardo e filtri hanno memoria vecchia
-            rotaryBy.set(isOn);
+            const bool isOn = on(P[kRotaryOn]);
+            if (F.rotaryBy.fullyOff() && !isOn) break;
+            F.rotary.set(rotarySettings(P));
+            if (F.rotaryBy.fullyOff()) F.rotary.clear(); // era spento: linee di ritardo e filtri hanno memoria vecchia
+            F.rotaryBy.set(isOn);
             const bool wasStereo = mStereo;
             // Mix: il segnale com'era (stereo o mono) contro quello del Leslie; si somma alla dissolvenza di accensione
-            const float mixT = std::clamp(p[kRotaryMix], 0.0f, 1.0f);
-            const bool needDry = !rotaryBy.fullyOn() || mixT < 1.0f || rotaryMixCur < 1.0f;
+            const float mixT = std::clamp(P[kRotaryMix], 0.0f, 1.0f);
+            const bool needDry = !F.rotaryBy.fullyOn() || mixT < 1.0f || F.rotaryMixCur < 1.0f;
             if (wasStereo) {
                 if (needDry) {
                     std::memcpy(dryL.data(), L, sizeof(float) * n);
@@ -547,23 +635,23 @@ void EffectChain::runBlock(int block, float* L, float* R, int n) noexcept {
                 toMono(L, R, n);
             }
             const float* x = buf.data();
-            rotary.process(x, L, R, n);
+            F.rotary.process(x, L, R, n);
             if (needDry) {
                 const float* dL = wasStereo ? dryL.data() : x;
                 const float* dR = wasStereo ? dryR.data() : x;
                 const float invN = 1.0f / static_cast<float>(n);
-                const float incB = (rotaryBy.target - rotaryBy.current) * invN;
-                const float incM = (mixT - rotaryMixCur) * invN;
-                float b = rotaryBy.current, mx = rotaryMixCur;
+                const float incB = (F.rotaryBy.target - F.rotaryBy.current) * invN;
+                const float incM = (mixT - F.rotaryMixCur) * invN;
+                float b = F.rotaryBy.current, mx = F.rotaryMixCur;
                 for (int i = 0; i < n; ++i) {
                     b += incB; mx += incM;
                     const float m = b * mx;
                     L[i] = dL[i] + (L[i] - dL[i]) * m;
                     R[i] = dR[i] + (R[i] - dR[i]) * m;
                 }
-                rotaryBy.current = rotaryBy.target;
+                F.rotaryBy.current = F.rotaryBy.target;
             }
-            rotaryMixCur = mixT;
+            F.rotaryMixCur = mixT;
             mStereo = true;
             break;
         }
@@ -572,94 +660,97 @@ void EffectChain::runBlock(int block, float* L, float* R, int n) noexcept {
             // è uguale sui due canali. Spento, fuori dalla Board e senza strati né catture: zero CPU, segnale invariato. Sulla
             // Board l'anello e il rivelatore d'attacchi (sul DI) girano anche da spento. Gli strati continuano anche a Pad
             // spento (cambio di preset): sono una coda.
-            const bool isOn = on(p[kPadOn]);
-            const bool board = mPadOnBoard.load(std::memory_order_relaxed);
-            if (!isOn && !board && !pad.busy()) break;
-            const dsp::Pad::Settings s = padSettings();
+            const bool isOn = on(P[kPadOn]);
+            const bool board = F.padOnBoard.load(std::memory_order_relaxed);
+            if (!isOn && !board && !F.pad.busy()) break;
+            dsp::Pad::Settings s = padSettings(P);
+            // Solo pad (7z32): split acceso, Pad in un ramo, Latch o Moment: a Pad acceso il pulito non passa, resta il pad
+            if (on(P[kPadSolo]) && s.mode != dsp::Pad::kAuto && mPadInBranch[inst]) s.dryDb = dsp::Pad::kMinDb;
             if (mStereo) {
                 float* m = wetA.data();
                 for (int i = 0; i < n; ++i) m[i] = 0.5f * (L[i] + R[i]);
-                pad.process(diBuf.data(), m, L, R, n, s, isOn, board);
+                F.pad.process(diBuf.data(), m, L, R, n, s, isOn, board);
             } else {
                 float* x = buf.data();
-                pad.process(diBuf.data(), x, x, nullptr, n, s, isOn, board);
+                F.pad.process(diBuf.data(), x, x, nullptr, n, s, isOn, board);
             }
             break;
         }
         case kBlkDelay: {
             // Delay con code
-            Tail& t = delayTail;
-            const bool isOn = on(p[kDelayOn]);
+            Tail& t = F.delayTail;
+            const bool isOn = on(P[kDelayOn]);
             // Hold (7z20): con il delay spento e già silenzioso non c'è niente da tenere. La richiesta si rifiuta finché non
             // torna a zero: niente aggancio a sorpresa quando il delay si riaccende.
-            const bool holdReq = mDelayHoldReq.load(std::memory_order_relaxed);
-            if (!holdReq) mHoldRefused = false;
-            else if (!mHoldReqPrev && !t.active && !isOn) mHoldRefused = true;
-            mHoldReqPrev = holdReq;
+            const bool holdReq = F.holdReq.load(std::memory_order_relaxed);
+            if (!holdReq) F.holdRefused = false;
+            else if (!F.holdReqPrev && !t.active && !isOn) F.holdRefused = true;
+            F.holdReqPrev = holdReq;
             t.feed.set(isOn);
             if (isOn && !t.active) {
-                if (t.needsClear) { delay.clear(); t.needsClear = false; } // raro: riattivato prima del termine della pulizia
+                if (t.needsClear) { F.delay.clear(); t.needsClear = false; } // raro: riattivato prima del termine della pulizia
                 t.active = true; t.quietSamples = 0;
             }
             if (t.active) {
                 if (!mStereo) toStereo(L, R, n);
                 std::memcpy(dryL.data(), L, sizeof(float) * n);
                 std::memcpy(dryR.data(), R, sizeof(float) * n);
-                delay.setHold(holdReq && !mHoldRefused, mDelayHoldElastic.load(std::memory_order_relaxed));
-                delay.setParams(idx(p[kDelayModel]), p[kDelayTimeMs], p[kDelayFeedback], p[kDelayMix], p[kDelayTone],
-                                p[kDelayMod], on(p[kDelayPingPong]), on(p[kDelayMulti]), idx(p[kDelayPattern]),
-                                p[kDelayShimmer], p[kDelayDuck], p[kDelayDuckRelease]);
-                delay.process(L, R, n, t.feed.current, t.feed.target);
+                F.delay.setHold(holdReq && !F.holdRefused, F.holdElastic.load(std::memory_order_relaxed));
+                F.delay.setParams(idx(P[kDelayModel]), P[kDelayTimeMs], P[kDelayFeedback], P[kDelayMix], P[kDelayTone],
+                                  P[kDelayMod], on(P[kDelayPingPong]), on(P[kDelayMulti]), idx(P[kDelayPattern]),
+                                  P[kDelayShimmer], P[kDelayDuck], P[kDelayDuckRelease]);
+                F.delay.process(L, R, n, t.feed.current, t.feed.target);
                 t.feed.current = t.feed.target;
                 // con l'hold attivo il loop non è mai silenzioso: il blocco resta attivo anche a delay spento (coda infinita)
                 const bool live = updateTail(t, kDelayOn, L, R, dryL.data(), dryR.data(), n); // misura PRIMA del mix
-                blendTail(t, isOn, p[kDelayBlend], L, R, dryL.data(), dryR.data(), n);
+                blendTail(t, isOn, P[kDelayBlend], L, R, dryL.data(), dryR.data(), n);
                 if (!live) {
-                    delay.beginIncrementalClear(); // spegne anche l'hold (loop silenzioso a delay spento)
-                    if (holdReq) mHoldRefused = true;
+                    F.delay.beginIncrementalClear(); // spegne anche l'hold (loop silenzioso a delay spento)
+                    if (holdReq) F.holdRefused = true;
                 }
             } else if (t.needsClear) {
-                if (delay.clearIncremental(16384)) t.needsClear = false; // pulizia distribuita a effetto inattivo
+                if (F.delay.clearIncremental(16384)) t.needsClear = false; // pulizia distribuita a effetto inattivo
             }
-            delayHoldState.store(mHoldRefused ? 3 : delay.holdState(), std::memory_order_relaxed);
+            (inst == 0 ? delayHoldState : delayHoldState2)
+                .store(F.holdRefused ? 3 : F.delay.holdState(), std::memory_order_relaxed);
             break;
         }
         case kBlkReverb: {
             // Riverbero con code
-            Tail& t = reverbTail;
-            const bool isOn = on(p[kReverbOn]);
+            Tail& t = F.reverbTail;
+            const bool isOn = on(P[kReverbOn]);
             t.feed.set(isOn);
             if (isOn && !t.active) {
-                if (t.needsClear) { reverb.clear(); t.needsClear = false; } // buffer piccoli: pulizia immediata
+                if (t.needsClear) { F.reverb.clear(); t.needsClear = false; } // buffer piccoli: pulizia immediata
                 t.active = true; t.quietSamples = 0;
             }
             if (t.active) {
                 if (!mStereo) toStereo(L, R, n);
                 std::memcpy(dryL.data(), L, sizeof(float) * n);
                 std::memcpy(dryR.data(), R, sizeof(float) * n);
-                reverb.setParams(idx(p[kReverbType]), p[kReverbSize], p[kReverbDecay], p[kReverbDamp],
-                                 p[kReverbPredelayMs], p[kReverbMix], p[kReverbShimmer],
-                                 p[kReverbSwellMs], idx(p[kReverbInterval]), p[kReverbMod]);
-                reverb.process(L, R, n, t.feed.current, t.feed.target);
+                F.reverb.setParams(idx(P[kReverbType]), P[kReverbSize], P[kReverbDecay], P[kReverbDamp],
+                                   P[kReverbPredelayMs], P[kReverbMix], P[kReverbShimmer],
+                                   P[kReverbSwellMs], idx(P[kReverbInterval]), P[kReverbMod]);
+                F.reverb.process(L, R, n, t.feed.current, t.feed.target);
                 t.feed.current = t.feed.target;
                 updateTail(t, kReverbOn, L, R, dryL.data(), dryR.data(), n); // misura PRIMA del mix
-                blendTail(t, isOn, p[kReverbBlend], L, R, dryL.data(), dryR.data(), n);
+                blendTail(t, isOn, P[kReverbBlend], L, R, dryL.data(), dryR.data(), n);
             }
             break;
         }
         case kBlkPnam: {
             // Pedale NAM parametrico. Vuoto o spento (e dissolto) = zero CPU. Mono come i NAM.
-            PnamVoice* v = mPedal.acquire();
-            if (v == nullptr) { pedalBy.reset(false); break; }
-            if (!pedalBy.fullyOff() || on(p[kPnamFxOn])) {
+            PnamVoice* v = F.pedal.acquire();
+            if (v == nullptr) { F.pedalBy.reset(false); break; }
+            if (!F.pedalBy.fullyOff() || on(P[kPnamFxOn])) {
                 if (mStereo) toMono(L, R, n);
-                mono(pedalBy, kPnamFxOn, n, [&](float* b, int len) {
-                    pedalIn.setTarget(dsp::dbToGain(p[kPnamFxInDb]));
-                    pedalIn.apply(b, len);
+                mono(F.pedalBy, kPnamFxOn, n, [&](float* b, int len) {
+                    F.pedalIn.setTarget(dsp::dbToGain(P[kPnamFxInDb]));
+                    F.pedalIn.apply(b, len);
                     float* w = wetA.data();
-                    v->process(b, w, len, &p[pnamCtlBase(kPnamFxInstance)]);
-                    pedalOut.setTarget(dsp::dbToGain(p[kPnamFxOutDb]));
-                    pedalOut.apply(w, len);
+                    v->process(b, w, len, &P[pnamCtlBase(kPnamFxInstance)]); // vista dell'esemplare: i suoi controlli
+                    F.pedalOut.setTarget(dsp::dbToGain(P[kPnamFxOutDb]));
+                    F.pedalOut.apply(w, len);
                     std::memcpy(b, w, sizeof(float) * len);
                 });
             }
@@ -668,15 +759,16 @@ void EffectChain::runBlock(int block, float* L, float* R, int n) noexcept {
         case kBlkIr: {
             // IR libera. Spenta (e dissolta) = zero CPU. Il segnale resta mono o stereo com'è; con segnale stereo i due canali
             // passano nella stessa IR (due filtri con la stessa risposta). out = originale + (IR·livello − originale)·quota.
-            dsp::IrFilter* f = mIr[kIrFxSlot].acquire();
-            if (!f) { irFxAmt = 0.0f; irFxWasOff = true; break; }
-            const float target = on(p[kIrFxOn]) ? std::clamp(p[kIrFxMix], 0.0f, 1.0f) : 0.0f;
-            if (irFxAmt == 0.0f && target == 0.0f) { irFxWasOff = true; break; }
-            const bool wasRunning = !irFxWasOff;
-            if (irFxWasOff) { f->conv.reset(); f->convR.reset(); irFxWasOff = false; } // era ferma: la memoria è vecchia
-            irFxGain.setTarget(dsp::dbToGain(p[kIrFxLevelDb]));
-            const float g0 = irFxGain.current;
-            const float a0 = irFxAmt, inc = (target - a0) / static_cast<float>(n);
+            const int slot = irFxSlot(inst);
+            dsp::IrFilter* f = mIr[slot].acquire();
+            if (!f) { F.irFxAmt = 0.0f; F.irFxWasOff = true; break; }
+            const float target = on(P[kIrFxOn]) ? std::clamp(P[kIrFxMix], 0.0f, 1.0f) : 0.0f;
+            if (F.irFxAmt == 0.0f && target == 0.0f) { F.irFxWasOff = true; break; }
+            const bool wasRunning = !F.irFxWasOff;
+            if (F.irFxWasOff) { f->conv.reset(); f->convR.reset(); F.irFxWasOff = false; } // era ferma: la memoria è vecchia
+            F.irFxGain.setTarget(dsp::dbToGain(P[kIrFxLevelDb]));
+            const float g0 = F.irFxGain.current;
+            const float a0 = F.irFxAmt, inc = (target - a0) / static_cast<float>(n);
             auto mixInto = [&](float* x, const float* w) {
                 float a = a0;
                 for (int i = 0; i < n; ++i) { a += inc; x[i] += (w[i] - x[i]) * a; }
@@ -684,22 +776,94 @@ void EffectChain::runBlock(int block, float* L, float* R, int n) noexcept {
             float* w = irBuf.data();
             if (mStereo) {
                 float* wr = irBufR.data();
-                irRun(kIrFxSlot, f, wasRunning, L, R, w, wr, n);
-                irFxGain.current = g0; irFxGain.apply(w, n);
-                irFxGain.current = g0; irFxGain.apply(wr, n); // stesso guadagno su entrambi i canali
+                irRun(slot, f, wasRunning, L, R, w, wr, n);
+                F.irFxGain.current = g0; F.irFxGain.apply(w, n);
+                F.irFxGain.current = g0; F.irFxGain.apply(wr, n); // stesso guadagno su entrambi i canali
                 mixInto(L, w);
                 mixInto(R, wr);
             } else {
                 float* x = buf.data();
-                irRun(kIrFxSlot, f, wasRunning, x, nullptr, w, nullptr, n);
-                irFxGain.apply(w, n);
+                irRun(slot, f, wasRunning, x, nullptr, w, nullptr, n);
+                F.irFxGain.apply(w, n);
                 mixInto(x, w);
             }
-            irFxAmt = target;
+            F.irFxAmt = target;
             break;
         }
         default: break;
     }
+}
+
+void EffectChain::runSeq(const int8_t* items, int count, float* L, float* R, int n) noexcept {
+    for (int i = 0; i < count; ++i) {
+        const int b = items[i];
+        const bool nam = b == kBlkNam1 || b == kBlkNam2;
+        const int next = i + 1 < count ? items[i + 1] : -1;
+        if (nam && (next == kBlkNam1 || next == kBlkNam2)) {
+            // due NAM affiancati nella stessa sezione: serie o parallelo con blend (sempre in mono)
+            const int k1 = b == kBlkNam1 ? 0 : 1, k2 = 1 - k1;
+            const bool any = (mSlots[0].acquire() != nullptr) || (mSlots[1].acquire() != nullptr);
+            if (mStereo && any) toMono(L, R, n);
+            if (!mStereo) runAmpPair(k1, k2, n);
+            ++i;
+            continue;
+        }
+        runBlock(b, L, R, n);
+    }
+}
+
+void EffectChain::sideTargets(float levelDb, bool stereoSide, float pan, float c[4]) noexcept {
+    const float g = levelDb <= -40.0f ? 0.0f : dsp::dbToGain(levelDb);
+    const float pc = std::clamp(pan, -1.0f, 1.0f);
+    // bilanciamento: il lato verso cui si va resta a 0 dB, l'altro scende con cos(|pan|·π/2); agli estremi 0 esatto
+    const float gl = pc <= 0.0f ? 1.0f : (pc >= 1.0f ? 0.0f : std::cos(0.5f * dsp::kPi * pc));
+    const float gr = pc >= 0.0f ? 1.0f : (pc <= -1.0f ? 0.0f : std::cos(-0.5f * dsp::kPi * pc));
+    if (stereoSide) {
+        c[0] = g * gl; c[1] = 0.0f;       // uscita L = l
+        c[2] = 0.0f;   c[3] = g * gr;     // uscita R = r
+    } else {
+        c[0] = c[1] = 0.5f * g * gl;      // uscita L = (l + r)/2
+        c[2] = c[3] = 0.5f * g * gr;      // uscita R = (l + r)/2
+    }
+}
+
+void EffectChain::mixSides(bool leftStereo, bool rightStereo, float* L, float* R, int n) noexcept {
+    float tgt[2][4];
+    sideTargets(p[kSplitLevelL], on(p[kSplitStereoL]), p[kSplitPanL], tgt[0]);
+    sideTargets(p[kSplitLevelR], on(p[kSplitStereoR]), p[kSplitPanR], tgt[1]);
+    if (!mMixInit) {
+        for (int s = 0; s < 2; ++s) for (int j = 0; j < 4; ++j) mMixC[s][j] = tgt[s][j];
+        mMixInit = true;
+    }
+    const float* al = leftL.data();
+    const float* ar = leftStereo ? leftR.data() : leftL.data();
+    const float* bl = rightStereo ? L : buf.data();
+    const float* br = rightStereo ? R : buf.data();
+    float c0[2][4], dc[2][4];
+    bool steady = true;
+    const float inv = 1.0f / static_cast<float>(n);
+    for (int s = 0; s < 2; ++s)
+        for (int j = 0; j < 4; ++j) {
+            c0[s][j] = mMixC[s][j];
+            dc[s][j] = (tgt[s][j] - mMixC[s][j]) * inv;
+            steady = steady && dc[s][j] == 0.0f;
+        }
+    for (int i = 0; i < n; ++i) {
+        // si legge tutto prima di scrivere: il lato destro può stare proprio in L/R
+        const float a0 = al[i], a1 = ar[i], b0 = bl[i], b1 = br[i];
+        if (steady) {
+            L[i] = c0[0][0] * a0 + c0[0][1] * a1 + c0[1][0] * b0 + c0[1][1] * b1;
+            R[i] = c0[0][2] * a0 + c0[0][3] * a1 + c0[1][2] * b0 + c0[1][3] * b1;
+        } else {
+            const float t = static_cast<float>(i + 1);
+            float c[2][4];
+            for (int s = 0; s < 2; ++s) for (int j = 0; j < 4; ++j) c[s][j] = c0[s][j] + dc[s][j] * t;
+            L[i] = c[0][0] * a0 + c[0][1] * a1 + c[1][0] * b0 + c[1][1] * b1;
+            R[i] = c[0][2] * a0 + c[0][3] * a1 + c[1][2] * b0 + c[1][3] * b1;
+        }
+    }
+    for (int s = 0; s < 2; ++s) for (int j = 0; j < 4; ++j) mMixC[s][j] = tgt[s][j];
+    mStereo = true;
 }
 
 void EffectChain::processBlock(const float* in, float* L, float* R, int n) noexcept {
@@ -712,34 +876,53 @@ void EffectChain::processBlock(const float* in, float* L, float* R, int n) noexc
     inGain.setTarget(dsp::dbToGain(p[kInputGainDb]));
     inGain.apply(x, n);
     inPeakHold = dsp::peakOf(x, n);
-    // il DI calibrato per il rivelatore d'attacchi del Pad (solo se il Pad può ascoltare)
-    if (on(p[kPadOn]) || mPadOnBoard.load(std::memory_order_relaxed) || pad.busy()) std::memcpy(diBuf.data(), x, sizeof(float) * n);
+    // il DI calibrato per il rivelatore d'attacchi del Pad (solo se un Pad può ascoltare)
+    bool padListens = false;
+    for (int k = 0; k < 2; ++k)
+        padListens = padListens || fx[static_cast<size_t>(k)].padOnBoard.load(std::memory_order_relaxed) ||
+                     fx[static_cast<size_t>(k)].pad.busy();
+    if (on(p[kPadOn]) || on(p2[kPadOn]) || padListens) std::memcpy(diBuf.data(), x, sizeof(float) * n);
     grHold = 0.0f;
 
-    // Nuovo ordine: dissolvenza in uscita, cambio, dissolvenza in entrata (niente click)
-    const uint64_t want = mRequestedOrder.load(std::memory_order_relaxed);
-    if (mOrderPhase == 0 && want != mActiveOrder.load(std::memory_order_relaxed)) mOrderPhase = 1;
+    // Fila nuova: dissolvenza in uscita, cambio, dissolvenza in entrata (niente click)
+    if (mOrderPhase == 0 && (mTopoMid.load(std::memory_order_acquire) & 4)) mOrderPhase = 1;
     if (mOrderPhase == 1 && mOrderGain <= 0.0f) {
-        unpackOrder(want, mOrder);
-        mActiveOrder.store(want, std::memory_order_relaxed);
+        mTopoFront = mTopoMid.exchange(mTopoFront, std::memory_order_acq_rel) & 3;
+        adoptTopology(mTopoSlots[static_cast<size_t>(mTopoFront)], true);
         mOrderPhase = 2;
     }
 
     mStereo = false;
-    for (int i = 0; i < kNumBlocks; ++i) {
-        const int b = mOrder[i];
-        const bool nam = b == kBlkNam1 || b == kBlkNam2;
-        const int next = i + 1 < kNumBlocks ? mOrder[i + 1] : -1;
-        if (nam && (next == kBlkNam1 || next == kBlkNam2)) {
-            // due NAM affiancati: serie o parallelo con blend (sempre in mono)
-            const int k1 = b == kBlkNam1 ? 0 : 1, k2 = 1 - k1;
-            const bool any = (mSlots[0].acquire() != nullptr) || (mSlots[1].acquire() != nullptr);
-            if (mStereo && any) toMono(L, R, n);
-            if (!mStereo) runAmpPair(k1, k2, n);
-            ++i;
-            continue;
+    if (!mSplitOn) {
+        runSeq(mSec[0], mSecN[0], L, R, n);
+    } else {
+        runSeq(mSec[0], mSecN[0], L, R, n);   // comune, prima dello split
+        // lo stesso segnale entra nei due lati: si tiene da parte per il destro
+        const bool inStereo = mStereo;
+        if (inStereo) {
+            std::memcpy(splitIn.data(), L, sizeof(float) * n);
+            std::memcpy(splitInR.data(), R, sizeof(float) * n);
+        } else {
+            std::memcpy(splitIn.data(), buf.data(), sizeof(float) * n);
         }
-        runBlock(b, L, R, n);
+        runSeq(mSec[1], mSecN[1], L, R, n);   // lato sinistro
+        const bool leftStereo = mStereo;
+        if (leftStereo) {
+            std::memcpy(leftL.data(), L, sizeof(float) * n);
+            std::memcpy(leftR.data(), R, sizeof(float) * n);
+        } else {
+            std::memcpy(leftL.data(), buf.data(), sizeof(float) * n);
+        }
+        mStereo = inStereo;                    // lato destro: dallo stesso ingresso
+        if (inStereo) {
+            std::memcpy(L, splitIn.data(), sizeof(float) * n);
+            std::memcpy(R, splitInR.data(), sizeof(float) * n);
+        } else {
+            std::memcpy(buf.data(), splitIn.data(), sizeof(float) * n);
+        }
+        runSeq(mSec[2], mSecN[2], L, R, n);
+        mixSides(leftStereo, mStereo, L, R, n);
+        runSeq(mSec[3], mSecN[3], L, R, n);   // comune, dopo il mixer
     }
     if (!mStereo) toStereo(L, R, n);
 

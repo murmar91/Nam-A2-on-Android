@@ -2365,3 +2365,120 @@ del suono su due righe), un dialogo (titolo stencil), Libreria. Che la CI scaric
 
 **Resta da aggiornare.** Tutorial (`docs/tutorial`) e tavole di `docs/design` mostrano ancora i font vecchi.
 
+
+## 7z31. Split: due lati con effetti indipendenti e un mixer — il motore (10/12)
+
+**Richiesta.** Nata da una domanda di supporto («NAM 1 e NAM 2 in parallelo come arrivano alle uscite? Riverbero e delay
+sono stereo su L e R?»): oggi dopo gli ampli il segnale è mono e diventa stereo solo dal primo effetto stereo. Si vuole uno
+**split** che divida il segnale in due **lati indipendenti** (sinistro e destro), ognuno con i suoi effetti, e un **mixer**
+finale con livello, pan e mono/stereo per lato. Lo split di serie sta subito prima degli ampli (NAM 1 a sinistra, NAM 2 a
+destra) ma si sposta in qualsiasi punto; gli effetti possono stare anche dopo il mixer, comuni ai due lati. Nessun lato segue
+l'altro (si può solo copiare un effetto sull'altro esemplare); ogni effetto esiste due volte e ogni esemplare risponde alle
+sue assegnazioni MIDI. Chorus e Pad (Auto/Moment/Latch) non cambiano. Piano e anteprima delle schermate: canvas «Split A/B:
+anteprima delle schermate», lavagna «Split dopo i NAM: due catene post e un mixer».
+
+**Fatto (motore).**
+- *Fila* (`EffectChain::Topology`): 34 blocchi (i 18 di prima + 16 secondi esemplari, `kBlk2Base`…, nell'ordine di
+  `kFxKinds`: tutti gli effetti, non i due NAM) e 3 segnaposti, sempre in quest'ordine: 40 split, 41 inizio del lato
+  destro, 42 mixer (37 voci). Sezioni: comune prima dello split, lato sinistro, lato destro, comune dopo il mixer. Split
+  acceso: il lato destro riceve una copia di ciò che entra nello split, il mixer somma i due lati. Split spento: suona tutto
+  tranne il lato destro, in fila, come prima. La fila passa al motore con un triplo buffer (l'indice di permutazione in 64
+  bit non bastava oltre 20 blocchi) e viene adottata a metà della dissolvenza di 5 ms che c'era già: niente click, nessuna
+  allocazione nel thread audio. `nativeSetChainOrder` (18 blocchi) resta: diventa la fila con lo split spento.
+- *Secondi esemplari*: 154 parametri da `kFx2Base` = 202, nell'ordine dei primi (`isFxParam`: restano unici ingresso, master,
+  ampli NAM con IR e controlli, collegamento dei NAM e mixer). Default come il primo esemplare ma spenti (il Gate 1 è acceso
+  di serie, il 2 no). Ogni esemplare ha DSP e stato suoi (`FxSet`): code, hold del Delay (`Stat.DELAY_HOLD2`), Pad
+  (`PAD_LAYERS2`, `PAD_FLAGS2`), IR del pedale 2 (slot 3), pedale NAM 2 (istanza 3, controlli nel suo blocco di parametri).
+- *Mixer* (`SPLIT_LEVEL_L`…`SPLIT_PAN_R`): per lato livello (dB, ≤ −40 = silenzio), Stereo/Mono, Pan a bilanciamento (il
+  canale verso cui si va resta a 0 dB, l'altro scende con cos(|pan|·π/2): −3 dB a metà corsa, zero in fondo). Di serie
+  sinistro tutto a L, destro tutto a R, stereo, 0 dB. Coefficienti con rampa a ogni blocco.
+- *NAM*: serie e parallelo solo se i due NAM sono vicini nella stessa sezione; uno per lato = due ampli separati.
+- *JNI*: `nativeSetChainTopology`, `nativePadCommandAt`, `nativeSetPadOnBoardAt`, `nativeSetDelayHoldAt`,
+  `nativeLoadPedalAt`, `nativeClearPedalAt`, `nativePedalInfoAt`, `nativeSetPedalSizeAt`. Render (re-amp): la fila, i due
+  pedali NAM e le 4 IR.
+- *Kotlin (contratto)*: `Param` (`SPLIT_*`, `FX2_BASE`, `FX_COUNT`, `COUNT` 356, `isFxParam`, `FX_IDS`, `fx2`/`fx`/`fx1`,
+  `DEFAULTS` generati), `Block` (`FX_KINDS`, `B2_BASE`, `ALL`, `MARK_*`, `TOPO_SIZE`, `kindOf`/`instOf`/`secondOf`), `Stat`,
+  `ParamNames` (i secondi esemplari si chiamano come il primo con «_2»: il backup resta per nome).
+
+**Prove.** `dsp_tests`: fila (2000 file casuali valide, segnaposti scambiati o mancanti, doppioni e lunghezza sbagliata
+rifiutati) e 7 casi dello split: due lati uguali col mixer di serie = identico bit per bit a senza split; guadagni del mixer;
+EQ 2 solo a destra e lato destro muto a split spento; NAM uno per lato e in serie nello stesso lato; due Delay indipendenti;
+hold del Delay 2 separato; split acceso e spento mentre si suona senza click né allocazioni. Tutti i test host verdi, anche
+con AddressSanitizer/UBSan. `check_params.py` controlla anche regola dei parametri globali, interruttori spenti, blocchi 2 e
+segnaposti; i 356 default Kotlin coincidono con quelli C++.
+
+**Fatto (interfaccia, 11/12).**
+- *Fila nell'app* (`rig/Topology.kt`, pura, con `TopologyTest`): validità come in C++, sezioni, riordino dei soli blocchi
+  mostrati (gli altri restano fermi), spostamento dei segnaposti, flag mono/stereo per voce come nel motore. Salvata in
+  `chain_topo` e `split_on` (anche nel backup); `chain_order` resta l'ordine dei 18 blocchi di prima e, se non coincide con la
+  fila (backup di prima ripristinato), vale lui. `MainActivity.chainOrder` = i 18 blocchi in ordine di fila: Easy, preset di
+  prima e il resto dell'app continuano a ragionare con quelli.
+- *Prima accensione dello split* (`Topology.switchedOn`, segnaposti mai disposti): split subito prima del primo NAM, l'altro
+  NAM a destra insieme ai secondi esemplari non usati, il resto com'era (prima del NAM = comune, dopo = sinistra). Lato destro
+  senza copie: si aggiungono con i Secondi pedali o con «Copia su…». Le volte dopo l'interruttore non sposta niente.
+- *Setup*: interruttore Split; nella griglia anche i segnaposti SPLIT, DESTRA, MIX, che si trascinano come i pedali (spostamento
+  rifiutato se l'ordine dei segnaposti si rompe); a split spento la catena in fila senza il lato destro. «Secondi pedali»: un
+  tocco mette sulla Board il secondo esemplare (in fondo al lato destro con lo split acceso, subito dopo il primo esemplare
+  altrimenti); toccato nella griglia si toglie come gli altri.
+- *Board*: split spento = schede Pre/Amp/Post di prima; acceso = Prima, Sinistra, Destra, Mix. La scheda Mix ha i due lati del
+  mixer (Livello con «Muto» a −40, Pan S/Centro/D, Stereo/Mono), poi i pedali dopo il mixer e l'uscita. Un pedale si
+  trascina dentro la sua scheda.
+- *Pagine degli effetti del secondo esemplare*: le stesse pagine con un host che gira gli id dei parametri al secondo
+  esemplare (`ui/InstanceHost`: `Param.fx2`, IR e pedale NAM negli slot 3 e 4, FREEZE e hold del secondo esemplare, statistiche
+  `PAD_LAYERS2`/`PAD_FLAGS2`/`DELAY_HOLD2`). Titolo con «2». «Copia su …» (anche dal primo, se il secondo è sulla Board):
+  impostazioni senza interruttore né MIDI, più il file per IR e pedale NAM (i controlli del pedale entrano dopo il caricamento).
+  Preset degli effetti in comune ai due esemplari.
+- *Pad 2*: il suo FREEZE (`PadLogic` con `nativePadCommandAt`), sulla Board ascolta come il primo. *Delay 2*: tap e HOLD suoi
+  (stesso tasto Auto; i valori di preset e scene entrano subito, senza l'attesa del primo).
+- *MIDI e Performance*: accensione dei secondi pedali come per gli altri blocchi; FREEZE, svuota e togli strato del Pad, hold e
+  tap del Delay, Leslie veloce: nell'assegnazione si sceglie l'esemplare (bersaglio = blocco del secondo esemplare; le
+  assegnazioni di prima, senza bersaglio, restano al primo).
+- *CI*: nella build a mano c'è anche «kotlin» (solo compilazione Kotlin e test della logica, in 3 minuti, senza APK né AAB):
+  serve a lavorare su develop con commit [skip ci].
+
+**Setup a rami (11/12).** Anteprima nel canvas «Split A/B: anteprima delle schermate», riga «Setup a rami».
+- Split acceso: la parte comune prima dello split in griglia, poi SPLIT, da cui partono due rami L e R che scendono
+  affiancati (pedali in colonna uniti dalla linea dorata) fino al MIX (con accanto livello e pan dei due lati), poi la parte
+  comune dopo il MIX. Nei rami il numero in cima al pedale diventa L o R; prima dello split e dopo il MIX restano i numeri,
+  di seguito. SPLIT e MIX stanno fermi e il segnaposto DESTRA non c'è più: il punto di divisione si sposta spostando i pedali
+  fra la parte comune e i rami. Una zona vuota mostra «Trascina qui un pedale».
+- Split spento: la stessa grafica con la catena divisa in Pre, Amp e Post (come le schede della Board, secondo i NAM); il
+  lato destro, che non suona, è elencato a parte in un riquadro tratteggiato.
+- Trascinamento: il pedale va nella zona e nella posizione del riquadro più vicino al dito (in griglia davanti o dopo, nei
+  rami sopra o sotto). Vicino al bordo alto o basso della pagina (80 dp) la pagina scorre da sola, fino a 1100 dp/s col dito
+  sul bordo: dall'ultimo al primo posto basta un gesto. La posizione del dito si ricava dal riquadro di partenza com'è
+  dopo lo scorrimento (misure senza ritaglio), così resta giusta anche quando quel riquadro esce dallo schermo.
+- Logica pura in `rig/SetupAreas.kt` (zone, scritte, spostamento), provata da `SetupAreasTest`; la pagina in
+  `ui/ChainSetup.kt`.
+
+**Ancora da fare.** Pedale d'espressione sui controlli dei secondi esemplari; barra FREEZE della modalità Live per il Pad 2;
+preset di serie («Doppio ampli L/R», «Stereo largo», «Pad nel Leslie + lead»); EFFETTI e README.
+
+## 7z32. Pad: SUSTAIN al posto di FREEZE e «Solo pad» (11/12)
+
+**Richiesta.** La scritta FREEZE diventa SUSTAIN, per non usare il nome di un marchio. Nel Pad uno switch che, a Pad acceso,
+non fa più passare quello che si suona da quel lato: con lo split, sul lato del Pad resta solo il pad mentre sull'altro si
+suona (es. accordo tenuto su L con Rotary e Shimmer, assolo su R). Tolte anche le descrizioni aggiunte per lo split (sotto
+l'interruttore Split, nel Setup a rami, nei Secondi pedali, nella scheda Mix e nelle zone vuote).
+
+**Fatto.**
+- *SUSTAIN*: pulsante della pagina e barra della modalità Live, azione MIDI «PAD sustain», Performance, spiegazioni, preset di
+  serie «Sustain classico · Latch», Read Me (tolto anche il nome del pedale a cui il Pad si ispira). I nomi interni
+  (`PAD_FREEZE`, `padfreeze` nelle assegnazioni salvate) non cambiano.
+- *Solo pad* (`kPadSolo` 356, il Pad 2 `kPadSolo2` 357): parametri **in coda**, dopo il blocco dei secondi esemplari, per non
+  spostare gli id già salvati (preset, scene, impostazioni); `kFxExtra` in Params.h e `Param.FX_EXTRA` in Kotlin dicono qual è
+  il secondo esemplare (l'id subito dopo). Nel motore: con lo split acceso, il Pad in un ramo (L o R) e il modo Latch o Moment,
+  a Pad acceso il pulito del Pad va a zero (la stessa rampa di 20 ms del Dry): passa solo il pad; a Pad spento il suonato passa.
+  Con lo split spento, con il Pad nella parte comune o in Auto lo switch non conta.
+- *Auto e Solo pad si escludono*: in Auto lo switch è spento e fermo; scegliendo Auto si spegne. Lo switch si vede solo con lo
+  split acceso e il Pad in un ramo.
+- Prove: `dsp_tests` [Solo pad] (Latch e Moment tagliano, Auto no, Pad spento passa, split spento e parte comune non contano,
+  Pad 2 nel ramo R); `check_params.py` controlla anche i parametri in coda; backup per nome (`PAD_SOLO`, `PAD_SOLO_2`).
+
+## 7z33. Split: i pedali portano la lettera del ramo, e l'elenco dei pedali da aggiungere propone la controparte (11/12)
+
+- **Nomi.** Con lo split acceso un effetto che sta in un ramo si chiama «Reverb L» o «Reverb R», qualunque sia il suo esemplare: il nome segue il ramo, non l'esemplare. Fuori dai rami il primo esemplare resta «Reverb» e il secondo «Reverb 2»; a split spento niente lettere. Solo gli effetti: i NAM non cambiano. Un solo punto decide (`Blocks.suffix` / `Blocks.shownName`), usato da Setup, Board, pagine degli effetti, MIDI e Performance.
+- **Pedali da aggiungere** (`Blocks.counterparts`). Per ogni effetto presente in un solo esemplare si offre l'altro, nel ramo opposto: Riverbero nel ramo L → «+ Reverb R» (in fondo al ramo R); Pad nel ramo R → «+ Pad L». Se quello presente non sta in un ramo, il secondo va a destra e il primo a sinistra; se non c'è nessuno dei due, si offre il secondo a destra; con tutti e due presenti, niente. A split spento si offrono solo i secondi esemplari mancanti, dopo il primo.
+- **Live.** Un pedale in un ramo porta la sua lettera L o R nell'angolo; aggiungere e spostare i pedali di un ramo resta solo del Setup.
+- **Mixer.** Il doppio tocco sul pan del mixer gira: lato di partenza → centro → lato opposto → lato di partenza (da un valore qualsiasi, al centro).
+- **Testi.** In italiano Pre, Left, Right e Mix al posto di Prima, Sinistra, Destra.

@@ -301,6 +301,17 @@ interface MidiTarget {
     fun padRelease(nowMs: Long) {}
     fun padClear() {}
     fun padUndo() {}
+
+    // split (7z31): le stesse azioni per il secondo esemplare (inst 1). Di serie vale solo il primo
+    fun padPressAt(inst: Int, nowMs: Long, hasRelease: Boolean) { if (inst == 0) padPress(nowMs, hasRelease) }
+    fun padReleaseAt(inst: Int, nowMs: Long) { if (inst == 0) padRelease(nowMs) }
+    fun padClearAt(inst: Int) { if (inst == 0) padClear() }
+    fun padUndoAt(inst: Int) { if (inst == 0) padUndo() }
+    fun delayHoldOnAt(inst: Int): Boolean = if (inst == 0) delayHoldOn() else false
+    fun setDelayHoldAt(inst: Int, on: Boolean) { if (inst == 0) setDelayHold(on) }
+    fun tapTempoAt(inst: Int) { if (inst == 0) tapTempo() }
+    fun toggleRotarySpeedAt(inst: Int) { if (inst == 0) toggleRotarySpeed() }
+    fun setRotaryFastAt(inst: Int, fast: Boolean) { if (inst == 0) setRotaryFast(fast) }
     /** Hold del delay attivo (lo stato è uno solo per tutti i tasti e per il pulsante a schermo). */
     fun delayHoldOn(): Boolean = false
     /** Accende o spegne l'hold del delay. */
@@ -352,7 +363,10 @@ class MidiMapper(private val target: MidiTarget) {
 
     private val lastPress = HashMap<MidiTrigger, Long>()
     /** Tasti di «PAD freeze» premuti e non ancora rilasciati. */
-    private val padHeld = HashSet<MidiTrigger>()
+    /** Tasti FREEZE premuti, con l'esemplare del Pad a cui vanno (split, 7z31). */
+    private val padHeld = HashMap<MidiTrigger, Int>()
+    /** Esemplare del Delay a cui va il tap tempo a tasto ([MidiActionKind.TAP_MODE]). */
+    private var tapInst = 0
     /** Tasti dell'hold del delay: la pressione in corso di ognuno (vedi [HoldKey]). */
     private val holdKeys = HashMap<MidiTrigger, HoldKey>()
 
@@ -424,8 +438,9 @@ class MidiMapper(private val target: MidiTarget) {
         momentaryDown.clear()
         down.forEach { applyMomentary(it, false) }
         if (padHeld.isEmpty()) return
+        val insts = padHeld.values.toSet()
         padHeld.clear()
-        target.padRelease(nowMs)
+        insts.forEach { target.padReleaseAt(it, nowMs) }
     }
 
     /** Il tasto della modalità ([MidiActionKind.MODE_NEXT]) tenuto premuto: da quando (per la barra dei 3 s), null = no. */
@@ -455,7 +470,7 @@ class MidiMapper(private val target: MidiTarget) {
     fun touchTap(t: MidiTrigger, nowMs: Long) {
         val tk = tapKey ?: return
         if (t != tk) { tapKey = null; return }
-        if (!repeated(t, nowMs)) target.tapTempo()
+        if (!repeated(t, nowMs)) target.tapTempoAt(tapInst)
     }
 
     /** Un'azione toccata sullo schermo (riquadri della Performance): come il tasto, con l'anti-rimbalzo. */
@@ -586,7 +601,7 @@ class MidiMapper(private val target: MidiTarget) {
         if (swallow.remove(t) && !press) return MidiOutcome.TapEnded(t)
         val tk = tapKey ?: return null
         if (t == tk) {
-            if (press && !repeated(t, nowMs)) target.tapTempo()
+            if (press && !repeated(t, nowMs)) target.tapTempoAt(tapInst)
             return MidiOutcome.Assigned(MidiMapping(t, MidiActionKind.TAP_TEMPO, mode = if (hasRelease(t)) SwitchMode.PRESS else SwitchMode.EVERY))
         }
         if (!press) return null // rilascio di un tasto premuto prima: come sempre
@@ -710,7 +725,7 @@ class MidiMapper(private val target: MidiTarget) {
         when (if (m.trigger.isProgram) SwitchMode.EVERY else m.mode) {
             SwitchMode.FOLLOW -> {
                 if (m.action == MidiActionKind.TOGGLE_BLOCK) { target.setBlockOn(m.target, pressed); return }
-                if (m.action == MidiActionKind.ROTARY_SPEED) { target.setRotaryFast(pressed); return }
+                if (m.action == MidiActionKind.ROTARY_SPEED) { target.setRotaryFastAt(instOf(m), pressed); return }
                 if (!pressed) return // le altre azioni non hanno uno stato: agiscono al valore alto
             }
             SwitchMode.PRESS -> if (!pressed) return
@@ -723,7 +738,7 @@ class MidiMapper(private val target: MidiTarget) {
     private fun applyMomentary(m: MidiMapping, down: Boolean) {
         when (m.action) {
             MidiActionKind.BLOCK_HOLD -> if (m.target >= 0) target.setBlockOn(m.target, down)
-            MidiActionKind.ROTARY_HOLD -> target.setRotaryFast(down)
+            MidiActionKind.ROTARY_HOLD -> target.setRotaryFastAt(instOf(m), down)
             else -> {}
         }
     }
@@ -736,7 +751,7 @@ class MidiMapper(private val target: MidiTarget) {
         lastPress[m.trigger] = nowMs
         when (m.action) {
             MidiActionKind.TOGGLE_BLOCK -> target.toggleBlock(m.target)
-            MidiActionKind.TAP_TEMPO -> target.tapTempo()
+            MidiActionKind.TAP_TEMPO -> target.tapTempoAt(instOf(m))
             MidiActionKind.PRESET_NEXT -> target.stepPreset(1)
             MidiActionKind.PRESET_PREV -> target.stepPreset(-1)
             MidiActionKind.SCENE_NEXT -> target.stepScene(1)
@@ -744,12 +759,13 @@ class MidiMapper(private val target: MidiTarget) {
             MidiActionKind.MODE_NEXT -> target.nextPerformanceMode()
             MidiActionKind.TUNER -> target.toggleTuner()
             MidiActionKind.SELECT_SLOT -> if (m.target >= 0) target.selectMappedSlot(m.target)
-            MidiActionKind.ROTARY_SPEED -> target.toggleRotarySpeed()
-            MidiActionKind.PAD_CLEAR -> target.padClear()
-            MidiActionKind.PAD_UNDO -> target.padUndo()
+            MidiActionKind.ROTARY_SPEED -> target.toggleRotarySpeedAt(instOf(m))
+            MidiActionKind.PAD_CLEAR -> target.padClearAt(instOf(m))
+            MidiActionKind.PAD_UNDO -> target.padUndoAt(instOf(m))
             MidiActionKind.TAP_MODE -> {
                 // da qui il tasto batte il tempo; la sua pressione in corso (lunga o molto lunga) è finita
                 tapKey = m.trigger
+                tapInst = instOf(m)
                 held.remove(m.trigger)
                 swallow.remove(m.trigger)
             }
@@ -770,11 +786,11 @@ class MidiMapper(private val target: MidiTarget) {
             val last = lastPress[m.trigger]
             if (last != null && nowMs - last < DEBOUNCE_MS) return
             lastPress[m.trigger] = nowMs
-            if (!noRelease) padHeld.add(m.trigger)
-            target.padPress(nowMs, hasRelease = !noRelease)
+            if (!noRelease) padHeld[m.trigger] = instOf(m)
+            target.padPressAt(instOf(m), nowMs, hasRelease = !noRelease)
             return
         }
-        if (padHeld.remove(m.trigger)) target.padRelease(nowMs)
+        padHeld.remove(m.trigger)?.let { target.padReleaseAt(it, nowMs) }
     }
 
     /**
@@ -784,13 +800,14 @@ class MidiMapper(private val target: MidiTarget) {
      */
     private fun runHold(m: MidiMapping, value: Int, nowMs: Long) {
         val pressed = value >= 64
-        val on = target.delayHoldOn()
+        val inst = instOf(m)
+        val on = target.delayHoldOnAt(inst)
         if (m.trigger.isProgram || m.mode == SwitchMode.EVERY) {
-            if (!repeated(m.trigger, nowMs)) target.setDelayHold(!on)
+            if (!repeated(m.trigger, nowMs)) target.setDelayHoldAt(inst, !on)
             return
         }
         if (m.mode == SwitchMode.FOLLOW) {
-            if (pressed != on) target.setDelayHold(pressed)
+            if (pressed != on) target.setDelayHoldAt(inst, pressed)
             return
         }
         val key = holdKeys.getOrPut(m.trigger) { HoldKey() }
@@ -798,8 +815,14 @@ class MidiMapper(private val target: MidiTarget) {
             if (repeated(m.trigger, nowMs)) return
             key.press(m.holdMode, on, nowMs)
         } else key.release(m.holdMode, on, nowMs)
-        if (next != on) target.setDelayHold(next)
+        if (next != on) target.setDelayHoldAt(inst, next)
     }
+
+    /**
+     * Esemplare a cui va un'azione con stato (FREEZE, svuota e togli strato del Pad, hold e tap del Delay, Leslie): il bersaglio
+     * è il blocco del secondo esemplare (split, 7z31) oppure no (-1 o il primo: le assegnazioni di prima).
+     */
+    private fun instOf(m: MidiMapping): Int = if (m.target in org.nama2.android.Block.B2_BASE until org.nama2.android.Block.ALL) 1 else 0
 
     /** Pressione ripetuta subito (alcuni controller Bluetooth mandano due volte lo stesso messaggio). */
     private fun repeated(t: MidiTrigger, nowMs: Long): Boolean {
@@ -817,9 +840,9 @@ class MidiMapper(private val target: MidiTarget) {
         for (m in mappings) {
             if (m.action != MidiActionKind.DELAY_HOLD) continue
             val key = holdKeys[m.trigger]?.takeIf { it.held } ?: continue
-            val on = target.delayHoldOn()
+            val on = target.delayHoldOnAt(instOf(m))
             val next = key.release(m.holdMode, on, nowMs)
-            if (next != on) target.setDelayHold(next)
+            if (next != on) target.setDelayHoldAt(instOf(m), next)
         }
     }
 

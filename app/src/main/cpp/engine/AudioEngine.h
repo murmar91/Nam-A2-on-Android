@@ -109,6 +109,9 @@ enum StatIndex : int {
     kStatDelayHold,         // hold del delay: 0 spento, 1 attivo, 2 in rilascio, 3 rifiutato (niente da tenere)
     kStatPadLayers,         // Pad: strati che suonano (senza quelli che stanno sfumando)
     kStatPadFlags,          // Pad: 1 cattura in corso, 2 congelato che suona, 4 tenuta (Auto), 8 in ascolto (dsp::Pad::Flag)
+    kStatDelayHold2,        // split (7z31): gli stessi tre per il secondo esemplare di Delay e Pad
+    kStatPadLayers2,
+    kStatPadFlags2,
     kNumStats
 };
 
@@ -130,11 +133,16 @@ public:
     bool applyIrLengths();
     std::string irInfoJson(int slot);
     void setModelSize(int slot, double size);             // A2: 0 = Lite, 1 = Full (anche per i parametrici che hanno la Lite: ricostruisce la rete)
-    /// Pedale NAM parametrico (blocco kBlkPnam): carica un .pnam / .nam parametrico dal contenuto del file. "" se ok.
-    std::string loadPedal(const std::string& json);
-    bool clearPedal();
-    std::string pedalInfoJson();
-    void setPedalSize(double size);                       // 0 = Lite, 1 = Full
+    /// Pedale NAM parametrico (blocco kBlkPnam, inst 0, o il suo secondo esemplare, inst 1): carica un .pnam / .nam parametrico
+    /// dal contenuto del file. "" se ok.
+    std::string loadPedal(const std::string& json) { return loadPedal(0, json); }
+    std::string loadPedal(int inst, const std::string& json);
+    bool clearPedal() { return clearPedal(0); }
+    bool clearPedal(int inst);
+    std::string pedalInfoJson() { return pedalInfoJson(0); }
+    std::string pedalInfoJson(int inst);
+    void setPedalSize(double size) { setPedalSize(0, size); } // 0 = Lite, 1 = Full
+    void setPedalSize(int inst, double size);
     std::string modelInfoJson(int slot);
     /// Buffer d'uscita: > 0 burst fissi, 0 automatico. A motore acceso lo applica il thread audio (nessuna attesa).
     void setBufferBursts(int bursts);
@@ -185,9 +193,15 @@ public:
     void setParam(int id, float value) noexcept { mParams.set(id, value); }
     /// Ordine dei blocchi della pedalboard (permutazione di engine::Block). false se non valido.
     bool setChainOrder(const int* blocks, int n) noexcept { return mChain.setOrder(blocks, n); }
+    /// Fila con lo split (7z31): blocchi di entrambi gli esemplari e i segnaposti kMarkSplit, kMarkRight, kMarkMix. false se
+    /// non valida (EffectChain::validTopology).
+    bool setChainTopology(const int* items, int n, bool split) noexcept { return mChain.setTopology(items, n, split); }
     /// Pad (7z21): comandi della logica dei tocchi (dsp::Pad::Command) e «Pad sulla Board» (ascolta anche da spento).
+    /// inst: esemplare del Pad (0 il primo, 1 il secondo).
     bool padCommand(int cmd) noexcept { return mChain.padCommand(cmd); }
+    bool padCommand(int inst, int cmd) noexcept { return mChain.padCommand(inst, cmd); }
     void setPadOnBoard(bool onBoard) noexcept { mChain.setPadOnBoard(onBoard); }
+    void setPadOnBoard(int inst, bool onBoard) noexcept { mChain.setPadOnBoard(inst, onBoard); }
     void getStats(float* out, int n) noexcept;
 
     // ---- player per il play-along ----
@@ -202,6 +216,7 @@ public:
     void setOutputMuted(bool muted) noexcept { mOutputMuted.store(muted, std::memory_order_relaxed); }
     /// Hold del delay (7z20): loop infinito delle ripetizioni; elastic = il tempo resta vivo durante l'hold. Lock-free.
     void setDelayHold(bool on, bool elastic) noexcept { mChain.setDelayHold(on, elastic); }
+    void setDelayHold(int inst, bool on, bool elastic) noexcept { mChain.setDelayHold(inst, on, elastic); }
 
     // ---- registrazione (pagina Rec) ----
     /// Percorsi vuoti = traccia non registrata. waitSession: parte quando la sessione avanza (sovraincisione).
@@ -270,11 +285,11 @@ private:
     rec::LatencyProbe mProbe;
     std::string mModelJson[EffectChain::kNumSlots]; // per la catena separata dell'esportazione
     void resetPnamControls(int instance, const PnamVoice* v);
-    std::string mPedalJson;                          // pedale NAM parametrico: contenuto del file (esportazione, cambio Lite/Full)
-    double mPedalSize = 0.0;
+    std::string mPedalJson[2];                       // pedali NAM parametrici (due esemplari): contenuto del file (esportazione, Lite/Full)
+    double mPedalSize[2] = {0.0, 0.0};
     dsp::IrSource mIrSource[EffectChain::kNumIrs]; // IR come nel file: si ricostruisce se cambia la frequenza
-    double mIrRate[EffectChain::kNumIrs] = {0.0, 0.0, 0.0}; // frequenza per cui è costruito il filtro di ciascuna IR
-    int mIrLen[EffectChain::kNumIrs] = {0, 0, 0};          // posizione del selettore con cui è costruito il filtro
+    double mIrRate[EffectChain::kNumIrs] = {};  // frequenza per cui è costruito il filtro di ciascuna IR
+    int mIrLen[EffectChain::kNumIrs] = {};      // posizione del selettore con cui è costruito il filtro
     void rebuildIrs(double engineRate); // sotto mControlMutex, a stream fermo
     int irLengthWanted(int slot) const { return dsp::irLengthIndex(mParams.get(irLenParam(slot))); }
     std::atomic<float> mRenderProgress{0.0f};

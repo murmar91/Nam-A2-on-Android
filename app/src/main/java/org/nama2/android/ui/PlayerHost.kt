@@ -77,6 +77,36 @@ interface PlayerHost {
     fun moveBlock(block: Int, delta: Int)
     fun applyOrder(order: List<Int>)
     fun resetChainOrder()
+
+    // ---- split (7z31) ----
+    /** IR libera 2 ([org.nama2.android.IR_FX2_SLOT]) e pedale NAM 2 ([org.nama2.android.PNAM_FX2_SLOT]). */
+    val irFx2: SlotState
+    val pnamFx2: SlotState
+    /** FREEZE del Pad e hold del Delay dell'esemplare [inst] (0 primo, 1 secondo). */
+    fun padPressAt(inst: Int)
+    fun padReleaseAt(inst: Int)
+    fun padClearAt(inst: Int)
+    fun padUndoAt(inst: Int)
+    val delayHold2: Boolean
+    fun delayHoldPressAt(inst: Int)
+    fun delayHoldReleaseAt(inst: Int)
+    /** Fila della catena con i secondi esemplari degli effetti e i segnaposti dello split, più l'interruttore. */
+    val topology: org.nama2.android.rig.Topology
+    fun applyTopology(t: org.nama2.android.rig.Topology)
+    /** Accende o spegne lo split (alla prima accensione dispone i due lati). */
+    fun setSplit(on: Boolean)
+    /** Mette sulla Board il secondo esemplare [block] (blocco [org.nama2.android.Block.B2_BASE]…). */
+    /** Mette [block] in fondo al ramo [section] (split) o, a split spento, dopo il suo primo esemplare, e lo accende. */
+    fun addSecond(block: Int, section: Int = org.nama2.android.rig.Topology.RIGHT)
+    /** Copia le impostazioni dell'effetto [kind] dall'esemplare [from] (0 o 1) all'altro. */
+    fun copyEffect(kind: Int, from: Int)
+    /** Tap e tempo del Delay dell'esemplare [inst]. */
+    fun tapTempoAt(inst: Int)
+    fun applyTempoAt(inst: Int)
+    /** Preset di un effetto per l'esemplare [inst]: i preset sono gli stessi per i due esemplari. */
+    fun savePresetAt(inst: Int, kind: PresetKind, name: String, block: Int, replaceId: String?)
+    fun loadPresetAt(inst: Int, p: Preset)
+
     /** Blocchi tolti dalla catena in Riordina (spenti e non mostrati nella Board). */
     val hiddenBlocks: Set<Int>
     fun setBlockPresent(block: Int, present: Boolean)

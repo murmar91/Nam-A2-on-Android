@@ -206,12 +206,12 @@ fun Tone3000Dialog(host: PlayerHost, slot: Int) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    NeuCardTitle(if (slot == org.nama2.android.PNAM_FX_SLOT) T.s(R.string.tone3000_pnam_pedal) else "TONE3000 → NAM ${slot + 1}", maxLines = 1)
+                    NeuCardTitle(if ((slot == org.nama2.android.PNAM_FX_SLOT || slot == org.nama2.android.PNAM_FX2_SLOT)) T.s(R.string.tone3000_pnam_pedal) else "TONE3000 → NAM ${slot + 1}", maxLines = 1)
                     // lo stato dello scarico (o l'errore) prende il posto della spiegazione, sempre su due righe: comparendo non
                     // sposta la pagina del sito
                     val s = status
                     NeuText(
-                        s ?: if (slot == org.nama2.android.PNAM_FX_SLOT) T.s(R.string.pick_pnam_tap_download_file) else T.s(R.string.pick_profile_tap_download_file, slot + 1),
+                        s ?: if ((slot == org.nama2.android.PNAM_FX_SLOT || slot == org.nama2.android.PNAM_FX2_SLOT)) T.s(R.string.pick_pnam_tap_download_file) else T.s(R.string.pick_profile_tap_download_file, slot + 1),
                         size = 11, alpha = if (s != null) 1f else 0.7f, color = if (s != null && !busy) ClipRed else t.ink, maxLines = 2, minLines = 2,
                     )
                 }

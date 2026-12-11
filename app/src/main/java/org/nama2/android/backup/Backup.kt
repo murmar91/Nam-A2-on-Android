@@ -46,6 +46,8 @@ object Backup {
         "buffer_bursts" to Type.INT, "min_latency" to Type.BOOL, "sample_rate_pref" to Type.INT, "input_channel" to Type.INT,
         "slot_full_0" to Type.BOOL, "slot_full_1" to Type.BOOL,
         "chain_order" to Type.STRING, "type_mem" to Type.STRING,
+        // split (7z31): la fila con i segnaposti e l'interruttore (un backup di prima ha solo chain_order: vale quello)
+        "chain_topo" to Type.STRING, "split_on" to Type.BOOL,
         "active_global" to Type.STRING,
         // scene del suono attuale (2/12): vanno con i valori `p_<indice>`, altrimenti la scena attiva non sarebbe più quella
         "scenes_work" to Type.STRING,
@@ -55,7 +57,7 @@ object Backup {
         "display_style" to Type.INT, "tuner_a4" to Type.FLOAT, "tuner_mute" to Type.BOOL,
         "pl_skip" to Type.INT, "pl_preroll" to Type.INT, "pl_volume" to Type.FLOAT,
         "model_uri_0" to Type.URI, "model_uri_1" to Type.URI,
-        "ir_uri_0" to Type.URI, "ir_uri_1" to Type.URI, "ir_uri_2" to Type.URI,
+        "ir_uri_0" to Type.URI, "ir_uri_1" to Type.URI, "ir_uri_2" to Type.URI, "ir_uri_3" to Type.URI,
     )
 
     private val PRESET_KINDS = listOf("global", "effect")

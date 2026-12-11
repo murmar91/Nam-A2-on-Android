@@ -120,7 +120,7 @@ internal fun FreezeButton(
             }
             .semantics {
                 role = Role.Button
-                contentDescription = "Freeze"
+                contentDescription = "Sustain"
                 stateDescription = state
                 onClick { if (learn) onLearn() else { host.padPress(); host.padRelease() }; true }
             },
@@ -129,7 +129,7 @@ internal fun FreezeButton(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(14.dp).background(if (on) color else color.copy(alpha = 0.25f), CircleShape))
-                NeuText("FREEZE", size = if (height >= 80.dp) 22 else 18, weight = FontWeight.Bold, color = if (down) t.primary else t.ink, maxLines = 1)
+                NeuText("SUSTAIN", size = if (height >= 80.dp) 22 else 18, weight = FontWeight.Bold, color = if (down) t.primary else t.ink, maxLines = 1)
             }
             NeuText(state, size = 12, alpha = 0.7f, maxLines = 1)
             // la fila dei puntini c'è sempre (vuota senza strati): al primo strato «FREEZE» non sale

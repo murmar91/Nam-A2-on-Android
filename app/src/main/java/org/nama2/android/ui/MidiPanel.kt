@@ -200,11 +200,28 @@ private fun LearnDialog(host: PlayerHost, onDismiss: () -> Unit) {
                     NeuSubTitle(T.s(R.string.gesture_label))
                     NeuChoiceRow(listOf(T.s(R.string.gesture_short), T.s(R.string.gesture_long)), if (hold) 1 else 0, { hold = it == 1 })
                 }
+                // split (7z31): FREEZE, svuota e togli strato del Pad, hold e tap del Delay, Leslie del secondo esemplare
+                val stateKind = when (action) {
+                    MidiActionKind.PAD_FREEZE, MidiActionKind.PAD_CLEAR, MidiActionKind.PAD_UNDO -> org.nama2.android.Block.PAD
+                    MidiActionKind.DELAY_HOLD, MidiActionKind.TAP_TEMPO, MidiActionKind.TAP_MODE -> org.nama2.android.Block.DELAY
+                    MidiActionKind.ROTARY_SPEED, MidiActionKind.ROTARY_HOLD -> org.nama2.android.Block.ROTARY
+                    else -> -1
+                }
+                val stateSecond = if (stateKind >= 0) org.nama2.android.Block.secondOf(stateKind) else -1
+                if (stateSecond >= 0 && host.isBlockPresent(stateSecond)) {
+                    NeuSubTitle(T.s(R.string.effect))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NeuChip(Blocks.shownName(stateKind, host.topology), target != stateSecond, { target = -1 })
+                        NeuChip(Blocks.shownName(stateSecond, host.topology), target == stateSecond, { target = stateSecond })
+                    }
+                }
                 when (action) {
                     MidiActionKind.TOGGLE_BLOCK, MidiActionKind.BLOCK_HOLD -> {
                         NeuSubTitle(T.s(R.string.effect))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            host.chainOrder.forEach { b -> NeuChip(Blocks.def(b).name, target == b, { target = b }) }
+                            // anche i secondi esemplari sulla Board (split): ognuno ha le sue assegnazioni
+                            host.topology.blocks.filter { it < org.nama2.android.Block.COUNT || host.isBlockPresent(it) }
+                                .forEach { b -> NeuChip(Blocks.shownName(b, host.topology), target == b, { target = b }) }
                         }
                     }
                     MidiActionKind.EXPRESSION -> {
@@ -286,7 +303,6 @@ fun MidiPanel(host: PlayerHost, modifier: Modifier = Modifier) {
             NeuSubTitle(T.s(R.string.long_press_after))
             val holdChoices = MidiMapper.HOLD_CHOICES_MS
             NeuChoiceRow(holdChoices.map { "$it ms" }, holdChoices.indexOf(midi.holdMs), { midi.chooseHoldMs(holdChoices[it]) })
-            NeuText(T.s(R.string.long_press_caption), size = 11, alpha = 0.6f)
             }
         }
     }

@@ -172,10 +172,23 @@ class BackupTest {
             if (idx in 0 until Param.COUNT && fl.name in ParamNames.ALL) assertEquals(fl.name, ParamNames.ALL[idx])
         }
         for ((i, n) in ParamNames.ALL.withIndex()) {
+            if (i in Param.FX2_BASE until Param.FX2_END) { // secondi esemplari (split): il nome del primo con «_2»
+                assertEquals(ParamNames.ALL[Param.FX_IDS[i - Param.FX2_BASE]] + "_2", n)
+                assertEquals(i, Param.fx2(Param.FX_IDS[i - Param.FX2_BASE]))
+                continue
+            }
+            if (i >= Param.FX2_END && (i - Param.FX2_END) % 2 == 1) { // in coda: il secondo esemplare subito dopo il primo
+                assertEquals(ParamNames.ALL[i - 1] + "_2", n)
+                assertEquals(i, Param.fx2(i - 1))
+                assertEquals(i - 1, Param.fx1(i))
+                continue
+            }
             val fl = fields.firstOrNull { it.name == n } ?: fail("manca Param.$n").let { return }
             fl.isAccessible = true
             assertEquals(n, i, fl.getInt(null))
         }
+        assertEquals(Param.FX2_BASE, ParamNames.NAMED.size)
+        assertEquals(Param.FX_COUNT, Param.FX_IDS.size)
         assertNull(ParamNames.indexOf("NON_ESISTE"))
         assertNotNull(ParamNames.indexOf("INPUT_GAIN_DB"))
     }

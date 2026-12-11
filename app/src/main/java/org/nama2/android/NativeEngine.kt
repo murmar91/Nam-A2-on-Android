@@ -74,6 +74,11 @@ object NativeEngine {
     /** Ordine dei blocchi della pedalboard: permutazione di [Block] ([Block.COUNT] valori). false se non valido. */
     external fun nativeSetChainOrder(order: IntArray): Boolean
 
+    /** Split (7z31): la fila di [Block.TOPO_SIZE] voci: i blocchi dei due esemplari ([Block.ALL]) e i segnaposti
+     *  [Block.MARK_SPLIT], [Block.MARK_RIGHT], [Block.MARK_MIX] in quest'ordine. [split] = lato destro e mixer attivi (spento:
+     *  suona tutto tranne il lato destro, in fila). Dissolvenza di 5 ms nel motore. false se la fila non è valida. */
+    external fun nativeSetChainTopology(items: IntArray, split: Boolean): Boolean
+
     /** Pad (7z21): comando della logica dei tocchi ([org.nama2.android.pad.PadCmd]), letto dal motore all'inizio del prossimo
      *  blocco. false se la coda del motore è piena. */
     external fun nativePadCommand(cmd: Int): Boolean
@@ -81,6 +86,10 @@ object NativeEngine {
     /** Il Pad è sulla Board: il motore ascolta anche a Pad spento (FREEZE congela l'istante appena suonato). Fuori dalla
      *  Board e spento non fa niente: una pressione cattura dalla pressione in poi. */
     external fun nativeSetPadOnBoard(onBoard: Boolean)
+
+    /** Come [nativePadCommand] e [nativeSetPadOnBoard], per l'esemplare [inst] del Pad (0 = primo, 1 = secondo, 7z31). */
+    external fun nativePadCommandAt(inst: Int, cmd: Int): Boolean
+    external fun nativeSetPadOnBoardAt(inst: Int, onBoard: Boolean)
 
     /** Contenuto del file .nam (JSON). Ritorna "" se ok, altrimenti l'errore. */
     external fun nativeLoadModel(slot: Int, data: ByteArray): String
@@ -96,6 +105,11 @@ object NativeEngine {
     external fun nativePedalInfo(): String
     /** 0.0 = Lite, 1.0 = Full (solo se il modello ha entrambe le reti). */
     external fun nativeSetPedalSize(size: Float)
+    /** Come le quattro qui sopra, per l'esemplare [inst] del pedale NAM parametrico (0 = primo, 1 = secondo, 7z31). */
+    external fun nativeLoadPedalAt(inst: Int, data: ByteArray): String
+    external fun nativeClearPedalAt(inst: Int): Boolean
+    external fun nativePedalInfoAt(inst: Int): String
+    external fun nativeSetPedalSizeAt(inst: Int, size: Float)
     external fun nativeSetBufferBursts(bursts: Int)
     /** «Latenza minima»: senza cuscinetto d'ingresso quando si può (rimesso da solo se compaiono buchi). Vale subito. */
     external fun nativeSetMinLatency(on: Boolean)
@@ -145,6 +159,8 @@ object NativeEngine {
      * torna in [Stat.DELAY_HOLD].
      */
     external fun nativeSetDelayHold(on: Boolean, elastic: Boolean)
+    /** Come [nativeSetDelayHold], per l'esemplare [inst] del Delay (0 = primo, 1 = secondo: stato in [Stat.DELAY_HOLD2]). */
+    external fun nativeSetDelayHoldAt(inst: Int, on: Boolean, elastic: Boolean)
 
     // ---- registrazione (pagina Rec) ----
     /** Percorsi vuoti = traccia non registrata; [waitSession] = parte quando la sessione avanza. "" se ok. */
@@ -202,9 +218,13 @@ object SessionStat {
 
 /** Indice dell'IR libera nelle funzioni sulle IR (0 e 1 sono quelle dopo i modelli): engine::EffectChain::kIrFxSlot. */
 const val IR_FX_SLOT = 2
+/** IR del secondo esemplare del pedale IR (split, 7z31). */
+const val IR_FX2_SLOT = 3
 
 /** Il pedale NAM parametrico (blocco Block.PNAM) è lo "slot" 3 nelle funzioni di caricamento, libreria e TONE3000. */
 const val PNAM_FX_SLOT = 3
+/** Il secondo esemplare del pedale NAM parametrico (split, 7z31) nelle stesse funzioni. */
+const val PNAM_FX2_SLOT = 4
 
 /** Blocchi della pedalboard: DEVONO coincidere con engine::Block in Params.h (verificato da check_params.py). */
 object Block {
@@ -226,7 +246,23 @@ object Block {
     const val PITCH = 15               // pitch shifter / octaver: nuovo, davanti ai saturatori
     const val ROTARY = 16              // altoparlante rotante (Leslie): in fondo alla catena
     const val PAD = 17                 // pad (freeze alla Deep Freeze, 7z21): dopo gli ampli, prima delle modulazioni
-    const val COUNT = 18               // il motore scambia l'ordine come indice di permutazione: al massimo 20 blocchi
+    const val COUNT = 18               // blocchi del primo esemplare (ordini salvati prima dello split: permutazioni di questi)
+
+    // ---- split (7z31): secondi esemplari degli effetti e segnaposti della fila (come in Params.h) ----
+    /** Effetti con un secondo esemplare, nell'ordine dei blocchi 2 (kFxKinds): il secondo di FX_KINDS[i] è [B2_BASE] + i. */
+    val FX_KINDS: List<Int> = listOf(GATE, COMP, BOOST, DRIVE, EQ, CHORUS, PHASER, DELAY, REVERB, IR, PNAM, TREMOLO, WAH, PITCH, ROTARY, PAD)
+    const val B2_BASE = 18             // kBlk2Base: primo blocco del secondo esemplare
+    const val ALL = 34                 // kNumBlocksAll: blocchi dei due esemplari
+    const val MARK_SPLIT = 40          // segnaposto dello split: prima = comune, dopo = lato sinistro
+    const val MARK_RIGHT = 41          // inizio del lato destro
+    const val MARK_MIX = 42            // mixer: dopo = comune ai due lati
+    const val TOPO_SIZE = 37           // voci della fila: ALL + 3 segnaposti
+    /** Tipo di effetto del blocco b (il blocco del primo esemplare). */
+    fun kindOf(b: Int): Int = if (b in B2_BASE until ALL) FX_KINDS[b - B2_BASE] else b
+    /** Esemplare del blocco b: 0 primo, 1 secondo. */
+    fun instOf(b: Int): Int = if (b in B2_BASE until ALL) 1 else 0
+    /** Blocco del secondo esemplare dell'effetto kind (−1 se non ne ha: NAM 1, NAM 2). */
+    fun secondOf(kind: Int): Int = FX_KINDS.indexOf(kind).let { if (it < 0) -1 else B2_BASE + it }
 
     /**
      * Ordine predefinito (dal 2/12, l'impostazione di partenza scelta dall'autore): Gate Pitch Boost Comp Wah Drive Pedale-NAM
@@ -371,7 +407,10 @@ object Stat {
     const val DELAY_HOLD = 46      // hold del delay: 0 spento, 1 attivo, 2 in rilascio, 3 rifiutato (niente da tenere)
     const val PAD_LAYERS = 47      // Pad: strati che suonano (senza quelli che stanno sfumando)
     const val PAD_FLAGS = 48       // Pad: bit di org.nama2.android.pad.PadFlag (cattura, congelato, tenuta, ascolto)
-    const val COUNT = 49
+    const val DELAY_HOLD2 = 49     // split (7z31): gli stessi tre per il secondo esemplare di Delay e Pad
+    const val PAD_LAYERS2 = 50
+    const val PAD_FLAGS2 = 51
+    const val COUNT = 52
 }
 
 /**
@@ -590,20 +629,78 @@ object Param {
     const val PAD_MEMORY = 193          // 0 = ultimo istante … 1 = ultimi 2 s
     const val PAD_CHARACTER = 194       // 0 fermo … 1 diffuso
     const val PAD_TONE = 195            // 0,5 piatto
-    const val COUNT = 196
+    // Split (7z31): mixer dei due lati
+    const val SPLIT_LEVEL_L = 196       // dB: −40 = silenzio
+    const val SPLIT_STEREO_L = 197      // 1 stereo, 0 mono (somma dei due canali)
+    const val SPLIT_PAN_L = 198         // −1 tutto a sinistra … +1 tutto a destra (bilanciamento: il lato verso cui si va resta a 0 dB)
+    const val SPLIT_LEVEL_R = 199
+    const val SPLIT_STEREO_R = 200
+    const val SPLIT_PAN_R = 201
+    // Secondi esemplari degli effetti: FX_COUNT parametri da FX2_BASE, nell'ordine di FX_IDS (nomi in ParamNames: «…_2»)
+    const val FX2_BASE = 202
+    const val FX_COUNT = 154
+    const val FX2_END = 356             // FX2_BASE + FX_COUNT: dopo il blocco dei secondi esemplari
+    // Aggiunti dopo lo split, in coda per non spostare gli id già salvati (7z32): ognuno col suo secondo esemplare subito dopo
+    const val PAD_SOLO = 356            // Solo pad (Latch e Moment, split acceso, Pad in un ramo): a Pad acceso il suonato non passa
+    const val COUNT = 358
 
     /** Parametri del selettore di lunghezza: cambiarne uno fa rifare al motore le IR caricate ([NativeEngine.nativeApplyIrLengths]). */
-    val IR_LEN_IDS = intArrayOf(AMP1_IR_LEN, AMP2_IR_LEN, IR_FX_LEN)
+    val IR_LEN_IDS by lazy { intArrayOf(AMP1_IR_LEN, AMP2_IR_LEN, IR_FX_LEN, fx2(IR_FX_LEN)) }
     /** Lunghezze del selettore dopo «Nat.» (posizioni 1..4), in campioni a 48 kHz: come dsp::kIrLengthSamples. */
     val IR_LEN_SAMPLES = intArrayOf(8192, 4096, 2048, 1024)
-    /** Parametro del selettore di lunghezza della IR di indice [irSlot] (0, 1 = dopo i modelli; [IR_FX_SLOT] = pedale IR). */
-    fun irLen(irSlot: Int) = when (irSlot) { 0 -> AMP1_IR_LEN; 1 -> AMP2_IR_LEN; else -> IR_FX_LEN }
+    /** Parametro del selettore di lunghezza della IR di indice [irSlot] (0, 1 = dopo i modelli; [IR_FX_SLOT] = pedale IR,
+     *  [IR_FX2_SLOT] = il suo secondo esemplare). */
+    fun irLen(irSlot: Int) = when (irSlot) { 0 -> AMP1_IR_LEN; 1 -> AMP2_IR_LEN; IR_FX2_SLOT -> fx2(IR_FX_LEN); else -> IR_FX_LEN }
 
-    /** Id del controllo [i] dell'istanza [instance]: 0 = amp 1, 1 = amp 2, 2 = pedale libero. */
-    fun pnamControl(instance: Int, i: Int) = PNAM_AMP1_C0 + instance * PNAM_MAX_CONTROLS + i
+    /** Id del controllo [i] dell'istanza [instance]: 0 = amp 1, 1 = amp 2, 2 = pedale libero, 3 = il suo secondo esemplare. */
+    fun pnamControl(instance: Int, i: Int) =
+        if (instance == 3) fx2(PNAM_FX_C0) + i else PNAM_AMP1_C0 + instance * PNAM_MAX_CONTROLS + i
 
-    /** Default identici a kParamDefaults in Params.h. */
-    val DEFAULTS = floatArrayOf(
+    /**
+     * true se il parametro appartiene a un effetto e ha quindi un secondo esemplare (isFxParam in Params.h). Restano fuori
+     * ingresso, master, ampli NAM (acceso, livelli, IR, controlli parametrici, collegamento) e il mixer dello split.
+     */
+    fun isFxParam(id: Int): Boolean {
+        if (id < 0 || id >= SPLIT_LEVEL_L) return false
+        if (id in PNAM_AMP1_C0..PNAM_AMP2_C11) return false
+        return when (id) {
+            INPUT_GAIN_DB, MASTER_DB, AMP_NORMALIZE, AMP_ROUTING, AMP_SERIAL_BLEND, AMP_PARALLEL_BLEND,
+            AMP1_ON, AMP1_IN_DB, AMP1_OUT_DB, AMP2_ON, AMP2_IN_DB, AMP2_OUT_DB,
+            AMP1_IR_ON, AMP1_IR_DB, AMP2_IR_ON, AMP2_IR_DB, AMP1_IR_LEN, AMP2_IR_LEN -> false
+            else -> true
+        }
+    }
+
+    /** I parametri di effetto del primo esemplare, in ordine crescente: il secondo esemplare di FX_IDS[r] è FX2_BASE + r. */
+    val FX_IDS: IntArray = (0 until SPLIT_LEVEL_L).filter { isFxParam(it) }.toIntArray()
+    private val FX2_OF: IntArray = IntArray(FX2_BASE) { -1 }.also { a -> FX_IDS.forEachIndexed { r, id -> a[id] = FX2_BASE + r } }
+
+    /** Id del secondo esemplare del parametro [id] del primo (−1 se [id] non è di un effetto). */
+    fun fx2(id: Int): Int = when {
+        id in 0 until FX2_BASE -> FX2_OF[id]
+        id in FX_EXTRA -> id + 1
+        else -> -1
+    }
+    /** Id del parametro [id] (del primo esemplare) nell'esemplare [inst]: 0 = primo, 1 = secondo. */
+    fun fx(id: Int, inst: Int): Int = if (inst == 0) id else fx2(id)
+    /** Il parametro del primo esemplare corrispondente a [id] ([id] stesso se non è di un secondo esemplare). */
+    fun fx1(id: Int): Int = when {
+        id in FX2_BASE until FX2_END -> FX_IDS[id - FX2_BASE]
+        id - 1 in FX_EXTRA -> id - 1
+        else -> id
+    }
+    /** Esemplare a cui appartiene il parametro [id]: 1 per i secondi esemplari, altrimenti 0. */
+    fun instOf(id: Int): Int = if (fx1(id) != id) 1 else 0
+
+    /** Parametri di effetto aggiunti in coda dopo lo split (kFxExtra in Params.h): il secondo esemplare è l'id subito dopo. */
+    val FX_EXTRA: IntArray = intArrayOf(PAD_SOLO)
+
+    /** Interruttori acceso/spento degli effetti (kFxOnParams): nel secondo esemplare partono spenti. */
+    val FX_ON_IDS: IntArray = intArrayOf(GATE_ON, COMP_ON, BOOST_ON, DRIVE_ON, EQ_ON, CHORUS_ON, PHASER_ON, DELAY_ON, REVERB_ON,
+                                         IR_FX_ON, PNAM_FX_ON, TREMOLO_ON, WAH_ON, PITCH_ON, ROTARY_ON, PAD_ON)
+
+    /** Default dei parametri con nome (0 until FX2_BASE): identici a kNamedParamDefaults in Params.h. */
+    private val NAMED_DEFAULTS = floatArrayOf(
         0f,                                   // input gain
         1f, -60f, 80f,                        // gate
         1f, 0f, 0f,                           // amp1
@@ -643,7 +740,18 @@ object Param {
         0f, 1f, 0f, -9f, 0f, 0f, 0f, 0.5f, 0f, 0.15f, 0.5f, // pad: spento, Moment, Dry 0 dB, Effetto −9 dB (7z21: alla pressione
                                               // con Dry 0 il congelato si somma in fase alla nota: picco ≤ +3 dB), Strati 0,
                                               // Gliss spento, decadimento, Sensibilità a metà, Memoria minima, Carattere 0,15, Tono piatto
+        0f, 1f, -1f, 0f, 1f, 1f,              // mixer dello split: sinistro 0 dB stereo tutto a sinistra, destro 0 dB stereo tutto a destra
     )
+
+    /** Default di tutti i parametri (kParamDefaults in Params.h): i secondi esemplari come i primi, ma spenti. */
+    val DEFAULTS: FloatArray = FloatArray(COUNT) { id ->
+        when {
+            id < FX2_BASE -> NAMED_DEFAULTS[id]
+            id >= FX2_END -> 0f // aggiunti in coda (Solo pad): spenti
+            FX_IDS[id - FX2_BASE] in FX_ON_IDS -> 0f
+            else -> NAMED_DEFAULTS[FX_IDS[id - FX2_BASE]]
+        }
+    }
 }
 
 /** Descrizione di uno slider per l'interfaccia. */
@@ -841,7 +949,13 @@ object Specs {
     val ampParallelBlend get() = SliderSpec(Param.AMP_PARALLEL_BLEND, T.s(R.string.blend_parallel), 0f, 1f) { v ->
         when {
             v <= 0.02f -> T.s(R.string.first_only); v >= 0.98f -> T.s(R.string.second_only)
-            kotlin.math.abs(v - 0.5f) < 0.02f -> T.s(R.string.both)
+            else -> "${((1f - v) * 100).toInt()} / ${(v * 100).toInt()}"
+        }
+    }
+    /** Blend del parallelo con i nomi dei due NAM: tutto a sinistra = il primo, tutto a destra = il secondo, al centro 50 / 50. */
+    fun ampParallelBlendNamed(first: String, second: String) = SliderSpec(Param.AMP_PARALLEL_BLEND, T.s(R.string.blend_parallel), 0f, 1f) { v ->
+        when {
+            v <= 0.02f -> T.s(R.string.blend_all_left, first); v >= 0.98f -> T.s(R.string.blend_all_right, second)
             else -> "${((1f - v) * 100).toInt()} / ${(v * 100).toInt()}"
         }
     }

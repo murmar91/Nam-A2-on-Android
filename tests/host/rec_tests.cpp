@@ -365,7 +365,6 @@ static void testRender() {
     std::printf("\n[Esportazione]\n");
     rec::ChainSpec cs;
     for (int i = 0; i < engine::kNumParams; ++i) cs.params[i] = engine::kParamDefaults[i];
-    for (int i = 0; i < engine::kNumBlocks; ++i) cs.order[i] = i;
     std::atomic<float> prog{0};
     std::atomic<bool> cancel{false};
     const std::string tracks = "{\"path\":\"" + path("s_base.wav") + "\",\"start\":0,\"latency\":0,\"gain\":1.0},"

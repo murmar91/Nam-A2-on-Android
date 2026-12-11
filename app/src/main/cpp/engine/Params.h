@@ -5,8 +5,13 @@
 
 #include <array>
 #include <atomic>
+#include <cstdint>
 
 namespace engine {
+
+/// Parametri di un effetto (tutti tranne ingresso, master, ampli NAM e mixer dello split): ognuno ha un secondo esemplare
+/// da kFx2Base in poi (split, DECISIONI 7z31). Il numero è verificato da uno static_assert più sotto.
+inline constexpr int kFxParamCount = 154;
 
 enum Param : int {
     kInputGainDb = 0,
@@ -229,7 +234,21 @@ enum Param : int {
     kPadMemory,       // 0 = ultimo istante … 1 = ultimi 2 s
     kPadCharacter,    // 0 fermo (fasi agganciate) … 1 diffuso
     kPadTone,         // 195: 0,5 piatto; sotto scurisce, sopra schiarisce
-    kNumParams        // 196
+    // ---- split: mixer dei due lati (DECISIONI 7z31; aggiunti in coda) ----
+    kSplitLevelL,     // 196: livello del lato sinistro, dB (−40 = silenzio)
+    kSplitStereoL,    // 1 stereo, 0 mono (il lato diventa (L+R)/2)
+    kSplitPanL,       // −1 tutto a sinistra … 0 centro … +1 tutto a destra (bilanciamento)
+    kSplitLevelR,     // 199: lato destro
+    kSplitStereoR,
+    kSplitPanR,       // 201
+    // ---- secondi esemplari degli effetti: kFxParamCount parametri, nell'ordine dei primi (kFxParamIds) ----
+    kFx2Base,         // 202
+    kFx2End = kFx2Base + kFxParamCount, // 356: dopo il blocco dei secondi esemplari
+    // ---- aggiunti dopo lo split, in coda per non spostare gli id già salvati (DECISIONI 7z32): ognuno col suo secondo
+    //      esemplare subito dopo (kFxExtra) ----
+    kPadSolo = kFx2End, // 356: Solo pad (Latch e Moment, split acceso, Pad in un ramo): a Pad acceso il suonato non passa
+    kPadSolo2,          // 357: lo stesso per il Pad 2
+    kNumParams          // 358
 };
 
 /// Blocchi della pedalboard (stessi indici in Kotlin: object Block). L'ordine è libero; quello
@@ -258,8 +277,29 @@ enum Block : int {
     kNumBlocks        // 18
 };
 
-/// Valori di default (devono coincidere con quelli dell'interfaccia).
-inline constexpr std::array<float, kNumParams> kParamDefaults = {
+/// Split (DECISIONI 7z31): ogni effetto ha un secondo esemplare, un blocco da kBlk2Base in poi nell'ordine di kFxKinds.
+/// I NAM restano due blocchi singoli. Esemplare 0 = il blocco di sempre, esemplare 1 = il secondo.
+inline constexpr int kNumFxKinds = 16;
+inline constexpr int kFxKinds[kNumFxKinds] = {kBlkGate, kBlkComp, kBlkBoost, kBlkDrive, kBlkEq, kBlkChorus, kBlkPhaser, kBlkDelay,
+                                              kBlkReverb, kBlkIr, kBlkPnam, kBlkTremolo, kBlkWah, kBlkPitch, kBlkRotary, kBlkPad};
+inline constexpr int kBlk2Base = kNumBlocks;                   // 18
+inline constexpr int kNumBlocksAll = kBlk2Base + kNumFxKinds;  // 34
+/// Tipo del blocco b (l'id del primo esemplare) e suo esemplare (0 o 1).
+inline constexpr int blockKind(int b) noexcept { return b >= kBlk2Base && b < kNumBlocksAll ? kFxKinds[b - kBlk2Base] : b; }
+inline constexpr int blockInst(int b) noexcept { return b >= kBlk2Base && b < kNumBlocksAll ? 1 : 0; }
+/// Blocco del secondo esemplare di un effetto (-1 per i NAM).
+inline constexpr int block2Of(int kind) noexcept {
+    for (int i = 0; i < kNumFxKinds; ++i) if (kFxKinds[i] == kind) return kBlk2Base + i;
+    return -1;
+}
+/// Segnaposti della fila (non sono blocchi): inizio dello split, inizio del lato destro, mixer.
+inline constexpr int kMarkSplit = 40;
+inline constexpr int kMarkRight = 41;
+inline constexpr int kMarkMix = 42;
+
+/// Valori di default dei parametri con nome (devono coincidere con quelli dell'interfaccia). I secondi esemplari prendono
+/// quelli dei primi (kParamDefaults, più sotto).
+inline constexpr std::array<float, kFx2Base> kNamedParamDefaults = {
     0.0f,                                   // input gain
     1.0f, -60.0f, 80.0f,                    // gate
     1.0f, 0.0f, 0.0f,                       // amp1
@@ -296,21 +336,96 @@ inline constexpr std::array<float, kNumParams> kParamDefaults = {
     0.0f, 0.0f,                             // pitch Poly: Q minimo, pulito diretto
     250.0f, 0.0f, 0.3f,                     // shimmer: swell, intervallo, modulazione
     1.0f,                                   // rotary: mix 100 %
-    0.0f, 1.0f, 0.0f, -9.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.0f, 0.15f, 0.5f // pad: spento, Moment, Dry 0 dB, Effetto −9 dB (7z21: alla
+    0.0f, 1.0f, 0.0f, -9.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.0f, 0.15f, 0.5f, // pad: spento, Moment, Dry 0 dB, Effetto −9 dB (7z21: alla
                                             // pressione con Dry 0 il congelato si somma in fase alla nota: picco ≤ +3 dB), Strati 0,
                                             // Gliss spento, decadimento, Sensibilità a metà, Memoria minima, Carattere 0,15, Tono piatto
+    0.0f, 1.0f, -1.0f, 0.0f, 1.0f, 1.0f     // mixer dello split: sinistro 0 dB stereo tutto a sinistra, destro 0 dB stereo tutto a destra
 };
+
+/// true se il parametro id appartiene a un effetto (ha un secondo esemplare). Restano fuori ingresso, master, ampli NAM (acceso,
+/// livelli, IR, controlli parametrici, collegamento) e il mixer dello split.
+inline constexpr bool isFxParam(int id) noexcept {
+    if (id < 0 || id >= kSplitLevelL) return false;
+    if (id >= kPnamAmp1C0 && id <= kPnamAmp2C11) return false;
+    switch (id) {
+        case kInputGainDb: case kMasterDb: case kAmpNormalize: case kAmpRouting: case kAmpSerialBlend: case kAmpParallelBlend:
+        case kAmp1On: case kAmp1InDb: case kAmp1OutDb: case kAmp2On: case kAmp2InDb: case kAmp2OutDb:
+        case kAmp1IrOn: case kAmp1IrDb: case kAmp2IrOn: case kAmp2IrDb: case kAmp1IrLen: case kAmp2IrLen:
+            return false;
+        default:
+            return true;
+    }
+}
+
+/// I parametri di effetto del primo esemplare, in ordine crescente: il secondo esemplare di kFxParamIds[r] è kFx2Base + r.
+inline constexpr std::array<int16_t, kFxParamCount> kFxParamIds = [] {
+    std::array<int16_t, kFxParamCount> a{};
+    int n = 0;
+    for (int i = 0; i < kSplitLevelL; ++i)
+        if (isFxParam(i) && n < kFxParamCount) a[n++] = static_cast<int16_t>(i);
+    return a;
+}();
+inline constexpr int countFxParams() noexcept {
+    int n = 0;
+    for (int i = 0; i < kSplitLevelL; ++i) n += isFxParam(i) ? 1 : 0;
+    return n;
+}
+static_assert(countFxParams() == kFxParamCount, "kFxParamCount non corrisponde ai parametri di effetto");
+
+/// Per ogni parametro con nome: il suo secondo esemplare, o -1.
+inline constexpr std::array<int16_t, kFx2Base> kFx2Of = [] {
+    std::array<int16_t, kFx2Base> a{};
+    for (auto& x : a) x = -1;
+    for (int r = 0; r < kFxParamCount; ++r) a[static_cast<size_t>(kFxParamIds[static_cast<size_t>(r)])] = static_cast<int16_t>(kFx2Base + r);
+    return a;
+}();
+/// Parametri di effetto aggiunti in coda dopo lo split (7z32): {primo esemplare, secondo esemplare}. Partono spenti (0).
+inline constexpr int kFxExtra[][2] = {{kPadSolo, kPadSolo2}};
+
+/// Secondo esemplare di un parametro di effetto (-1 se il parametro non è di un effetto).
+inline constexpr int fx2Param(int id) noexcept {
+    if (id >= 0 && id < kFx2Base) return kFx2Of[static_cast<size_t>(id)];
+    for (const auto& e : kFxExtra) if (e[0] == id) return e[1];
+    return -1;
+}
+/// Il parametro id (del primo esemplare) per l'esemplare inst.
+inline constexpr int fxParam(int id, int inst) noexcept { return inst == 0 ? id : fx2Param(id); }
+
+/// Interruttori acceso/spento dei 16 effetti (per il secondo esemplare partono tutti spenti).
+inline constexpr int kFxOnParams[] = {kGateOn, kCompOn, kBoostOn, kDriveOn, kEqOn, kChorusOn, kPhaserOn, kDelayOn, kReverbOn,
+                                      kIrFxOn, kPnamFxOn, kTremoloOn, kWahOn, kPitchOn, kRotaryOn, kPadOn};
+inline constexpr bool isFxOnParam(int id) noexcept {
+    for (int x : kFxOnParams) if (x == id) return true;
+    return false;
+}
+
+/// Valori di default di tutti i parametri: i secondi esemplari partono come i primi, ma spenti (il Gate del primo è acceso).
+inline constexpr std::array<float, kNumParams> kParamDefaults = [] {
+    std::array<float, kNumParams> a{};
+    for (int i = 0; i < kFx2Base; ++i) a[static_cast<size_t>(i)] = kNamedParamDefaults[static_cast<size_t>(i)];
+    for (int r = 0; r < kFxParamCount; ++r) {
+        const int id = kFxParamIds[static_cast<size_t>(r)];
+        a[static_cast<size_t>(kFx2Base + r)] = isFxOnParam(id) ? 0.0f : kNamedParamDefaults[static_cast<size_t>(id)];
+    }
+    return a;
+}();
 static_assert(kParamDefaults.size() == kNumParams);
 
-/// Controlli grezzi di un modello parametrico: 12 per istanza (0 = amp 1, 1 = amp 2, 2 = pedale libero).
+/// Controlli grezzi di un modello parametrico: 12 per istanza (0 = amp 1, 1 = amp 2, 2 = pedale libero, 3 = pedale libero 2).
 inline constexpr int kPnamMaxControls = 12;
-inline constexpr int kPnamInstances = 3;
+inline constexpr int kPnamInstances = 4;
 inline constexpr int kPnamFxInstance = 2;
-inline constexpr int pnamCtlBase(int instance) noexcept { return kPnamAmp1C0 + instance * kPnamMaxControls; }
+inline constexpr int kPnamFx2Instance = 3;
+inline constexpr int pnamCtlBase(int instance) noexcept {
+    return instance == kPnamFx2Instance ? fx2Param(kPnamFxC0) : kPnamAmp1C0 + instance * kPnamMaxControls;
+}
 static_assert(kPnamFxC11 == pnamCtlBase(kPnamFxInstance) + kPnamMaxControls - 1, "controlli parametrici contigui");
+static_assert(fx2Param(kPnamFxC11) == pnamCtlBase(kPnamFx2Instance) + kPnamMaxControls - 1, "controlli del pedale 2 contigui");
 
-/// Parametro del selettore di lunghezza dell'IR di indice irSlot (0, 1 = dopo i modelli; 2 = IR libera).
-inline constexpr int irLenParam(int irSlot) noexcept { return irSlot == 0 ? kAmp1IrLen : (irSlot == 1 ? kAmp2IrLen : kIrFxLen); }
+/// Parametro del selettore di lunghezza dell'IR di indice irSlot (0, 1 = dopo i modelli; 2 = IR libera; 3 = IR libera 2).
+inline constexpr int irLenParam(int irSlot) noexcept {
+    return irSlot == 0 ? kAmp1IrLen : (irSlot == 1 ? kAmp2IrLen : (irSlot == 2 ? kIrFxLen : fx2Param(kIrFxLen)));
+}
 
 /// Parametri lock-free: scritti dal thread UI (JNI), letti una volta per blocco dal thread audio.
 class ParamStore {

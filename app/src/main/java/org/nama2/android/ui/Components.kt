@@ -580,6 +580,7 @@ internal fun enamel(skin: Skin, name: String): Pair<Color, Color> {
         n.startsWith("comp") -> 1
         n.startsWith("boost") -> 2
         n.startsWith("drive") -> 3
+        n.startsWith("nam param") -> 5   // NAM parametrico (pedale): stesso smalto di prima, non quello degli ampli
         n.startsWith("nam") -> 4
         n.startsWith("eq") -> 5
         n.startsWith("chorus") -> 6
@@ -853,6 +854,7 @@ fun ParamKnob(
     size: Dp = 84.dp,
     enabled: Boolean = true,
     onUserChange: () -> Unit = {},
+    onDoubleTap: (() -> Unit)? = null, // al posto del ritorno al valore predefinito
 ) {
     val v = host.params[spec.id]
     val log = KnobMath.useLog(spec.min, spec.max)
@@ -872,7 +874,7 @@ fun ParamKnob(
         modifier = modifier,
         size = size,
         enabled = enabled,
-        onReset = {
+        onReset = onDoubleTap?.let { f -> { f(); onUserChange() } } ?: {
             host.setParam(spec.id, org.nama2.android.Param.DEFAULTS[spec.id])
             onUserChange()
         },

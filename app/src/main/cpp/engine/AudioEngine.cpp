@@ -915,7 +915,7 @@ std::string AudioEngine::loadIr(int slot, const uint8_t* data, size_t size) {
     const dsp::IrFilter* cur = mChain.ir(slot).owned();
     char echo[64] = "";
     if (cur->echoCut > 0.0) std::snprintf(echo, sizeof(echo), ", seconda risposta isolata tolta da %.0f ms", cur->echoCut * 1000.0);
-    diag::log("IR %s caricata: %.0f ms, %d campioni a %.0f Hz (file %.0f Hz, %d canali), lunghezza %s%s%s", slot == EffectChain::kIrFxSlot ? "libera" : std::to_string(slot + 1).c_str(),
+    diag::log("IR %s caricata: %.0f ms, %d campioni a %.0f Hz (file %.0f Hz, %d canali), lunghezza %s%s%s", slot >= EffectChain::kIrFxSlot ? (slot == EffectChain::kIrFxSlot ? "libera" : "libera 2") : std::to_string(slot + 1).c_str(),
               cur->seconds * 1000.0, cur->taps, mPreparedRate, cur->fileRate, cur->channels,
               len == 0 ? "naturale" : std::to_string(dsp::kIrLengthSamples[len]).c_str(),
               cur->truncated ? (", tagliata a " + std::to_string(static_cast<int>(cur->maxSeconds)) + " s").c_str() : "", echo);
@@ -1000,37 +1000,40 @@ void AudioEngine::setModelSize(int slot, double size) {
     }
 }
 
-// ---------------- pedale NAM parametrico ----------------
-std::string AudioEngine::loadPedal(const std::string& json) {
+// ---------------- pedale NAM parametrico (due esemplari) ----------------
+std::string AudioEngine::loadPedal(int inst, const std::string& json) {
+    const int k = inst == 0 ? 0 : 1;
     std::lock_guard<std::timed_mutex> lock(mControlMutex);
     if (!PnamVoice::sniff(json)) return "Il pedale accetta solo modelli parametrici (.pnam)";
     std::string err;
-    auto v = PnamVoice::create(json, mPedalSize < 0.5, EffectChain::kMaxBlock, err);
+    auto v = PnamVoice::create(json, mPedalSize[k] < 0.5, EffectChain::kMaxBlock, err);
     if (!v) return err.empty() ? "Caricamento fallito" : err;
     v->prepare(mPreparedRate);
     PnamVoice* raw = v.get();
-    if (!mChain.pedal().install(std::move(v), mRunning.load())) return "Il thread audio non ha risposto (stream bloccato?)";
-    mPedalJson = json;
-    resetPnamControls(kPnamFxInstance, raw);
+    if (!mChain.pedal(k).install(std::move(v), mRunning.load())) return "Il thread audio non ha risposto (stream bloccato?)";
+    mPedalJson[k] = json;
+    resetPnamControls(k == 0 ? kPnamFxInstance : kPnamFx2Instance, raw);
     return {};
 }
 
-bool AudioEngine::clearPedal() {
+bool AudioEngine::clearPedal(int inst) {
+    const int k = inst == 0 ? 0 : 1;
     std::lock_guard<std::timed_mutex> lock(mControlMutex);
-    mPedalJson.clear();
-    return mChain.pedal().clear(mRunning.load());
+    mPedalJson[k].clear();
+    return mChain.pedal(k).clear(mRunning.load());
 }
 
-void AudioEngine::setPedalSize(double size) {
+void AudioEngine::setPedalSize(int inst, double size) {
+    const int k = inst == 0 ? 0 : 1;
     std::lock_guard<std::timed_mutex> lock(mControlMutex);
-    mPedalSize = size;
-    const PnamVoice* cur = mChain.pedal().owned();
-    if (cur == nullptr || !cur->hasLite() || cur->isLite() == (size < 0.5) || mPedalJson.empty()) return;
+    mPedalSize[k] = size;
+    const PnamVoice* cur = mChain.pedal(k).owned();
+    if (cur == nullptr || !cur->hasLite() || cur->isLite() == (size < 0.5) || mPedalJson[k].empty()) return;
     std::string err;
-    auto v = PnamVoice::create(mPedalJson, size < 0.5, EffectChain::kMaxBlock, err);
-    if (!v) { diag::log("Cambio Lite/Full del pedale parametrico non riuscito: %s", err.c_str()); return; }
+    auto v = PnamVoice::create(mPedalJson[k], size < 0.5, EffectChain::kMaxBlock, err);
+    if (!v) { diag::log("Cambio Lite/Full del pedale parametrico %d non riuscito: %s", k + 1, err.c_str()); return; }
     v->prepare(mPreparedRate);
-    if (!mChain.pedal().install(std::move(v), mRunning.load())) diag::log("Cambio Lite/Full del pedale: il thread audio non ha risposto");
+    if (!mChain.pedal(k).install(std::move(v), mRunning.load())) diag::log("Cambio Lite/Full del pedale %d: il thread audio non ha risposto", k + 1);
 }
 
 namespace {
@@ -1059,9 +1062,9 @@ nlohmann::json pnamInfo(const PnamVoice& v) {
 }
 } // namespace
 
-std::string AudioEngine::pedalInfoJson() {
+std::string AudioEngine::pedalInfoJson(int inst) {
     std::lock_guard<std::timed_mutex> lock(mControlMutex);
-    const PnamVoice* v = mChain.pedal().owned();
+    const PnamVoice* v = mChain.pedal(inst == 0 ? 0 : 1).owned();
     if (v == nullptr) return "{}";
     nlohmann::json j = pnamInfo(*v);
     j["engineRate"] = mPreparedRate;
@@ -1163,6 +1166,9 @@ void AudioEngine::getStats(float* out, int n) noexcept {
     s[kStatDelayHold] = static_cast<float>(mChain.delayHoldState.load(std::memory_order_relaxed));
     s[kStatPadLayers] = static_cast<float>(mChain.padLayers());
     s[kStatPadFlags] = static_cast<float>(mChain.padFlags());
+    s[kStatDelayHold2] = static_cast<float>(mChain.delayHoldState2.load(std::memory_order_relaxed));
+    s[kStatPadLayers2] = static_cast<float>(mChain.padLayers(1));
+    s[kStatPadFlags2] = static_cast<float>(mChain.padFlags(1));
     s[kStatOutStreamRate] = static_cast<float>(mStatOutRate.load());
     s[kStatInStreamRate] = static_cast<float>(mStatInRate.load());
     s[kStatOutHwRate] = static_cast<float>(mStatOutHw.load());
@@ -1598,15 +1604,21 @@ std::string AudioEngine::render(const std::string& jobJson) {
         std::unique_lock<std::timed_mutex> lock(mControlMutex, std::defer_lock);
         if (!lock.try_lock_for(std::chrono::seconds(4))) return busyMessage();
         mParams.snapshot(cs.params);
-        EffectChain::unpackOrder(mChain.activeOrder(), cs.order);
+        const EffectChain::Topology topo = mChain.requestedTopology();
+        cs.topoCount = topo.n;
+        for (int i = 0; i < topo.n; ++i) cs.topo[i] = topo.item[i];
+        cs.split = topo.split;
         for (int s = 0; s < EffectChain::kNumSlots; ++s) {
             if (mChain.slot(s).hasModel()) cs.modelJson[s] = mModelJson[s];
             cs.slim[s] = mChain.slot(s).slimSize();
             if (mChain.ir(s).has()) cs.ir[s] = mIrSource[s];
         }
-        cs.pedalJson = mChain.pedal().has() ? mPedalJson : std::string();
-        cs.pedalSlim = mPedalSize;
-        if (mChain.ir(EffectChain::kIrFxSlot).has()) cs.ir[EffectChain::kIrFxSlot] = mIrSource[EffectChain::kIrFxSlot];
+        for (int k = 0; k < 2; ++k) {
+            cs.pedalJson[k] = mChain.pedal(k).has() ? mPedalJson[k] : std::string();
+            cs.pedalSlim[k] = mPedalSize[k];
+            const int slot = EffectChain::irFxSlot(k);
+            if (mChain.ir(slot).has()) cs.ir[slot] = mIrSource[slot];
+        }
     }
     mRenderCancel.store(false);
     const auto t0 = std::chrono::steady_clock::now();

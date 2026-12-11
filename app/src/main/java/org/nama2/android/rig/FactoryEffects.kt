@@ -397,7 +397,7 @@ object FactoryEffects {
     // abbassa il congelato, quindi regge 1,5 dB in più.
     // I due Auto a 0 dB: lì il congelato è la voce principale (senza pulito o col pulito a −6 dB), a −9 dB sparirebbe.
     private val pads = listOf(
-        fx("pad-classic", "Freeze classico · Latch", Block.PAD,
+        fx("pad-classic", "Sustain classico · Latch", Block.PAD,
             Param.PAD_MODE to 0f, Param.PAD_SPEED to 0f),
         fx("pad-layers", "Strati · accordi uno sull'altro", Block.PAD,
             Param.PAD_MODE to 0f, Param.PAD_SPEED to 0.5f, Param.PAD_EFFECT_DB to -9f, Param.PAD_CHARACTER to 0.25f),

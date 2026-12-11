@@ -294,6 +294,18 @@ internal fun HoldBadge(modifier: Modifier = Modifier) {
     ) { NeuText("∞ HOLD", size = 11, weight = FontWeight.Bold, color = t.onPrimary, maxLines = 1) }
 }
 
+/** La lettera del ramo (L o R) in un angolo del pedale, come nella vista Setup. */
+@Composable
+private fun BranchBadge(letter: String, modifier: Modifier = Modifier) {
+    val t = LocalNeu.current
+    Box(
+        modifier
+            .padding(6.dp)
+            .background(t.bg, RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    ) { NeuText(letter, size = 12, weight = FontWeight.Bold, color = t.primary, maxLines = 1) }
+}
+
 /**
  * Pagina Rig della modalità Live: suono, tre manopole e i pedali grandi. I pedali stanno nell'ordine della catena: tocco =
  * acceso/spento, doppio tocco = modifica, tocco lungo = il pedale si solleva e si sposta, solo dentro la sua sezione
@@ -345,6 +357,11 @@ private fun LiveRig(host: PlayerHost, landscape: Boolean, edit: Boolean, learn: 
             Box(m) {
                 EasyFxTile(pedalName(b), on, Modifier.fillMaxSize(), enamelName = pedalEnamel(b))
                 if (b == Block.DELAY && host.delayHold) HoldBadge(Modifier.align(Alignment.TopStart))
+                // con lo split acceso, il pedale di un ramo porta la sua lettera (L o R); quelli in comune niente
+                if (host.topology.split) when (host.topology.sectionOf(b)) {
+                    org.nama2.android.rig.Topology.LEFT -> BranchBadge("L", Modifier.align(Alignment.BottomEnd))
+                    org.nama2.android.rig.Topology.RIGHT -> BranchBadge("R", Modifier.align(Alignment.BottomEnd))
+                }
                 if (learn) TriggerBadge(assigned?.let(::shortTrigger), waiting, Modifier.align(Alignment.TopEnd))
             }
         }
@@ -487,7 +504,7 @@ private fun LiveScenes(host: PlayerHost, landscape: Boolean, edit: Boolean, lear
             )
         }
         if (!learn && (edit || scenes.size == 1)) NeuText(
-            T.s(R.string.scenes_hint), Modifier.fillMaxWidth().padding(horizontal = 6.dp), size = 12, alpha = 0.75f, maxLines = 6,
+            T.s(R.string.scenes_hint), Modifier.fillMaxWidth().padding(horizontal = 6.dp), size = 12, alpha = 0.75f, maxLines = 2,
         )
         DragGrid(
             count = scenes.size,

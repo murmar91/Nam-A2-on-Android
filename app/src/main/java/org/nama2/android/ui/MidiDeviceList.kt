@@ -89,8 +89,6 @@ fun MidiFoundList(midi: MidiController) {
     if (name != null) {
         val text = if (midi.connectingStep == 0) T.s(R.string.connecting_0, name) else T.s(R.string.ble_checking_0, name)
         NeuText(text, size = 12, alpha = 0.75f)
-    } else {
-        midi.waitingFor?.let { NeuText(T.s(R.string.ble_waiting_0, it), size = 12, alpha = 0.6f) }
     }
     if (!midi.listOpen || !canOpen(midi)) return
     val busy = name != null

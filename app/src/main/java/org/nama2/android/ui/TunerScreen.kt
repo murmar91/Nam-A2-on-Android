@@ -234,7 +234,6 @@ private fun TunerHeader(tc: TunerController, onClose: () -> Unit) {
 private fun EngineOff(host: PlayerHost) {
     NeuWell(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            NeuText(T.s(R.string.tuner_listens_interface_input_turn), size = 14)
             NeuButton(if (host.busy) T.s(R.string.wait) else T.s(R.string.turn_audio_on), { host.togglePower() }, enabled = !host.busy, primary = true)
         }
     }

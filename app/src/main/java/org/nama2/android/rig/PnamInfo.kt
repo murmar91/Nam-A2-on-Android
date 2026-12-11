@@ -30,6 +30,8 @@ data class PnamInfo(
     companion object {
         /** Istanza dei controlli: 0 = NAM 1, 1 = NAM 2, 2 = pedale libero. */
         const val PEDAL_INSTANCE = 2
+        /** Il secondo esemplare del pedale (split, 7z31): controlli in Param.pnamControl(3, i). */
+        const val PEDAL2_INSTANCE = 3
 
         /** null se il testo non descrive un modello parametrico (NAM normale, "{}", JSON non valido). */
         fun parse(json: String): PnamInfo? {

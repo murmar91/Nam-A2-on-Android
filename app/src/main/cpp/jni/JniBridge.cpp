@@ -159,6 +159,63 @@ Java_org_nama2_android_NativeEngine_nativeSetChainOrder(JNIEnv* env, jobject, ji
     return eng().setChainOrder(b, engine::kNumBlocks) ? JNI_TRUE : JNI_FALSE;
 }
 
+/** Split (7z31): la fila con i blocchi dei due esemplari e i segnaposti 40 (split), 41 (inizio del lato destro), 42 (mixer),
+ *  in quest'ordine. false = fila non valida. */
+JNIEXPORT jboolean JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetChainTopology(JNIEnv* env, jobject, jintArray items, jboolean split) {
+    if (items == nullptr) return JNI_FALSE;
+    constexpr int kMax = engine::EffectChain::kTopoSize;
+    const jsize n = env->GetArrayLength(items);
+    if (n != kMax) return JNI_FALSE;
+    jint v[kMax];
+    env->GetIntArrayRegion(items, 0, n, v);
+    int b[kMax];
+    for (int i = 0; i < kMax; ++i) b[i] = static_cast<int>(v[i]);
+    return eng().setChainTopology(b, kMax, split == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+}
+
+/** Pad del secondo esemplare (inst 1) o del primo (inst 0): comandi e «sulla Board», come nativePadCommand/nativeSetPadOnBoard. */
+JNIEXPORT jboolean JNICALL
+Java_org_nama2_android_NativeEngine_nativePadCommandAt(JNIEnv*, jobject, jint inst, jint cmd) {
+    return eng().padCommand(static_cast<int>(inst), static_cast<int>(cmd)) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetPadOnBoardAt(JNIEnv*, jobject, jint inst, jboolean onBoard) {
+    eng().setPadOnBoard(static_cast<int>(inst), onBoard == JNI_TRUE);
+}
+
+/** Hold del Delay dell'esemplare inst (lock-free). */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetDelayHoldAt(JNIEnv*, jobject, jint inst, jboolean on, jboolean elastic) {
+    eng().setDelayHold(static_cast<int>(inst), on == JNI_TRUE, elastic == JNI_TRUE);
+}
+
+/** Pedale NAM parametrico dell'esemplare inst: come nativeLoadPedal/ClearPedal/PedalInfo/SetPedalSize. */
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeLoadPedalAt(JNIEnv* env, jobject, jint inst, jbyteArray data) {
+    if (data == nullptr) return toJ(env, "File vuoto");
+    const jsize len = env->GetArrayLength(data);
+    std::string json(static_cast<size_t>(len), '\0');
+    env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte*>(json.data()));
+    return toJ(env, eng().loadPedal(static_cast<int>(inst), json));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_nama2_android_NativeEngine_nativeClearPedalAt(JNIEnv*, jobject, jint inst) {
+    return eng().clearPedal(static_cast<int>(inst)) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativePedalInfoAt(JNIEnv* env, jobject, jint inst) {
+    return toJ(env, eng().pedalInfoJson(static_cast<int>(inst)));
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSetPedalSizeAt(JNIEnv*, jobject, jint inst, jfloat size) {
+    eng().setPedalSize(static_cast<int>(inst), size);
+}
+
 JNIEXPORT jstring JNICALL
 Java_org_nama2_android_NativeEngine_nativeLoadModel(JNIEnv* env, jobject, jint slot, jbyteArray data) {
     if (data == nullptr) return toJ(env, "File vuoto");

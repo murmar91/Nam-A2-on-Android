@@ -122,12 +122,12 @@ fun AmpScreen(
             Column(
                 Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) { slotChips(); modelCard(); normalize(); NamLinkPanel(host) }
+            ) { slotChips(); modelCard(); normalize(); if (!host.topology.split) NamLinkPanel(host) }
             Box(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) { knobs() }
         }
     } else {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            slotChips(); modelCard(); knobs(); normalize(); NamLinkPanel(host)
+            slotChips(); modelCard(); knobs(); normalize(); if (!host.topology.split) NamLinkPanel(host)
         }
     }
 }

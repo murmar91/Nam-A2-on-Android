@@ -51,7 +51,7 @@ Gli effetti sono tutti scritti da zero per questa app.
 | **Drive** | Overdrive, Distortion, Fuzz, Tube e Tape. L'overdrive è trasparente: alzando il gain cresce la saturazione, ma il timbro resta il tuo. |
 | **Pedale NAM** | Un pedale catturato con NAM «parametrico», con le sue manopole vere. |
 | **EQ** | Tre bande, oppure parametrico con la curva disegnata sullo schermo. |
-| **Pad** | Congela la nota che stai suonando, senza l'attacco, e la tiene come un tappeto sotto quello che suoni dopo. Puoi sovrapporre fino a 8 strati, tenerla solo finché premi o farla congelare da sola a ogni nota nuova. |
+| **Pad** | Tiene la nota che stai suonando, senza l'attacco, e la tiene come un tappeto sotto quello che suoni dopo. Puoi sovrapporre fino a 8 strati, tenerla solo finché premi o farla tenere da sola a ogni nota nuova. |
 | **Phaser** | 4, 6, 8 o 12 stadi, stereo. |
 | **Chorus** | Chorus stereo, Ensemble a tre voci e Vibrato. |
 | **Tremolo** | Classic, Harmonic (più morbido, vintage) e Pan, con sette forme d'onda e la velocità a tempo con il tap. |
@@ -248,7 +248,7 @@ Nam-A2-on-Android/
             ├── dsp/                   NoiseGate, Compressor, Boost, Drive (+Oversampler), Equalizer,
             │                          Chorus, Phaser, PitchShifter, Octaver + PolyOctave (banco di filtri del modo Poly),
             │                          Delay, Reverb, Convolver + IrLoader (IR), Rotary (Leslie),
-            │                          Pad (freeze spettrale) + RealFft
+            │                          Pad (sustain spettrale) + RealFft
             ├── player/                BackingPlayer (trasporto, loop, stretch), TrackBuffer, SincResampler
             ├── tuner/Tuner.*          accordatore cromatico: ring buffer lock-free, YIN, fondamentale nello spettro
             ├── rec/                   Recorder (code lock-free + WAV), SessionPlayer (tracce da disco), LatencyProbe, Renderer

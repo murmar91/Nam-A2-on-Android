@@ -2,6 +2,8 @@ package org.nama2.android.rig
 
 import org.nama2.android.Block
 import org.nama2.android.Param
+import org.nama2.android.R
+import org.nama2.android.T
 
 /**
  * Un blocco della pedalboard: nome, interruttore e parametri che gli appartengono
@@ -9,7 +11,8 @@ import org.nama2.android.Param
  */
 class BlockDef(
     val id: Int,
-    val name: String,
+    /** Nome fisso; se [nameRes] non è 0 il nome viene dalle stringhe (tradotto). */
+    val label: String,
     val onParam: Int,
     val params: List<Int>,
     /** Parametro "tipo" con valori ricordati per ogni tipo (saturazioni), altrimenti null. */
@@ -17,7 +20,11 @@ class BlockDef(
     val stereo: Boolean = false,
     /** Il blocco lascia il segnale com'è (mono resta mono, stereo resta stereo): l'IR libera. */
     val keepsStereo: Boolean = false,
+    val nameRes: Int = 0,
+    /** Aggiunto al nome: « 2» nei secondi esemplari. */
+    val suffix: String = "",
 ) {
+    val name: String get() = (if (nameRes != 0) T.s(nameRes) else label) + suffix
     val isNam: Boolean get() = Block.isNam(id)
 }
 
@@ -50,7 +57,7 @@ object Blocks {
             stereo = true,
         ),
         BlockDef(Block.IR, "IR", Param.IR_FX_ON, listOf(Param.IR_FX_ON, Param.IR_FX_MIX, Param.IR_FX_LEVEL_DB, Param.IR_FX_LEN), keepsStereo = true),
-        BlockDef(Block.PNAM, "Pedale NAM", Param.PNAM_FX_ON, listOf(Param.PNAM_FX_ON, Param.PNAM_FX_IN_DB, Param.PNAM_FX_OUT_DB) + pnamCtl(2)),
+        BlockDef(Block.PNAM, "NAM parametrico", Param.PNAM_FX_ON, listOf(Param.PNAM_FX_ON, Param.PNAM_FX_IN_DB, Param.PNAM_FX_OUT_DB) + pnamCtl(2), nameRes = R.string.block_pnam),
         // mono se non serve il secondo canale (Classic/Harmonic con L/R in fase), stereo con l'auto-pan: lascia com'è
         BlockDef(Block.TREMOLO, "Tremolo", Param.TREMOLO_ON, range(Param.TREMOLO_ON, Param.TREMOLO_STEREO), keepsStereo = true),
         BlockDef(Block.WAH, "Wah", Param.WAH_ON, range(Param.WAH_ON, Param.WAH_MIX) + Param.WAH_VOICE),
@@ -58,7 +65,7 @@ object Blocks {
         // un ingresso, due microfoni: acceso rende stereo (un segnale stereo davanti si somma)
         BlockDef(Block.ROTARY, "Rotary", Param.ROTARY_ON, range(Param.ROTARY_ON, Param.ROTARY_BALANCE) + Param.ROTARY_MIX, stereo = true),
         // freeze alla Deep Freeze: il pulito passa com'è (anche stereo), il congelato è mono uguale sui due canali
-        BlockDef(Block.PAD, "Pad", Param.PAD_ON, range(Param.PAD_ON, Param.PAD_TONE), keepsStereo = true),
+        BlockDef(Block.PAD, "Pad", Param.PAD_ON, range(Param.PAD_ON, Param.PAD_TONE) + Param.PAD_SOLO, keepsStereo = true),
     )
 
     init {
@@ -66,7 +73,62 @@ object Blocks {
         check(Block.isValid(Block.DEFAULT_ORDER)) { "Block.DEFAULT_ORDER deve contenere ogni blocco una volta" }
     }
 
-    fun def(id: Int): BlockDef = all[id]
+    /**
+     * Secondi esemplari degli effetti (split, 7z31): blocchi [Block.B2_BASE]…, nell'ordine di [Block.FX_KINDS], con i parametri
+     * del secondo esemplare ([Param.fx2]) e il nome del primo seguito da «2».
+     */
+    val second: List<BlockDef> = Block.FX_KINDS.mapIndexed { i, k ->
+        val d = all[k]
+        BlockDef(
+            id = Block.B2_BASE + i, label = d.label, nameRes = d.nameRes, suffix = " 2", onParam = Param.fx2(d.onParam), params = d.params.map { Param.fx2(it) },
+            typeParam = d.typeParam?.let { Param.fx2(it) }, stereo = d.stereo, keepsStereo = d.keepsStereo,
+        )
+    }
+
+    /** Secondi esemplari che l'interfaccia offre: tutti (blocchi [Block.B2_BASE] until [Block.ALL]). */
+    val SECOND_READY: List<Int> = Block.FX_KINDS.map { Block.secondOf(it) }
+
+    /**
+     * Lettera con cui un effetto si presenta (7z33): con lo split acceso, quello che sta in un ramo porta la lettera del ramo
+     * (« L», « R»); fuori dai rami il secondo esemplare resta « 2» e il primo senza niente. I NAM e il resto non cambiano.
+     */
+    fun suffix(b: Int, t: Topology): String {
+        if (Block.kindOf(b) !in Block.FX_KINDS) return ""
+        if (t.split) when (t.sectionOf(b)) {
+            Topology.LEFT -> return " L"
+            Topology.RIGHT -> return " R"
+        }
+        return if (Block.instOf(b) == 1) " 2" else ""
+    }
+
+    /** Nome del blocco [b] com'è mostrato con la fila [t]: «Reverb L», «Delay R»… */
+    fun shownName(b: Int, t: Topology): String = def(Block.kindOf(b)).name + suffix(b, t)
+
+    /** Un effetto da offrire nell'elenco dei pedali da aggiungere: [block] da mettere in fondo al ramo [section]. */
+    class Counterpart(val block: Int, val section: Int)
+
+    /**
+     * Pedali da aggiungere (7z33): per ogni effetto già presente in un solo esemplare, l'altro, nel ramo opposto: c'è il
+     * Riverbero nel ramo L → «Reverb R»; c'è il Pad nel ramo R → «Pad L». Se quello presente non sta in un ramo, il secondo
+     * esemplare va a destra e il primo a sinistra. Se nessuno dei due è presente si offre il secondo, a destra. A split spento
+     * solo i secondi esemplari mancanti (vanno dopo il primo).
+     */
+    fun counterparts(t: Topology, present: (Int) -> Boolean): List<Counterpart> = Block.FX_KINDS.mapNotNull { k ->
+        val a = k
+        val b = Block.secondOf(k)
+        val pa = present(a)
+        val pb = present(b)
+        when {
+            pa && pb -> null
+            !t.split -> if (pb) null else Counterpart(b, Topology.RIGHT)
+            pa -> Counterpart(b, if (t.sectionOf(a) == Topology.LEFT) Topology.RIGHT else if (t.sectionOf(a) == Topology.RIGHT) Topology.LEFT else Topology.RIGHT)
+            pb -> Counterpart(a, if (t.sectionOf(b) == Topology.RIGHT) Topology.LEFT else if (t.sectionOf(b) == Topology.LEFT) Topology.RIGHT else Topology.LEFT)
+            else -> Counterpart(b, Topology.RIGHT)
+        }
+    }
+
+    /** Definizione del blocco [id]: primo esemplare (0 until [Block.COUNT]) o secondo ([Block.B2_BASE] until [Block.ALL]). */
+    fun def(id: Int): BlockDef = if (id < Block.COUNT) all[id] else second[id - Block.B2_BASE]
 
     /** Parametri della pedalboard che non appartengono a un singolo blocco: collegamento dei due NAM. */
     val BOARD_EXTRA = listOf(Param.AMP_ROUTING, Param.AMP_PARALLEL_BLEND)
@@ -74,8 +136,13 @@ object Blocks {
     /** Solo nei preset globali: ingresso, uscita, normalizzazione dei modelli. */
     val GLOBAL_ONLY = listOf(Param.INPUT_GAIN_DB, Param.MASTER_DB, Param.AMP_NORMALIZE)
 
-    /** Tutti i parametri di una pedalboard (blocchi + collegamento NAM). */
-    val BOARD_PARAMS: List<Int> = all.flatMap { it.params } + BOARD_EXTRA
+    /** Split (7z31): mixer dei due lati e secondi esemplari degli effetti. Stanno nei preset come gli altri parametri: quelli
+     *  salvati prima non li hanno e li riportano ai default (secondi esemplari spenti, suono invariato). */
+    val SPLIT_PARAMS: List<Int> = (Param.SPLIT_LEVEL_L..Param.SPLIT_PAN_R).toList() + (Param.FX2_BASE until Param.FX2_END).toList() +
+        Param.FX_EXTRA.map { Param.fx2(it) }
+
+    /** Tutti i parametri di una pedalboard (blocchi + collegamento NAM + split). */
+    val BOARD_PARAMS: List<Int> = all.flatMap { it.params } + BOARD_EXTRA + SPLIT_PARAMS
 
     /** Due NAM affiancati nell'ordine (serie/parallelo disponibili)? */
     fun namAdjacent(order: List<Int>): Boolean {

@@ -67,6 +67,7 @@ import org.nama2.android.tone.LibKind
 import org.nama2.android.tone.Library
 import org.nama2.android.rig.PresetKind
 import org.nama2.android.rig.PresetStore
+import org.nama2.android.rig.Topology
 import org.nama2.android.rig.Rig
 import org.nama2.android.rig.RigHost
 import org.nama2.android.rig.SceneSet
@@ -75,6 +76,7 @@ import org.nama2.android.ui.KnobMath
 import org.nama2.android.ui.NamApp
 import org.nama2.android.ui.Skin
 import org.nama2.android.ui.PlayerHost
+import org.nama2.android.ui.isBlockPresent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -110,10 +112,16 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     private lateinit var audioManager: AudioManager
     override val irFx = SlotState()
     override val pnamFx = SlotState()
+    /** Secondi esemplari dello split (7z31): IR libera 2 ([IR_FX2_SLOT]) e pedale NAM 2 ([PNAM_FX2_SLOT]). */
+    override val irFx2 = SlotState()
+    override val pnamFx2 = SlotState()
     /** Stato del modello dello slot: 0..1 = NAM 1/2, [PNAM_FX_SLOT] = pedale parametrico. */
-    private fun modelState(slot: Int): SlotState = if (slot == PNAM_FX_SLOT) pnamFx else slots[slot]
+    private fun modelState(slot: Int): SlotState = when (slot) { PNAM_FX_SLOT -> pnamFx; PNAM_FX2_SLOT -> pnamFx2; else -> slots[slot] }
+    private fun isPedalSlot(slot: Int) = slot == PNAM_FX_SLOT || slot == PNAM_FX2_SLOT
+    /** Esemplare del pedale NAM nel motore (0 primo, 1 secondo). */
+    private fun pedalInst(slot: Int) = if (slot == PNAM_FX2_SLOT) 1 else 0
     /** Stato della IR dell'indice dato: 0..1 dopo i modelli, [IR_FX_SLOT] = IR libera. */
-    private fun irState(slot: Int): SlotState = if (slot == IR_FX_SLOT) irFx else slots[slot]
+    private fun irState(slot: Int): SlotState = when (slot) { IR_FX_SLOT -> irFx; IR_FX2_SLOT -> irFx2; else -> slots[slot] }
     private lateinit var prefs: SharedPreferences
 
     // ------------------------------- stato dell'interfaccia -------------------------------
@@ -136,6 +144,15 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     private var applyingSet = false
     /** Letture di fila con l'hold acceso nell'interfaccia e spento nel motore (riavvio, coda finita). */
     private var holdZeroPolls = 0
+    /** Hold del Delay 2 (split, 7z31): stesso tasto Auto; i parametri di preset e scene entrano subito (niente attesa). */
+    override val delayHold2: Boolean get() = hold2Active
+    private var hold2Active by mutableStateOf(false)
+    private val holdKey2 = HoldKey()
+    private var hold2ZeroPolls = 0
+    private val PAD2_ON = Param.fx2(Param.PAD_ON)
+    private val PAD2_MODE = Param.fx2(Param.PAD_MODE)
+    private val PAD2_SOLO = Param.fx2(Param.PAD_SOLO)
+    private val DELAY2_ON = Param.fx2(Param.DELAY_ON)
     override var stats by mutableStateOf(FloatArray(Stat.COUNT))
     override var inLevel by mutableFloatStateOf(0f)
     override var outLevel by mutableFloatStateOf(0f)
@@ -199,7 +216,11 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     private var pendingRestart: Job? = null
     override var skin by mutableStateOf(Skin.CLASSIC_M)
     override var easy by mutableStateOf(false)
-    override var chainOrder by mutableStateOf(Block.DEFAULT_ORDER)
+    /** Split (7z31): la fila della catena (secondi esemplari e segnaposti compresi) e l'interruttore dello split. */
+    override var topology by mutableStateOf(Topology.DEFAULT)
+        private set
+    /** I 18 blocchi del primo esemplare in ordine di fila: le schermate che conoscono solo quelli, i preset di prima. */
+    override val chainOrder: List<Int> get() = topology.order18
     /** Blocchi tolti dalla catena con un tocco in Riordina: spenti e non mostrati nella Board. */
     private var hiddenState by mutableStateOf<Set<Int>>(emptySet())
     override var hiddenBlocks: Set<Int>
@@ -208,6 +229,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             hiddenState = v
             // il Pad sulla Board ascolta anche da spento (FREEZE congela l'istante appena suonato); fuori, zero CPU
             NativeEngine.nativeSetPadOnBoard(Block.PAD !in v)
+            NativeEngine.nativeSetPadOnBoardAt(1, Block.secondOf(Block.PAD) !in v) // Pad 2 dello split (7z31)
         }
     /** Pedali grandi e scene della modalità Live. */
     override val live: org.nama2.android.rig.LiveSetup by lazy {
@@ -260,6 +282,19 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             override fun padMode() = Math.round(params[Param.PAD_MODE]).coerceIn(0, 2)
         })
     }
+    /** Il FREEZE del Pad 2 (split, 7z31): la stessa logica del primo, sul secondo esemplare. */
+    private val padLogic2 by lazy {
+        PadLogic(object : PadTarget {
+            override fun padCommand(cmd: Int) { NativeEngine.nativePadCommandAt(1, cmd) }
+            override fun padIsOn() = params[Param.fx2(Param.PAD_ON)] > 0.5f
+            override fun setPadOn(on: Boolean) {
+                padSwitching = true
+                try { rig.setParam(Param.fx2(Param.PAD_ON), if (on) 1f else 0f) } finally { padSwitching = false }
+            }
+            override fun padMode() = Math.round(params[Param.fx2(Param.PAD_MODE)]).coerceIn(0, 2)
+        })
+    }
+    private fun padLogicAt(inst: Int) = if (inst == 0) padLogic else padLogic2
 
     private val presetStore by lazy { PresetStore(File(filesDir, "presets")) }
 
@@ -299,6 +334,16 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         override fun padRelease(nowMs: Long) = asMidi { this@MainActivity.padRelease(nowMs) }
         override fun padClear() = asMidi { this@MainActivity.padClear() }
         override fun padUndo() = asMidi { this@MainActivity.padUndo() }
+        // split (7z31): le azioni con stato verso l'esemplare scelto nell'assegnazione
+        override fun padPressAt(inst: Int, nowMs: Long, hasRelease: Boolean) = asMidi { this@MainActivity.padPressAt(inst, nowMs, hasRelease) }
+        override fun padReleaseAt(inst: Int, nowMs: Long) = asMidi { this@MainActivity.padReleaseAt(inst, nowMs) }
+        override fun padClearAt(inst: Int) = asMidi { this@MainActivity.padClearAt(inst) }
+        override fun padUndoAt(inst: Int) = asMidi { this@MainActivity.padUndoAt(inst) }
+        override fun delayHoldOnAt(inst: Int): Boolean = this@MainActivity.delayHoldOnAt(inst)
+        override fun setDelayHoldAt(inst: Int, on: Boolean) = asMidi { this@MainActivity.setDelayHoldAt(inst, on) }
+        override fun tapTempoAt(inst: Int) = asMidi { this@MainActivity.tapTempoAt(inst) }
+        override fun toggleRotarySpeedAt(inst: Int) = asMidi { this@MainActivity.toggleRotarySpeedAt(inst) }
+        override fun setRotaryFastAt(inst: Int, fast: Boolean) = asMidi { this@MainActivity.setRotaryFastAt(inst, fast) }
     }
 
     override val player: PlayerController by lazy {
@@ -614,14 +659,20 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         // pedaliera della vista Performance
         perf.load(prefs.getString("perf_setup", null))
         pushPerf()
-        chainOrder = Blocks.parseOrder(prefs.getString("chain_order", null)) ?: Block.DEFAULT_ORDER
-        NativeEngine.nativeSetChainOrder(chainOrder.toIntArray())
+        // fila dello split (7z31); prima c'era solo l'ordine dei 18 blocchi: secondi esemplari in fondo, split spento
+        // (se l'ordine salvato non è quello della fila, per esempio dopo il ripristino di un backup di prima, vale l'ordine)
+        val savedOrder = Blocks.parseOrder(prefs.getString("chain_order", null)) ?: Block.DEFAULT_ORDER
+        topology = Topology.parse(prefs.getString("chain_topo", null), prefs.getBoolean("split_on", false))
+            ?.takeIf { it.order18 == savedOrder } ?: Topology.fromOrder(savedOrder)
+        NativeEngine.nativeSetChainTopology(topology.items.toIntArray(), topology.split)
         // prima volta con questa versione: visibili i blocchi di base, più quelli già accesi. I blocchi nati dopo l'elenco
         // salvato (il Pad, 2/12) restano fuori dalla Board, come in un'app appena installata: si aggiungono dalla vista Setup
         // (il Pad sulla Board ascolta di continuo e in Live mostra la barra FREEZE)
-        val knownBlocks = prefs.getInt("hidden_blocks_count", Block.PAD).coerceIn(0, Block.COUNT)
-        hiddenBlocks = prefs.getString("hidden_blocks", null)?.let { t -> t.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 0 until Block.COUNT }.toSet() + (knownBlocks until Block.COUNT) }
-            ?: (0 until Block.COUNT).filter { it !in org.nama2.android.rig.LiveSetup.DEFAULT_PRESENT && params[Blocks.def(it).onParam] <= 0.5f }.toSet()
+        // i secondi esemplari dello split (7z31) nascono fuori dalla Board, salvo quelli già accesi
+        val knownBlocks = prefs.getInt("hidden_blocks_count", Block.PAD).coerceIn(0, Block.ALL)
+        hiddenBlocks = prefs.getString("hidden_blocks", null)?.let { t -> t.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 0 until Block.ALL }.toSet() + (knownBlocks until Block.ALL) }
+            ?: ((0 until Block.COUNT).filter { it !in org.nama2.android.rig.LiveSetup.DEFAULT_PRESENT && params[Blocks.def(it).onParam] <= 0.5f } +
+                (Block.B2_BASE until Block.ALL).filter { params[Blocks.def(it).onParam] <= 0.5f }).toSet()
         saveHiddenBlocks()
         activeGlobalId = prefs.getString("active_global", null)
         prefs.edit().remove("active_board").apply()
@@ -631,6 +682,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         sampleRatePref = prefs.getInt("sample_rate_pref", 0)
         inputChannel = prefs.getInt("input_channel", 0)
         pnamFx.full = prefs.getBoolean("slot_full_$PNAM_FX_SLOT", false)
+        pnamFx2.full = prefs.getBoolean("slot_full_$PNAM_FX2_SLOT", false)
         slots.forEachIndexed { i, s -> s.full = prefs.getBoolean("slot_full_$i", false) } // default A2-Lite: bassa CPU e latenza
         // fuori dal thread principale: aspetta il motore, che potrebbe essere occupato (Activity ricreata durante un avvio)
         slots.forEachIndexed { i, s -> val v = if (s.full) 1f else 0f; EngineCommands.queue.submit("dimensione modello ${i + 1}", op = { NativeEngine.nativeSetModelSize(i, v) }) }
@@ -649,11 +701,13 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
 
         // Ricarica i modelli usati l'ultima volta
         prefs.getString("model_uri_$PNAM_FX_SLOT", null)?.let { loadModelFromUri(PNAM_FX_SLOT, Uri.parse(it), persist = false) }
+        prefs.getString("model_uri_$PNAM_FX2_SLOT", null)?.let { loadModelFromUri(PNAM_FX2_SLOT, Uri.parse(it), persist = false) }
         for (slot in 0..1) {
             prefs.getString("model_uri_$slot", null)?.let { loadModelFromUri(slot, Uri.parse(it), persist = false) }
             prefs.getString("ir_uri_$slot", null)?.let { loadIrFromUri(slot, Uri.parse(it), persist = false) }
         }
         prefs.getString("ir_uri_$IR_FX_SLOT", null)?.let { loadIrFromUri(IR_FX_SLOT, Uri.parse(it), persist = false) }
+        prefs.getString("ir_uri_$IR_FX2_SLOT", null)?.let { loadIrFromUri(IR_FX2_SLOT, Uri.parse(it), persist = false) }
 
         player.poll() // crea il player (ricarica l'ultimo brano) e legge lo stato iniziale
         midi.start(canUseBluetooth = hasBluetoothPermission()) // controller USB + ultimo Bluetooth
@@ -700,6 +754,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         e.putString("type_mem", MiniJson.write(rig.memoriesJson()))
         e.putString("scenes_work", scenes.workJson())
         e.putString("chain_order", Blocks.formatOrder(chainOrder))
+        e.putString("chain_topo", topology.format()).putBoolean("split_on", topology.split)
         e.putBoolean("min_latency", minLatency).putInt("buffer_bursts", bufferBursts).putBoolean("buffer_auto", bufferAuto)
             .putInt("input_channel", inputChannel).apply()
     }
@@ -755,6 +810,14 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
                 hs == 3 -> endDelayHoldFromEngine(refused = true)
                 hs == 0 && (!running || ++holdZeroPolls >= 3) -> endDelayHoldFromEngine(refused = false)
                 hs != 0 -> holdZeroPolls = 0
+            }
+        }
+        if (hold2Active) {
+            val hs = buf[Stat.DELAY_HOLD2].toInt()
+            when {
+                hs == 3 -> endDelayHold2FromEngine(refused = true)
+                hs == 0 && (!running || ++hold2ZeroPolls >= 3) -> endDelayHold2FromEngine(refused = false)
+                hs != 0 -> hold2ZeroPolls = 0
             }
         }
         if (running) {
@@ -937,6 +1000,14 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     override fun setParam(id: Int, value: Float) {
         if (id == Param.DELAY_ON && value <= 0.5f && delayHold && !applyingSet) setDelayHold(false)
         if (id == Param.PAD_ON && value <= 0.5f && params[Param.PAD_ON] > 0.5f) padLogic.onManualSwitch(false)
+        // i secondi esemplari dello split (7z31): Pad 2 spento a mano, Delay 2 spento durante l'hold
+        if (id == PAD2_ON && value <= 0.5f && params[PAD2_ON] > 0.5f) padLogic2.onManualSwitch(false)
+        if (id == DELAY2_ON && value <= 0.5f && hold2Active && !applyingSet) setDelayHold2(false)
+        // Solo pad e Auto si escludono (7z32): scegliendo Auto lo switch si spegne
+        if ((id == Param.PAD_MODE || id == PAD2_MODE) && Math.round(value) == org.nama2.android.pad.PadMode.AUTO) {
+            val solo = if (id == Param.PAD_MODE) Param.PAD_SOLO else PAD2_SOLO
+            if (params[solo] > 0.5f) setParam(solo, 0f)
+        }
         val was = userEdit
         userEdit = true
         try { rig.setParam(id, value) } finally { userEdit = was }
@@ -971,7 +1042,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
      */
     private fun applyIrLengths() {
         EngineCommands.queue.submit("lunghezza IR", onceKey = "ir_len", op = { NativeEngine.nativeApplyIrLengths() }) { r ->
-            if (r.getOrDefault(false)) for (slot in 0..IR_FX_SLOT) if (irState(slot).irName != null) refreshIrInfo(slot)
+            if (r.getOrDefault(false)) for (slot in 0..IR_FX2_SLOT) if (irState(slot).irName != null) refreshIrInfo(slot)
         }
     }
 
@@ -979,19 +1050,83 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
 
     override fun currentOrder(): List<Int> = chainOrder
 
+    /** Ordine dei 18 blocchi del primo esemplare: prende i loro posti nella fila (segnaposti e secondi esemplari restano fermi). */
     override fun applyOrder(order: List<Int>) {
         if (!Block.isValid(order)) return
-        chainOrder = order
-        NativeEngine.nativeSetChainOrder(order.toIntArray()) // dissolvenza di 5 ms nel motore: niente click
-        prefs.edit().putString("chain_order", Blocks.formatOrder(order)).apply()
+        if (order == chainOrder) return
+        applyTopology(topology.reorder(order) ?: Topology.fromOrder(order))
     }
+
+    override fun currentTopology(): Topology = topology
+
+    override fun applyTopology(t: Topology) {
+        if (t == topology) return
+        topology = t
+        NativeEngine.nativeSetChainTopology(t.items.toIntArray(), t.split) // dissolvenza di 5 ms nel motore: niente click
+        prefs.edit().putString("chain_topo", t.format()).putBoolean("split_on", t.split)
+            .putString("chain_order", Blocks.formatOrder(t.order18)).apply()
+    }
+
+    /** La prima accensione dispone i lati (split davanti al primo NAM, l'altro NAM a destra); dopo cambia solo l'interruttore. */
+    override fun setSplit(on: Boolean) {
+        if (on == topology.split) return
+        applyTopology(if (on) topology.switchedOn { b -> isBlockPresent(b) } else topology.withSplit(false))
+        message = T.s(if (on) R.string.split_on_msg else R.string.split_off_msg)
+    }
+
+    /** Un secondo esemplare entra nella Board: in fondo al lato destro con lo split acceso, altrimenti subito dopo il primo. */
+    override fun addSecond(block: Int, section: Int) {
+        if (block !in 0 until Block.ALL || Block.kindOf(block) !in Block.FX_KINDS) return
+        val t = topology
+        val placed = if (t.split) t.toSectionEnd(block, section) else if (block >= Block.B2_BASE) t.placeAfter(block, Block.kindOf(block)) else null
+        placed?.let { applyTopology(it) }
+        setBlockPresent(block, true)
+    }
+
+    /** «Copia su …»: le impostazioni dell'effetto [kind] dall'esemplare [from] all'altro (non l'interruttore, non il MIDI). */
+    override fun copyEffect(kind: Int, from: Int) {
+        val d = Blocks.def(kind)
+        val to = 1 - from
+        // prima il tipo (le saturazioni ricordano i valori per tipo), poi il resto: vincono i valori copiati
+        val ids = (d.params - d.onParam).sortedBy { if (it == d.typeParam) 0 else 1 }
+        val was = userEdit
+        userEdit = true
+        try { for (id in ids) rig.setParam(Param.fx(id, to), params[Param.fx(id, from)]) } finally { userEdit = was }
+        // IR libera e pedale NAM: anche il file (il pedale rimette i suoi valori dopo il caricamento: poi entrano quelli copiati)
+        when (kind) {
+            Block.IR -> {
+                val a = if (from == 0) IR_FX_SLOT else IR_FX2_SLOT
+                val b = if (from == 0) IR_FX2_SLOT else IR_FX_SLOT
+                val uri = prefs.getString("ir_uri_$a", null)
+                if (uri != null) loadIrFromUri(b, Uri.parse(uri), persist = true) else if (irState(b).irName != null) clearIr(b)
+            }
+            Block.PNAM -> {
+                val a = if (from == 0) PNAM_FX_SLOT else PNAM_FX2_SLOT
+                val b = if (from == 0) PNAM_FX2_SLOT else PNAM_FX_SLOT
+                val uri = prefs.getString("model_uri_$a", null)
+                if (uri != null) {
+                    pendingPedalCopy[b] = (0 until Param.PNAM_MAX_CONTROLS).map { params[Param.pnamControl(pedalControls(a), it)] }
+                    loadModelFromUri(b, Uri.parse(uri), persist = true)
+                } else if (modelState(b).fileName != null) clearSlot(b)
+            }
+        }
+        message = T.s(R.string.copied_to_0, Blocks.def(if (to == 0) kind else Block.secondOf(kind)).name)
+    }
+
+    /** Controlli del pedale NAM copiati con «Copia su…» mentre il file si carica: entrano dopo i valori di serie del file. */
+    private val pendingPedalCopy = HashMap<Int, List<Float>>()
+
+    /** Istanza dei controlli (Param.pnamControl) del pedale NAM dello slot [slot]. */
+    private fun pedalControls(slot: Int) =
+        if (slot == PNAM_FX2_SLOT) org.nama2.android.rig.PnamInfo.PEDAL2_INSTANCE else org.nama2.android.rig.PnamInfo.PEDAL_INSTANCE
 
     override fun moveBlock(block: Int, delta: Int) = applyOrder(Blocks.move(chainOrder, block, delta))
 
-    override fun resetChainOrder() = applyOrder(Block.DEFAULT_ORDER)
+    /** «Ordine predefinito»: la catena di serie, split spento (i secondi esemplari restano dove sono sulla Board o fuori). */
+    override fun resetChainOrder() = applyTopology(Topology.DEFAULT)
 
     override fun setBlockPresent(block: Int, present: Boolean) {
-        if (block !in 0 until Block.COUNT) return
+        if (block !in 0 until Block.ALL) return
         hiddenBlocks = if (present) hiddenBlocks - block else hiddenBlocks + block
         if (!present) setParam(Blocks.def(block).onParam, 0f) // un blocco tolto non suona
         saveHiddenBlocks()
@@ -999,7 +1134,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
 
     /** Con l'elenco anche quanti blocchi esistevano: un aggiornamento che ne aggiunge uno nuovo lo lascia fuori dalla Board. */
     private fun saveHiddenBlocks() {
-        prefs.edit().putString("hidden_blocks", hiddenBlocks.sorted().joinToString(",")).putInt("hidden_blocks_count", Block.COUNT).apply()
+        prefs.edit().putString("hidden_blocks", hiddenBlocks.sorted().joinToString(",")).putInt("hidden_blocks_count", Block.ALL).apply()
     }
 
     override fun modelsSnapshot(): List<Map<String, Any?>> = (0..1).mapNotNull { slot ->
@@ -1009,6 +1144,8 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     } + listOfNotNull(
         // IR libera: voce con slot 2 e solo la parte IR
         prefs.getString("ir_uri_$IR_FX_SLOT", null)?.let { mapOf("slot" to IR_FX_SLOT, "irUri" to it, "irName" to irFx.irName) },
+        // IR libera 2 (split): slot 3
+        prefs.getString("ir_uri_$IR_FX2_SLOT", null)?.let { mapOf("slot" to IR_FX2_SLOT, "irUri" to it, "irName" to irFx2.irName) },
     )
 
     /**
@@ -1096,12 +1233,15 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
                 loadModelFromUri(slot, Uri.parse(uri), persist = true)
             }
         }
-        // IR libera del preset: caricata, cambiata o tolta
-        val fxUri = (models.firstOrNull { (it["slot"] as? Number)?.toInt() == IR_FX_SLOT }?.get("irUri") as? String)?.let { resolveUri(it) }
-        if (fxUri == null) {
-            if (irFx.irName != null) clearIr(IR_FX_SLOT)
-        } else if (fxUri != prefs.getString("ir_uri_$IR_FX_SLOT", null) || irFx.irName == null) {
-            loadIrFromUri(IR_FX_SLOT, Uri.parse(fxUri), persist = true)
+        // IR libere del preset (la 2 è quella dello split): caricate, cambiate o tolte
+        for (fxSlot in listOf(IR_FX_SLOT, IR_FX2_SLOT)) {
+            val st = irState(fxSlot)
+            val fxUri = (models.firstOrNull { (it["slot"] as? Number)?.toInt() == fxSlot }?.get("irUri") as? String)?.let { resolveUri(it) }
+            if (fxUri == null) {
+                if (st.irName != null) clearIr(fxSlot)
+            } else if (fxUri != prefs.getString("ir_uri_$fxSlot", null) || st.irName == null) {
+                loadIrFromUri(fxSlot, Uri.parse(fxUri), persist = true)
+            }
         }
     }
 
@@ -1122,6 +1262,26 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         presetsVersion++
         message = (if (old != null) T.s(R.string.updated) else T.s(R.string.saved)) + p.name +
             if (sc != null && sc.size > 1) T.s(R.string.with_scenes_0, sc.size) else ""
+    }
+
+    /** Preset di un effetto per il suo secondo esemplare (split): stessi preset del primo, valori nell'altro esemplare. */
+    override fun savePresetAt(inst: Int, kind: PresetKind, name: String, block: Int, replaceId: String?) {
+        if (inst == 0 || kind != PresetKind.EFFECT) return savePreset(kind, name, block, replaceId)
+        val old = replaceId?.let { presetStore.get(kind, it) }
+        val p = if (old != null) rig.capture(kind, old.name, block, old.id, inst = inst) else rig.capture(kind, name, block, inst = inst)
+        presetStore.save(p)
+        markActive(p)
+        presetsVersion++
+        message = (if (old != null) T.s(R.string.updated) else T.s(R.string.saved)) + p.name
+    }
+
+    override fun loadPresetAt(inst: Int, p: Preset) {
+        if (inst == 0 || p.kind != PresetKind.EFFECT) return loadPreset(p)
+        val was = userEdit
+        userEdit = true
+        try { applying { rig.apply(p, inst = inst) } } finally { userEdit = was }
+        markActive(p)
+        message = "${p.kind.label}: ${p.name}"
     }
 
     override fun loadPreset(p: Preset) {
@@ -1310,6 +1470,38 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         delayHoldElastic = on
         prefs.edit().putBoolean("delay_hold_elastic", on).apply()
         if (delayHold) NativeEngine.nativeSetDelayHold(true, on)
+        if (hold2Active) NativeEngine.nativeSetDelayHoldAt(1, true, on)
+    }
+
+    private fun setDelayHold2(on: Boolean) {
+        if (on == hold2Active) return
+        if (on && !running) { message = T.s(R.string.delay_hold_engine_off); holdKey2.reset(); return }
+        hold2Active = on
+        hold2ZeroPolls = 0
+        NativeEngine.nativeSetDelayHoldAt(1, on, delayHoldElastic)
+        AppLog.log("Delay 2 hold " + if (on) "acceso" else "spento")
+        message = T.s(if (on) R.string.delay_hold_on else R.string.delay_hold_off)
+        if (!on) holdKey2.reset()
+    }
+
+    private fun endDelayHold2FromEngine(refused: Boolean) {
+        hold2Active = false
+        hold2ZeroPolls = 0
+        NativeEngine.nativeSetDelayHoldAt(1, false, delayHoldElastic)
+        holdKey2.reset()
+        if (refused) message = T.s(R.string.delay_hold_nothing)
+    }
+
+    override fun delayHoldPressAt(inst: Int) {
+        if (inst == 0) return delayHoldPress()
+        val next = holdKey2.press(HoldMode.AUTO, hold2Active, SystemClock.uptimeMillis())
+        if (next != hold2Active) setDelayHold2(next)
+    }
+
+    override fun delayHoldReleaseAt(inst: Int) {
+        if (inst == 0) return delayHoldRelease()
+        val next = holdKey2.release(HoldMode.AUTO, hold2Active, SystemClock.uptimeMillis())
+        if (next != hold2Active) setDelayHold2(next)
     }
 
     /** Program Change non assegnati: nella pagina Scene della modalità Live scelgono la scena, altrimenti il preset. */
@@ -1353,6 +1545,17 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
 
     override fun setRotaryFast(fast: Boolean) = setParam(Param.ROTARY_SPEED, if (fast) 2f else 0f)
 
+    // split (7z31): Leslie, FREEZE e hold del secondo esemplare (azioni MIDI e Performance)
+    override fun toggleRotarySpeedAt(inst: Int) {
+        val id = Param.fx(Param.ROTARY_SPEED, inst)
+        setParam(id, Choices.rotaryToggled(Math.round(params[id])).toFloat())
+    }
+    override fun setRotaryFastAt(inst: Int, fast: Boolean) = setParam(Param.fx(Param.ROTARY_SPEED, inst), if (fast) 2f else 0f)
+    override fun padPressAt(inst: Int, nowMs: Long, hasRelease: Boolean) = padLogicAt(inst).press(nowMs, hasRelease)
+    override fun padReleaseAt(inst: Int, nowMs: Long) = padLogicAt(inst).release(nowMs)
+    override fun delayHoldOnAt(inst: Int): Boolean = if (inst == 0) delayHoldOn() else hold2Active
+    override fun setDelayHoldAt(inst: Int, on: Boolean) = if (inst == 0) setDelayHold(on) else setDelayHold2(on)
+
     // Pad: pulsante FREEZE dello schermo (sempre con il rilascio) e azioni MIDI
     override fun padPress() = padLogic.press(SystemClock.uptimeMillis(), hasRelease = true)
     override fun padRelease() = padLogic.release(SystemClock.uptimeMillis())
@@ -1360,6 +1563,10 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     override fun padRelease(nowMs: Long) = padLogic.release(nowMs)
     override fun padClear() = padLogic.clear()
     override fun padUndo() = padLogic.undo()
+    override fun padPressAt(inst: Int) = padLogicAt(inst).press(SystemClock.uptimeMillis(), hasRelease = true)
+    override fun padReleaseAt(inst: Int) = padLogicAt(inst).release(SystemClock.uptimeMillis())
+    override fun padClearAt(inst: Int) = padLogicAt(inst).clear()
+    override fun padUndoAt(inst: Int) = padLogicAt(inst).undo()
 
     override fun togglePower() { if (running) stopEngine() else startEngine() }
 
@@ -1445,7 +1652,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             val file = withContext(Dispatchers.IO) {
                 runCatching {
                     // le catture scaricate per il pedale parametrico finiscono anche nella categoria «Pedali»
-                    library.save(LibKind.MODEL, fileName, bytes, categories = if (slot == PNAM_FX_SLOT) categories + org.nama2.android.tone.LibCategory.PEDAL else categories, image = image)
+                    library.save(LibKind.MODEL, fileName, bytes, categories = if (isPedalSlot(slot)) categories + org.nama2.android.tone.LibCategory.PEDAL else categories, image = image)
                 }.getOrNull()
             }
             if (file == null) { message = T.s(R.string.couldnt_save_downloaded_model); return@launch }
@@ -1476,7 +1683,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) { runCatching { library.save(LibKind.IR, fileName, bytes, categories = categories, image = image) }.getOrNull() }
             if (file == null) { message = T.s(R.string.couldnt_save_downloaded_model); return@launch }
-            if (slot != IR_FX_SLOT && slots[slot].fileName == null) { message = T.s(R.string.ir_saved_library_load_model_first); return@launch }
+            if (slot < IR_FX_SLOT && slots[slot].fileName == null) { message = T.s(R.string.ir_saved_library_load_model_first); return@launch }
             loadIrFromUri(slot, Uri.fromFile(file), persist = true)
         }
     }
@@ -1861,6 +2068,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) // niente standby mentre si suona
                 for (s in 0..1) { refreshSlotInfo(s); if (slots[s].irName != null) refreshIrInfo(s) } // la frequenza effettiva può essere cambiata
                 if (irFx.irName != null) refreshIrInfo(IR_FX_SLOT)
+                if (irFx2.irName != null) refreshIrInfo(IR_FX2_SLOT)
                 pushBufferBursts() // una scelta fatta mentre l'avvio era in corso
             } else {
                 // Rapporto completo (tentativi + dati della scheda) in una finestra copiabile
@@ -2275,7 +2483,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
 
     private fun loadModelFromUri(slot: Int, uri: Uri, persist: Boolean) {
         val s = modelState(slot)
-        val isPedal = slot == PNAM_FX_SLOT
+        val isPedal = isPedalSlot(slot)
         s.loading = true
         lifecycleScope.launch {
             var kept: Uri? = null // copia nella libreria dell'app, se il file veniva da fuori
@@ -2285,7 +2493,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
                         ?: return@withContext T.s(R.string.cant_open_file)
                     if (bytes.size > 64 * 1024 * 1024) return@withContext T.s(R.string.file_too_large_be_nam)
                     EngineText.localize(EngineCommands.queue.await(if (isPedal) "carica pedale NAM" else "carica modello ${slot + 1}") {
-                        if (isPedal) NativeEngine.nativeLoadPedal(bytes) else NativeEngine.nativeLoadModel(slot, bytes)
+                        if (isPedal) NativeEngine.nativeLoadPedalAt(pedalInst(slot), bytes) else NativeEngine.nativeLoadModel(slot, bytes)
                     }).also { // parse + costruzione rete + prewarm (fuori dal thread audio)
                         if (it.isEmpty()) kept = keepCopy(LibKind.MODEL, uri, bytes)
                     }
@@ -2302,7 +2510,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
                     prefs.edit().putString("model_uri_$slot", stored.toString()).apply()
                 }
                 s.fileName = displayName(stored)
-                if (isPedal && s.full) EngineCommands.queue.submit("dimensione pedale NAM", op = { NativeEngine.nativeSetPedalSize(1f) })
+                if (isPedal && s.full) EngineCommands.queue.submit("dimensione pedale NAM", op = { NativeEngine.nativeSetPedalSizeAt(pedalInst(slot), 1f) })
                 refreshSlotInfo(slot)
             } else {
                 message = if (isPedal) T.s(R.string.nam_pedal_error, error) else T.s(R.string.slot_0_1, slot + 1, error)
@@ -2313,7 +2521,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
 
     override fun clearSlot(slot: Int) {
         lifecycleScope.launch {
-            EngineCommands.queue.await("svuota modello ${slot + 1}") { if (slot == PNAM_FX_SLOT) NativeEngine.nativeClearPedal() else NativeEngine.nativeClearModel(slot) }
+            EngineCommands.queue.await("svuota modello ${slot + 1}") { if (isPedalSlot(slot)) NativeEngine.nativeClearPedalAt(pedalInst(slot)) else NativeEngine.nativeClearModel(slot) }
             prefs.edit().remove("model_uri_$slot").apply()
             modelState(slot).apply { fileName = null; info = ""; slimmable = false; pnam = null }
         }
@@ -2327,7 +2535,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         // Il cambio Lite/Full ri-prepara la sotto-rete: si fa fuori dal main thread
         val v = if (full) 1f else 0f
         EngineCommands.queue.submit("dimensione modello ${slot + 1}", op = {
-            if (slot == PNAM_FX_SLOT) NativeEngine.nativeSetPedalSize(v) else NativeEngine.nativeSetModelSize(slot, v)
+            if (isPedalSlot(slot)) NativeEngine.nativeSetPedalSizeAt(pedalInst(slot), v) else NativeEngine.nativeSetModelSize(slot, v)
         })
     }
 
@@ -2363,7 +2571,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
                 s.irName = displayName(stored)
                 refreshIrInfo(slot)
             } else {
-                message = if (slot == IR_FX_SLOT) T.s(R.string.ir_pedal_0, error) else T.s(R.string.ir_for_model_0_1, slot + 1, error)
+                message = if (slot >= IR_FX_SLOT) T.s(R.string.ir_pedal_0, error) else T.s(R.string.ir_for_model_0_1, slot + 1, error)
                 if (!persist) prefs.edit().remove("ir_uri_$slot").apply()
             }
         }
@@ -2410,14 +2618,16 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     private fun refreshSlotInfo(slot: Int) {
         lifecycleScope.launch {
             val json = EngineCommands.queue.await("info modello ${slot + 1}") {
-                if (slot == PNAM_FX_SLOT) NativeEngine.nativePedalInfo() else NativeEngine.nativeModelInfo(slot)
+                if (isPedalSlot(slot)) NativeEngine.nativePedalInfoAt(pedalInst(slot)) else NativeEngine.nativeModelInfo(slot)
             }
             val o = runCatching { JSONObject(json) }.getOrNull() ?: return@launch
             val pn = org.nama2.android.rig.PnamInfo.parse(json)
             if (!o.has("architecture") && pn == null) return@launch
             val s = modelState(slot)
             s.pnam = pn
-            if (pn != null) applyPnamDefaults(if (slot == PNAM_FX_SLOT) org.nama2.android.rig.PnamInfo.PEDAL_INSTANCE else slot, pn)
+            if (pn != null) applyPnamDefaults(if (isPedalSlot(slot)) pedalControls(slot) else slot, pn)
+            // «Copia su…» del pedale NAM: i valori copiati vincono su quelli di serie del file appena caricato
+            pendingPedalCopy.remove(slot)?.let { v -> v.forEachIndexed { i, x -> setParamRaw(Param.pnamControl(pedalControls(slot), i), x) } }
             s.slimmable = o.optBoolean("slimmable") || (pn?.hasLite == true)
             val parts = mutableListOf<String>()
             o.optString("name").takeIf { it.isNotBlank() }?.let { parts += it }
@@ -2488,22 +2698,27 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     // ------------------------------------- tap tempo -------------------------------------
 
     /** Media degli ultimi intervalli (max 4); una pausa > 2 s ricomincia il conteggio. */
-    override fun tapTempo() {
+    override fun tapTempo() = tapTempoAt(0)
+
+    /** Tap del Delay dell'esemplare [inst] (0 primo, 1 secondo: split, 7z31). */
+    override fun tapTempoAt(inst: Int) {
         val now = SystemClock.uptimeMillis()
         if (tapTimes.isNotEmpty() && now - tapTimes.last() > 2000) tapTimes.clear()
         tapTimes.add(now)
         if (tapTimes.size > 5) tapTimes.removeAt(0)
         if (tapTimes.size < 2) return
         val beatMs = (tapTimes.last() - tapTimes.first()).toFloat() / (tapTimes.size - 1)
-        setParam(Param.DELAY_BPM, (60000f / beatMs).coerceIn(30f, 300f))
-        applyTempo()
+        setParam(Param.fx(Param.DELAY_BPM, inst), (60000f / beatMs).coerceIn(30f, 300f))
+        applyTempoAt(inst)
     }
 
     /** Tempo del delay = durata della semiminima x suddivisione. */
-    override fun applyTempo() {
-        val bpm = params[Param.DELAY_BPM]
+    override fun applyTempo() = applyTempoAt(0)
+
+    override fun applyTempoAt(inst: Int) {
+        val bpm = params[Param.fx(Param.DELAY_BPM, inst)]
         if (bpm <= 0f) return
-        setParam(Param.DELAY_TIME_MS, Choices.delayTimeMs(bpm, params[Param.DELAY_SUBDIV].roundToInt()))
+        setParam(Param.fx(Param.DELAY_TIME_MS, inst), Choices.delayTimeMs(bpm, params[Param.fx(Param.DELAY_SUBDIV, inst)].roundToInt()))
     }
 
 }

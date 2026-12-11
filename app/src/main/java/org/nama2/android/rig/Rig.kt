@@ -18,6 +18,10 @@ interface ParamAccess {
 interface RigHost : ParamAccess {
     fun currentOrder(): List<Int>
     fun applyOrder(order: List<Int>)
+    /** Split (7z31): la fila completa con i secondi esemplari e i segnaposti. Di serie (host che conoscono solo l'ordine) la
+     *  ricava dall'ordine e la applica come ordine. */
+    fun currentTopology(): Topology = Topology.fromOrder(currentOrder())
+    fun applyTopology(t: Topology) = applyOrder(t.order18)
     /** Modelli caricati: [{slot, uri, name, full}]. */
     fun modelsSnapshot(): List<Map<String, Any?>>
     fun applyModels(models: List<Map<String, Any?>>)
@@ -150,19 +154,26 @@ class Rig(private val host: RigHost) {
      */
     fun capture(
         kind: PresetKind, name: String, block: Int = -1, id: String = UUID.randomUUID().toString(), scenes: SceneSet? = null,
+        inst: Int = 0,
     ): Preset {
         val data = LinkedHashMap<String, Any?>()
         when (kind) {
             PresetKind.EFFECT -> {
                 val d = Blocks.def(block)
                 // l'interruttore non fa parte del suono salvato: caricare un preset non accende/spegne l'effetto
-                data["params"] = paramsJson(d.params - d.onParam)
-                memoryFor(block)?.let { data["typeMem"] = it.snapshot(host) }
+                if (inst == 0) {
+                    data["params"] = paramsJson(d.params - d.onParam)
+                    memoryFor(block)?.let { data["typeMem"] = it.snapshot(host) }
+                } else {
+                    // secondo esemplare (split): gli stessi nomi del primo, così un preset vale per tutti e due
+                    data["params"] = (d.params - d.onParam).associate { it.toString() to host.param(Param.fx(it, inst)).toDouble() }
+                }
             }
             PresetKind.GLOBAL -> {
                 if (scenes != null && scenes.size > 0) data.putAll(scenes.toData())
                 else data["params"] = paramsJson(Blocks.BOARD_PARAMS + Blocks.GLOBAL_ONLY)
                 data["order"] = host.currentOrder()
+                host.currentTopology().let { t -> data["topo"] = t.items; data["split"] = t.split }
                 data["typeMem"] = memoriesJson()
                 data["models"] = host.modelsSnapshot()
             }
@@ -174,22 +185,29 @@ class Rig(private val host: RigHost) {
      * Applica un preset: i parametri mancanti (preset vecchi) tornano ai valori predefiniti. Preset globale: [scenes]
      * prende le sue scene prima dei valori, così i valori scritti (quelli della prima scena) finiscono nella scena giusta.
      */
-    fun apply(p: Preset, scenes: SceneSet? = null) {
+    fun apply(p: Preset, scenes: SceneSet? = null, inst: Int = 0) {
         val params = p.data.obj("params") ?: emptyMap()
         fun setAll(ids: List<Int>) = ids.forEach { id -> host.setParamRaw(id, params.float(id.toString(), Param.DEFAULTS[id])) }
         when (p.kind) {
             PresetKind.EFFECT -> {
                 if (p.block !in Block.DEFAULT_ORDER) return
                 val d = Blocks.def(p.block)
-                setAll(d.params - d.onParam)
-                memoryFor(p.block)?.restore(p.data.obj("typeMem"))
+                if (inst == 0) {
+                    setAll(d.params - d.onParam)
+                    memoryFor(p.block)?.restore(p.data.obj("typeMem"))
+                } else {
+                    // secondo esemplare (split): valori salvati coi nomi del primo
+                    for (id in d.params - d.onParam) host.setParamRaw(Param.fx(id, inst), params.float(id.toString(), Param.DEFAULTS[id]))
+                }
             }
             PresetKind.GLOBAL -> {
                 scenes?.loadPreset(p.data)
                 setAll(Blocks.BOARD_PARAMS)
                 setAll(Blocks.GLOBAL_ONLY)
                 val order = (p.data.list("order"))?.mapNotNull { (it as? Number)?.toInt() }
-                host.applyOrder(order?.let { Block.upgrade(it) } ?: Block.DEFAULT_ORDER)
+                // split (7z31): la fila salvata; i preset di prima hanno solo l'ordine e tornano senza split
+                val topo = p.data.list("topo")?.mapNotNull { (it as? Number)?.toInt() }?.let { Topology.of(it, p.data["split"] == true) }
+                host.applyTopology(topo ?: Topology.fromOrder(order?.let { Block.upgrade(it) } ?: Block.DEFAULT_ORDER))
                 restoreMemories(p.data.obj("typeMem"))
                 @Suppress("UNCHECKED_CAST")
                 val models = p.data.list("models")?.mapNotNull { it as? Map<String, Any?> } ?: emptyList()
