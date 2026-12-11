@@ -102,6 +102,7 @@ Il tasto **YouTube** accanto ad «Apri brano» incolla un link (youtu.be, watch?
 - **Restano quelli dell'API:** play/pausa, posizione, salti ±1/3/5/10 s, velocità (le fasce offerte dal lettore, 25–200 %), volume, **loop A-B** (la pagina invia la posizione ogni 100 ms; al raggiungimento di B l'app chiama seekTo(A): può esserci un piccolo scatto).
 - La WebView resta viva se si cambia pagina (la musica continua); «Brani» chiude YouTube e torna ai file locali. Solo https e solo host YouTube nella WebView. Alcuni video non permettono l'incorporamento (errori 101/150): l'app lo dice. Gli errori 152/153 invece sono del lettore, non del video (YouTube non riceve l'origine dell'app): per questo la pagina usa l'host `youtube-nocookie.com`, `referrer` esplicito e i cookie di terze parti attivi nella WebView, parte da sola (`autoplay`) e, se entro 12 s non risponde, mostra cosa è successo (rete, console della pagina, stato) con «Riprova» e «Apri in YouTube». Le stesse righe vanno nel rapporto di diagnosi.
 - Non verificato su telefono finché non c'è la build.
+- **In questa copia pubblica** questo lettore incorporato non c'è più: il tasto YouTube apre il video nel motore del Player (§7z34).
 
 ## 5c. Registrazione (pagina Rec)
 
@@ -2482,3 +2483,41 @@ l'interruttore Split, nel Setup a rami, nei Secondi pedali, nella scheda Mix e n
 - **Live.** Un pedale in un ramo porta la sua lettera L o R nell'angolo; aggiungere e spostare i pedali di un ramo resta solo del Setup.
 - **Mixer.** Il doppio tocco sul pan del mixer gira: lato di partenza → centro → lato opposto → lato di partenza (da un valore qualsiasi, al centro).
 - **Testi.** In italiano Pre, Left, Right e Mix al posto di Prima, Sinistra, Destra.
+
+## 7z34. Basi da YouTube nel motore del Player, solo copia pubblica (11/12)
+
+**Richiesta.** Suonare sulle basi della band che sono su YouTube e di cui non ci sono più i file, con il cantante cambiato: serve
+abbassare la tonalità, quindi l'audio del video deve passare dal Player come un brano importato (§5), non dal lettore incorporato (§5b). **Il lettore incorporato (WebView, `YouTubeController`, pagina «YouTube», 22 testi) è stato tolto**: resta un solo percorso.
+
+**Perché solo qui.** Il regolamento di YouTube non consente di scaricarne i contenuti (§5b) e Google Play non ammette app che
+lo facilitino: la funzione non va nella versione dello store. Questa copia (repo pubblica) non è mai stata sullo store.
+
+**Come funziona.**
+- `YouTubeAudio` (`playalong/`): **NewPipeExtractor v0.27.1** ricava dal link l'elenco degli stream audio; `YouTubeAudioPick.best` sceglie
+  solo file progressivi (niente manifest HLS/DASH), la traccia originale, **M4A (AAC) prima di WebM (Opus)** (ogni telefono lo decodifica),
+  poi il bitrate più alto. Lo scarico è **a pezzi da 1 MiB** con il parametro `range=` nell'indirizzo (come NewPipe: YouTube rallenta gli
+  scarichi in un colpo solo); se il primo pezzo fallisce si riprova con l'intestazione `Range`. Si scrive in `.part` e si rinomina alla fine.
+  Il downloader richiesto dalla libreria è su `HttpURLConnection` (nessuna dipendenza in più).
+- Poi il file è un file qualsiasi: `PlayerController.openYouTube` lo passa alla stessa decodifica di «Apri brano» (`loadFrom`, il vecchio
+  corpo di `open` spostato in una funzione). Tonalità ±12 st + cent, velocità, onda, loop A-B, mix e registrazione della base: invariati.
+- **Copia in memoria: la sceglie l'utente a ogni apertura** (casella «Salva una copia nell'app», acceso all'inizio). Salvata: `files/youtube/<id>.m4a`
+  + `<id>.title` (si riapre offline e se il video sparisce; elenco nella stessa finestra con «Elimina»). Non salvata: `cache/youtube/`, solo
+  l'ultimo. Una base già salvata o in cache non usa la rete. Il brano aperto si ricorda come gli altri (`pl_uri`, `pl_name` per il titolo).
+- Gli ID si usano come nome di file solo se sono 11 caratteri `[A-Za-z0-9_-]` (`isSafeId`).
+
+**Licenza.** NewPipeExtractor è GPLv3: la copia pubblica passa da MIT a **GPLv3** (`LICENSE`; il vecchio testo resta in `LICENSE.MIT`, la
+release v0.2.0 resta MIT). Dipendenze compatibili (MIT, Apache, MPL 2.0, BSD). Il codice YouTube sta solo in `YouTubeAudio*.kt`, nella
+finestra del link e nelle poche righe di `PlayerController` (`openYouTube`): **non va riportato nella versione dello store**.
+Per aggiornare la copia pubblica dalla repo privata (metodo di PUBBLICA.md) questi file e la `LICENSE` vanno tenuti.
+
+**Build.** JitPack in `settings.gradle.kts` (solo il gruppo `com.github.TeamNewPipe*`), `desugar_jdk_libs` per le API di Java 17, regole R8 del
+progetto NewPipe in `proguard-rules.pro` (Rhino, javax.script, protobuf).
+
+**Fragilità.** YouTube cambia spesso (PO token, SABR): nelle uscite recenti la libreria ha dovuto cambiare client più volte. Se compare
+«Non riesco a ottenere l'audio…», si alza `newpipeExtractor` in `gradle/libs.versions.toml` all'ultima versione. Un errore dice la causa
+(video privato/con limite d'età/bloccato, richiesta di verifica, rete, estrattore).
+
+**Verifica.** `YouTubeAudioPickTest` (scelta dello stream, `clen`, intervalli, ID); `check_strings.py` ok (13 testi nuovi, en/it).
+**Non compilato e non provato**: la sessione non raggiunge JitPack né ha l'SDK Android; la CI pubblica compila Kotlin e fa girare i test.
+**Da provare sul telefono:** un video della band (scarico, tonalità −2/−3 st, loop), «Salva copia» sì/no e riapertura offline, il titolo dopo il
+riavvio, un video con limite d'età (messaggio), la registrazione di una base da YouTube, il rapporto fra tempo dello scarico e lunghezza.

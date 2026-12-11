@@ -15,13 +15,11 @@
     <string name="android_isnt_completing_operation_0">Android non completa l\'operazione: %1$s.</string>
     <string name="android_treats_input_usb_interface">"Android tratta l\'ingresso di una scheda USB come un microfono: serve il permesso "</string>
     <string name="androids_audio_service_froze_while">"Il servizio audio di Android si è bloccato mentre apriva la scheda. Succede a volte con le schede USB: "</string>
-    <string name="androids_web_component_stopped_try">Il componente web di Android si è interrotto. Riprova.</string>
     <string name="appearance">Aspetto</string>
     <string name="apps_cant_fix_usually_only">le app non possono ripararlo e di solito solo un riavvio del telefono lo ripristina.</string>
     <string name="archive_contains_no_nam_files">L\'archivio non contiene file .nam</string>
     <string name="archive_too_large">Archivio troppo grande</string>
     <string name="archive_with_too_many_files">Archivio con troppi file</string>
-    <string name="arent_available_because_youtube_doesnt">"non sono disponibili perché YouTube non permette di elaborare il suo audio. Il loop A-B usa lo spostamento del lettore: "</string>
     <string name="as_sounds_now_volumes_mutes">Come si sente adesso: volumi, mute e take ri-amplificate (con l\'ampli e gli effetti attuali).</string>
     <string name="assigned_0">Assegnato: %1$s</string>
     <string name="assignments">Assegnazioni</string>
@@ -86,7 +84,6 @@
     <string name="chain_order">Ordine della catena</string>
     <string name="change">Cambia</string>
     <string name="change_key_mode">Cambia modo del tasto</string>
-    <string name="change_link">Cambia link</string>
     <string name="channel_0">" · canale %1$s"</string>
     <string name="choose_sound">Scegli il suono</string>
     <string name="chromatic">Cromatico</string>
@@ -226,7 +223,6 @@
     <string name="ir_len_natural">Nat.</string>
     <string name="ir_echo_removed">eco tolta</string>
     <string name="key">Tonalità</string>
-    <string name="key_waveform_mixing_with_effects">Tonalità, forma d\'onda e mix con gli effetti non sono possibili, perché YouTube non permette di elaborare il suo audio.</string>
     <string name="knee_0f_db" formatted="false">Ginocchio %.0f dB</string>
     <string name="knob_control">Manopola da comandare</string>
     <string name="last_measurement_for_this_interface">Ultima misura per questa scheda: %1$s</string>
@@ -236,7 +232,6 @@
     <string name="level_0">Livello %1$s</string>
     <string name="level_0_db">"Livello %1$s dB · "</string>
     <string name="link_0_1">Collegamento %1$s · %2$s</string>
-    <string name="link_not_valid">Il link non è valido.</string>
     <string name="listen">Ascolta</string>
     <string name="listen_controller">Ascolta il controller</string>
     <string name="listening">In ascolto…</string>
@@ -248,7 +243,6 @@
     <string name="m4a_compressed_opens_anywhere">" M4A: compresso, si apre ovunque."</string>
     <string name="manage_presets">Gestisci preset</string>
     <string name="maximum_fidelity_more_cpu">Massima fedeltà, più CPU</string>
-    <string name="may_click_when_jumps_back">può avere un piccolo scatto al ritorno.</string>
     <string name="measure">Misura</string>
     <string name="measured">" · misurata"</string>
     <string name="measured_latency_0_ms_1">Latenza misurata: %1$s ms (%2$s)</string>
@@ -290,7 +284,6 @@
     <string name="next_preset">Preset successivo</string>
     <string name="next_sound">Suono successivo</string>
     <string name="night">Notte</string>
-    <string name="no_app_can_open_link">Nessuna app può aprire il link.</string>
     <string name="no_app_share_with">Nessuna app per condividere</string>
     <string name="no_audio_decoded">Nessun audio decodificato</string>
     <string name="no_blocks_in_this_tab">Nessun blocco in questa scheda. Con «Setup» puoi spostare qui i pedali.</string>
@@ -318,8 +311,6 @@
     <string name="off">Spento</string>
     <string name="off_2">Spenta</string>
     <string name="off_audio_only">Spento: solo audio</string>
-    <string name="official_player">Lettore ufficiale</string>
-    <string name="official_youtube_player_used_play">"Si usa il lettore ufficiale di YouTube: restano play, salti, velocità, volume e loop A-B. "</string>
     <string name="offset_0_cents">Scarto %1$s cent</string>
     <string name="on">Acceso</string>
     <string name="on_2">Accesa</string>
@@ -329,7 +320,6 @@
     <string name="only_settings_0_doesnt_turn">Solo le regolazioni di %1$s. Non lo accende né lo spegne.</string>
     <string name="open">Apri</string>
     <string name="open_0">Apri %1$s</string>
-    <string name="open_in_youtube">Apri in YouTube</string>
     <string name="open_settings">Apri Impostazioni</string>
     <string name="open_track">Apri brano</string>
     <string name="open_track_see_waveform">Apri un brano per vedere la forma d\'onda</string>
@@ -339,7 +329,6 @@
     <string name="output_buffer">Buffer di uscita</string>
     <string name="output_buffer_missing">buffer d\'uscita assente</string>
     <string name="over_session">" sopra la sessione"</string>
-    <string name="owner_doesnt_allow_playing_this">Il proprietario non permette di riprodurre questo video fuori da YouTube.</string>
     <string name="parallel">Parallelo</string>
     <string name="parameter_0">Parametro %1$s</string>
     <string name="paste_from_clipboard">Incolla dagli appunti</string>
@@ -356,7 +345,6 @@
     <string name="play_through_usb_audio_interface">"Per suonare attraverso la scheda audio USB l\'app deve leggere l\'ingresso audio. "</string>
     <string name="playing">In riproduzione</string>
     <string name="position_in_track">Posizione nel brano</string>
-    <string name="position_in_video">Posizione nel video</string>
     <string name="preparing_video_0">Preparo il video · %1$s %%</string>
     <string name="preset_0_1">Preset %1$s di %2$s</string>
     <string name="presets_0">Preset · %1$s</string>
@@ -408,7 +396,6 @@
     <string name="repeats">Ripetizioni</string>
     <string name="report_copied">Rapporto copiato</string>
     <string name="report_saved_attach_chat">Rapporto salvato: allegalo alla chat</string>
-    <string name="retry">Riprova</string>
     <string name="reverb">Riverbero</string>
     <string name="reverse_fragments_as_long_as">Reverse: frammenti lunghi quanto il Tempo, riprodotti al contrario.</string>
     <string name="rotate_90">Ruota 90°</string>
@@ -466,7 +453,6 @@
     <string name="simple">Semplice</string>
     <string name="site_refused_download_try_again">Il sito ha rifiutato il download: riprova dal pulsante Download della pagina</string>
     <string name="size">Dimensione</string>
-    <string name="skip">Salto</string>
     <string name="slot_0_1">Slot %1$s: %2$s</string>
     <string name="sound_0_1">Suono %1$s di %2$s</string>
     <string name="sound_earlier_by_5_ms">Suono più presto di 5 ms</string>
@@ -495,7 +481,6 @@
     <string name="this_phone_has_no_bluetooth">Questo telefono non ha il Bluetooth</string>
     <string name="this_phone_has_no_front">Questo telefono non ha la camera frontale</string>
     <string name="this_phone_has_no_rear">Questo telefono non ha la camera posteriore</string>
-    <string name="this_video_cant_be_played">Questo video non può essere riprodotto qui.</string>
     <string name="threshold">Soglia</string>
     <string name="threshold_0f_db" formatted="false">Soglia %.0f dB</string>
     <string name="time">Tempo</string>
@@ -503,7 +488,6 @@
     <string name="tone">Tono</string>
     <string name="track_no_longer_accessible_open">Il brano non è più accessibile: aprilo di nuovo</string>
     <string name="track_too_long_first_20">Brano troppo lungo: caricati i primi 20 minuti</string>
-    <string name="tracks">Brani</string>
     <string name="treble_3_2_khz">Alti (3.2 kHz)</string>
     <string name="try_powered_interface_or_one">"Prova: scheda alimentata o con batterie cariche, cavo OTG diretto (senza hub), "</string>
     <string name="tuner">Accordatore</string>
@@ -533,11 +517,9 @@
     <string name="video">" · video"</string>
     <string name="video_0">Video «%1$s»</string>
     <string name="video_carries_sound_you_hear">"Il video porta il suono che senti in cuffia: base e chitarra, registrati dall\'app (non dal microfono). "</string>
-    <string name="video_comes_out_phone_with">"Il video esce dal telefono con il suo audio, non passa da ampli ed effetti e non si mixa nel motore: tonalità e forma d\'onda "</string>
     <string name="video_didnt_close_take_stays">Il video non si è chiuso: la take resta solo audio</string>
     <string name="video_file_has_no_pictures">il file video non ha immagini</string>
     <string name="video_not_found">Video non trovato</string>
-    <string name="video_not_found_or_made">Video non trovato o reso privato.</string>
     <string name="video_not_prepared_0">Video non preparato: %1$s</string>
     <string name="video_not_saved">Video non salvato</string>
     <string name="video_prepared_once_with_chosen">Il video si prepara una volta sola, con la rotazione scelta, e non perde qualità.</string>
@@ -549,7 +531,6 @@
     <string name="wait_for_export_finish">Attendi la fine dell\'esportazione</string>
     <string name="wait_for_other_operation_finish">Attendi la fine dell\'altra operazione</string>
     <string name="waiting_for_data">" · in attesa dei dati"</string>
-    <string name="waiting_for_data_2">In attesa dei dati</string>
     <string name="waiting_for_disk">In attesa del disco…</string>
     <string name="watch">Guarda</string>
     <string name="watch_with_backing_guitar_save">Guardalo con base e chitarra e salvalo in Film</string>
@@ -562,9 +543,6 @@
     <string name="without_audio_permission_interface_inp">Senza il permesso audio non è possibile leggere l\'ingresso della scheda.</string>
     <string name="without_bluetooth_permission_midi_cont">Senza il permesso Bluetooth non è possibile cercare i controller MIDI.</string>
     <string name="without_camera_permission_filming_isnt">Senza il permesso della fotocamera non si può filmare</string>
-    <string name="youtube_error_0">Errore di YouTube (%1$s).</string>
-    <string name="youtube_player_isnt_responding">Il lettore di YouTube non risponde.</string>
-    <string name="youtube_rejected_embedded_player_error">YouTube ha rifiutato il lettore incorporato (errore %1$s).</string>
     <string name="youtube_video">Video di YouTube</string>
     <string name="rec_new_session_guitar_and_backing">Chitarra (diretta ed elaborata) e base, in una nuova sessione</string>
     <string name="rec_new_session_guitar">Chitarra (diretta ed elaborata), in una nuova sessione</string>
@@ -974,4 +952,16 @@
     <string name="branch_right">R · Right</string>
     <string name="right_silent_title">Right · non suona</string>
     <string name="pad_solo">Solo pad</string>
+    <string name="youtube_link_not_valid">Non è un link YouTube valido.</string>
+    <string name="youtube_no_audio_stream">Questo video non ha uno stream audio che il Player possa scaricare.</string>
+    <string name="youtube_video_not_available">YouTube non rende disponibile l\'audio di questo video (privato, con limite d\'età, bloccato nel tuo paese o rimosso).</string>
+    <string name="youtube_asks_verification">YouTube chiede una verifica (troppe richieste). Riprova più tardi.</string>
+    <string name="youtube_network_error">Scarico da YouTube interrotto (%1$s).</string>
+    <string name="youtube_extractor_failed">Non riesco a ottenere l\'audio da YouTube (%1$s). Forse YouTube ha cambiato qualcosa: aggiorna l\'app.</string>
+    <string name="youtube_fetching">Cerco l\'audio su YouTube…</string>
+    <string name="youtube_downloading">YouTube · scarico %1$s%%</string>
+    <string name="youtube_engine_note">L\'audio viene scaricato e suonato dal Player: tonalità, velocità, onda e loop A-B come per un brano importato. Da usare per materiale tuo.</string>
+    <string name="youtube_keep_copy">Salva una copia nell\'app</string>
+    <string name="youtube_saved_tracks">Basi salvate</string>
+    <string name="youtube_open_in_player">Apri nel Player</string>
 </resources>

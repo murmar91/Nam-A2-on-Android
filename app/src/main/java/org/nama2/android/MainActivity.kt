@@ -53,7 +53,6 @@ import org.nama2.android.midi.MidiTarget
 import org.nama2.android.pad.PadLogic
 import org.nama2.android.pad.PadTarget
 import org.nama2.android.playalong.PlayerController
-import org.nama2.android.playalong.YouTubeController
 import org.nama2.android.rig.Blocks
 import org.nama2.android.rig.DelayParamDeferral
 import org.nama2.android.rig.HoldKey
@@ -354,7 +353,6 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             onMessage = { message = it },
         )
     }
-    override val youtube: YouTubeController by lazy { YouTubeController(this) { message = it } }
 
     /** Pagina Rec: sessioni, take, ri-amplificazione, esportazione. */
     override val recorder: org.nama2.android.rec.RecordingController by lazy {
@@ -760,7 +758,6 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     }
 
     override fun onDestroy() {
-        if (isFinishing) runCatching { youtube.release() }
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
         if (usbReceiverOn) { runCatching { unregisterReceiver(usbReceiver) }; usbReceiverOn = false }
         unwatchAudioMode()
@@ -2442,7 +2439,6 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         usbDriver.info?.describe?.takeIf { it.isNotBlank() }?.let { append(it.trimEnd()).append("\n") }
         append("Modalità audio del telefono: ").append(modeName(audioManager.mode)).append(if (pausedForCall) " (motore fermato per la chiamata)" else "").append("\n")
         append(runCatching { recorder.diagnosticText() }.getOrDefault("Registrazione: ?")).append("\n")
-        if (youtube.active) append("YouTube: ").append(youtube.error ?: if (youtube.ready) "lettore pronto" else "in caricamento").append("\n").append(youtube.detail).append("\n")
         append("Telefono: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
             .append(", Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")")
     }

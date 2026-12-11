@@ -73,6 +73,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true // NewPipeExtractor usa API di Java 17
     }
 
     packaging {
@@ -82,6 +83,8 @@ android {
 
 dependencies {
     implementation(libs.oboe)
+    implementation(libs.newpipe.extractor)
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

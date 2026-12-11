@@ -120,11 +120,12 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
         onYouTube = { showLoad = false; askYouTube = true },
         onDismiss = { showLoad = false },
     )
+    // l'audio del video passa dal motore come un brano importato (tonalità, velocità, onda, loop)
     if (askYouTube) YouTubeLinkDialog(
-        onOpen = { link -> if (host.youtube.open(link)) { pc.setPlaying(false); askYouTube = false } },
+        onOpen = { link, save -> pc.openYouTube(link, save); askYouTube = false },
+        onOpenSaved = { id -> pc.openYouTube(id, true); askYouTube = false },
         onDismiss = { askYouTube = false },
     )
-    if (host.youtube.active) { YouTubeMode(host, landscape, modifier); return }
     // la base (Player) si muove con la stessa fluidità della sessione
     LaunchedEffect(pc, visible) { while (isActive && visible) { pc.poll(); delay(33) } }
     if (fullPreview) FullscreenPreview(host, rc) { fullPreview = false }

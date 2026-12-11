@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.nama2.android.NativeEngine
 import org.nama2.android.PlayerStat
+import org.nama2.android.R
+import org.nama2.android.T
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -72,51 +74,87 @@ class PlayerController(
 
     init {
         NativeEngine.nativePlayerSetVolume(volumeDb)
-        prefs.getString("pl_uri", null)?.let { open(Uri.parse(it), persist = false) }
+        prefs.getString("pl_uri", null)?.let { open(Uri.parse(it), persist = false, name = prefs.getString("pl_name", null)) }
     }
 
     // ------------------------------------------------------------------ caricamento
 
-    fun open(uri: Uri, persist: Boolean = true) {
+    /** [name]: titolo da mostrare quando il file non ne ha uno (basi da YouTube); null = nome del file. */
+    fun open(uri: Uri, persist: Boolean = true, name: String? = null) = launchLoad { loadFrom(uri, persist, name) }
+
+    /**
+     * Base da YouTube nel motore (solo versione open source): scarica l'audio del video e lo apre come un brano importato.
+     * [save] = tieni una copia nella memoria dell'app (altrimenti solo cache). [link] può anche essere l'ID del video.
+     */
+    fun openYouTube(link: String, save: Boolean) {
+        val id = YouTubeLink.videoId(link) ?: return
+        launchLoad {
+            loading = true
+            wantPlay = false
+            NativeEngine.nativePlayerSetPlaying(false)
+            loopA = null; loopB = null; loopOn = false
+            waveform = Waveform.EMPTY
+            fileName = "YouTube"
+            formatInfo = T.s(R.string.youtube_fetching)
+            val got = withContext(Dispatchers.IO) {
+                YouTubeAudio.fetch(context, id, save) { pct -> scope.launch { formatInfo = T.s(R.string.youtube_downloading, pct) } }
+            }
+            val file = got.file
+            if (file == null) {
+                loading = false
+                fileName = null; formatInfo = ""
+                onMessage(got.error ?: "")
+                return@launchLoad
+            }
+            loadFrom(Uri.fromFile(file), persist = true, name = got.title)
+        }
+    }
+
+    /** Un solo caricamento alla volta: il nuovo annulla il precedente (e ne aspetta la fine). */
+    private fun launchLoad(block: suspend () -> Unit) {
         val previous = decodeJob
         decodeJob = scope.launch {
             previous?.cancel()
             previous?.join()
-            loading = true
-            wantPlay = false
-            loopA = null; loopB = null; loopOn = false
-            waveform = Waveform.EMPTY
-            fileName = displayName(uri)
-            formatInfo = ""
-            val error = withContext(Dispatchers.IO) {
-                decoder.decode(uri, object : AudioDecoder.Sink {
-                    override fun onStart(info: AudioDecoder.Info) {
-                        NativeEngine.nativePlayerBegin(info.sampleRate)
-                        applyPitchSpeed()
-                        val kind = info.mime.substringAfter("audio/").uppercase()
-                            .replace("MPEG", "MP3").replace("MP4A-LATM", "AAC").replace("RAW", "WAV")
-                        scope.launch {
-                            expectedDuration = info.durationSec ?: 0.0
-                            formatInfo = "$kind · ${"%.1f".format(info.sampleRate / 1000.0)} kHz" +
-                                (if (info.channels == 1) " · mono" else "")
-                        }
+            block()
+        }
+    }
+
+    private suspend fun loadFrom(uri: Uri, persist: Boolean, name: String?) {
+        loading = true
+        wantPlay = false
+        loopA = null; loopB = null; loopOn = false
+        waveform = Waveform.EMPTY
+        fileName = name ?: displayName(uri)
+        formatInfo = ""
+        val error = withContext(Dispatchers.IO) {
+            decoder.decode(uri, object : AudioDecoder.Sink {
+                override fun onStart(info: AudioDecoder.Info) {
+                    NativeEngine.nativePlayerBegin(info.sampleRate)
+                    applyPitchSpeed()
+                    val kind = info.mime.substringAfter("audio/").uppercase()
+                        .replace("MPEG", "MP3").replace("MP4A-LATM", "AAC").replace("RAW", "WAV")
+                    scope.launch {
+                        expectedDuration = info.durationSec ?: 0.0
+                        formatInfo = "$kind · ${"%.1f".format(info.sampleRate / 1000.0)} kHz" +
+                            (if (info.channels == 1) " · mono" else "")
                     }
-                    override fun onPcm(pcm: ShortArray, frames: Int) = NativeEngine.nativePlayerAppend(pcm, frames)
-                    override fun onPeaks(peaks: Waveform) { scope.launch { waveform = peaks } }
-                })
-            }
-            NativeEngine.nativePlayerFinish()
-            loading = false
-            if (error.isNotEmpty()) onMessage(error)
-            if (persist && error.isEmpty()) {
-                runCatching {
-                    context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                prefs.edit().putString("pl_uri", uri.toString()).apply()
-            } else if (!persist && error.isNotEmpty() && waveform.count == 0) {
-                prefs.edit().remove("pl_uri").apply()
-                fileName = null
+                override fun onPcm(pcm: ShortArray, frames: Int) = NativeEngine.nativePlayerAppend(pcm, frames)
+                override fun onPeaks(peaks: Waveform) { scope.launch { waveform = peaks } }
+            })
+        }
+        NativeEngine.nativePlayerFinish()
+        loading = false
+        if (error.isNotEmpty()) onMessage(error)
+        if (persist && error.isEmpty()) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+            prefs.edit().putString("pl_uri", uri.toString()).putString("pl_name", name).apply()
+        } else if (!persist && error.isNotEmpty() && waveform.count == 0) {
+            prefs.edit().remove("pl_uri").remove("pl_name").apply()
+            fileName = null
         }
     }
 
@@ -133,7 +171,7 @@ class PlayerController(
         wantPlay = false
         fileName = null; formatInfo = ""; waveform = Waveform.EMPTY
         loopA = null; loopB = null; loopOn = false
-        prefs.edit().remove("pl_uri").apply()
+        prefs.edit().remove("pl_uri").remove("pl_name").apply()
     }
 
     private fun displayName(uri: Uri): String =

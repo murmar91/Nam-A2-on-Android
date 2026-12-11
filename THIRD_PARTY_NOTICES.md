@@ -1,7 +1,14 @@
 # Componenti di terze parti / Third-party notices
 
-Il codice di questo repository è distribuito con licenza MIT (vedi [`LICENSE`](LICENSE)), tranne i file di terze parti
-elencati qui sotto, che restano sotto la loro licenza.
+Il codice di questo repository è distribuito con licenza GPLv3 (vedi [`LICENSE`](LICENSE); fino alla v0.2.0 era MIT, vedi
+[`LICENSE.MIT`](LICENSE.MIT)), tranne i file di terze parti elencati qui sotto, che restano sotto la loro licenza.
+
+## Librerie scaricate dalla build (non nel repository)
+
+- **NewPipeExtractor** (TeamNewPipe), GPLv3 — <https://github.com/TeamNewPipe/NewPipeExtractor>. Ottiene l'indirizzo dello stream audio
+  di un video YouTube (basi da YouTube nel Player). È la ragione per cui l'app nel suo insieme è GPLv3. Sue dipendenze: nanojson
+  (MIT), jsoup (MIT), Rhino (MPL 2.0), protobuf-javalite (BSD 3-Clause).
+- **desugar_jdk_libs** (Google), GPLv2 con Classpath Exception — API di Java 17 su Android per NewPipeExtractor.
 
 ## File di terze parti presenti nel repository
 

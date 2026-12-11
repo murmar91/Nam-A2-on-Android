@@ -4,7 +4,6 @@ import org.nama2.android.AudioDev
 import org.nama2.android.SlotState
 import org.nama2.android.midi.MidiController
 import org.nama2.android.playalong.PlayerController
-import org.nama2.android.playalong.YouTubeController
 import org.nama2.android.rig.Preset
 import org.nama2.android.rig.PresetKind
 import org.nama2.android.tuner.TunerController
@@ -58,8 +57,6 @@ interface PlayerHost {
     /** Operazione del motore che non risponde (avvio/arresto bloccato nel sistema audio); null = nessuna. */
     var engineStuck: String?
     val player: PlayerController
-    /** Base da YouTube (lettore ufficiale incorporato). */
-    val youtube: YouTubeController
     /** Registrazione (pagina Rec e tasto Rec del Player). */
     val recorder: org.nama2.android.rec.RecordingController
     val tuner: TunerController

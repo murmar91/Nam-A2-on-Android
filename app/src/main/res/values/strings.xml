@@ -16,13 +16,11 @@
     <string name="android_isnt_completing_operation_0">Android isn\'t completing the operation: %1$s.</string>
     <string name="android_treats_input_usb_interface">"Android treats the input of a USB interface as a microphone: the permission "</string>
     <string name="androids_audio_service_froze_while">"Android\'s audio service froze while opening the interface. It sometimes happens with USB interfaces: "</string>
-    <string name="androids_web_component_stopped_try">Android\'s web component stopped. Try again.</string>
     <string name="appearance">Appearance</string>
     <string name="apps_cant_fix_usually_only">apps can\'t fix it, and usually only restarting the phone restores it.</string>
     <string name="archive_contains_no_nam_files">The archive contains no .nam files</string>
     <string name="archive_too_large">Archive too large</string>
     <string name="archive_with_too_many_files">Archive with too many files</string>
-    <string name="arent_available_because_youtube_doesnt">"aren\'t available because YouTube doesn\'t allow processing its audio. The A-B loop uses the player\'s seek: "</string>
     <string name="as_sounds_now_volumes_mutes">As it sounds now: volumes, mutes and re-amped takes (with the current amp and effects).</string>
     <string name="assigned_0">Assigned: %1$s</string>
     <string name="assignments">Assignments</string>
@@ -87,7 +85,6 @@
     <string name="chain_order">Chain order</string>
     <string name="change">Change</string>
     <string name="change_key_mode">Change key mode</string>
-    <string name="change_link">Change link</string>
     <string name="channel_0">" · channel %1$s"</string>
     <string name="choose_sound">Choose the sound</string>
     <string name="chromatic">Chromatic</string>
@@ -227,7 +224,6 @@
     <string name="ir_len_natural">Nat.</string>
     <string name="ir_echo_removed">echo removed</string>
     <string name="key">Key</string>
-    <string name="key_waveform_mixing_with_effects">Key, waveform and mixing with the effects aren\'t possible, because YouTube doesn\'t allow processing its audio.</string>
     <string name="knee_0f_db" formatted="false">Knee %.0f dB</string>
     <string name="knob_control">Knob to control</string>
     <string name="last_measurement_for_this_interface">Last measurement for this interface: %1$s</string>
@@ -237,7 +233,6 @@
     <string name="level_0">Level %1$s</string>
     <string name="level_0_db">"Level %1$s dB · "</string>
     <string name="link_0_1">Link %1$s · %2$s</string>
-    <string name="link_not_valid">The link is not valid.</string>
     <string name="listen">Listen</string>
     <string name="listen_controller">Listen to the controller</string>
     <string name="listening">Listening…</string>
@@ -249,7 +244,6 @@
     <string name="m4a_compressed_opens_anywhere">" M4A: compressed, opens anywhere."</string>
     <string name="manage_presets">Manage presets</string>
     <string name="maximum_fidelity_more_cpu">Maximum fidelity, more CPU</string>
-    <string name="may_click_when_jumps_back">it may click when it jumps back.</string>
     <string name="measure">Measure</string>
     <string name="measured">" · measured"</string>
     <string name="measured_latency_0_ms_1">Measured latency: %1$s ms (%2$s)</string>
@@ -291,7 +285,6 @@
     <string name="next_preset">Next preset</string>
     <string name="next_sound">Next sound</string>
     <string name="night">Night</string>
-    <string name="no_app_can_open_link">No app can open the link.</string>
     <string name="no_app_share_with">No app to share with</string>
     <string name="no_audio_decoded">No audio decoded</string>
     <string name="no_blocks_in_this_tab">No blocks in this tab. With “Setup” you can move pedals here.</string>
@@ -319,8 +312,6 @@
     <string name="off">Off</string>
     <string name="off_2">Off</string>
     <string name="off_audio_only">Off: audio only</string>
-    <string name="official_player">Official player</string>
-    <string name="official_youtube_player_used_play">"The official YouTube player is used: play, skip, speed, volume and A-B loop remain. "</string>
     <string name="offset_0_cents">Offset %1$s cents</string>
     <string name="on">On</string>
     <string name="on_2">On</string>
@@ -330,7 +321,6 @@
     <string name="only_settings_0_doesnt_turn">Only the settings of %1$s. Doesn\'t turn it on or off.</string>
     <string name="open">Open</string>
     <string name="open_0">Open %1$s</string>
-    <string name="open_in_youtube">Open in YouTube</string>
     <string name="open_settings">Open Settings</string>
     <string name="open_track">Open track</string>
     <string name="open_track_see_waveform">Open a track to see the waveform</string>
@@ -340,7 +330,6 @@
     <string name="output_buffer">Output buffer</string>
     <string name="output_buffer_missing">output buffer missing</string>
     <string name="over_session">" over the session"</string>
-    <string name="owner_doesnt_allow_playing_this">The owner doesn\'t allow playing this video outside YouTube.</string>
     <string name="parallel">Parallel</string>
     <string name="parameter_0">Parameter %1$s</string>
     <string name="paste_from_clipboard">Paste from clipboard</string>
@@ -357,7 +346,6 @@
     <string name="play_through_usb_audio_interface">"To play through the USB audio interface the app must read the audio input. "</string>
     <string name="playing">Playing</string>
     <string name="position_in_track">Position in the track</string>
-    <string name="position_in_video">Position in the video</string>
     <string name="preparing_video_0">Preparing the video · %1$s %%</string>
     <string name="preset_0_1">Preset %1$s of %2$s</string>
     <string name="presets_0">Presets · %1$s</string>
@@ -409,7 +397,6 @@
     <string name="repeats">Repeats</string>
     <string name="report_copied">Report copied</string>
     <string name="report_saved_attach_chat">Report saved: attach it to the chat</string>
-    <string name="retry">Retry</string>
     <string name="reverb">Reverb</string>
     <string name="reverse_fragments_as_long_as">Reverse: fragments as long as Time, played backwards.</string>
     <string name="rotate_90">Rotate 90°</string>
@@ -467,7 +454,6 @@
     <string name="simple">Simple</string>
     <string name="site_refused_download_try_again">The site refused the download: try again with the page\'s Download button</string>
     <string name="size">Size</string>
-    <string name="skip">Skip</string>
     <string name="slot_0_1">Slot %1$s: %2$s</string>
     <string name="sound_0_1">Sound %1$s of %2$s</string>
     <string name="sound_earlier_by_5_ms">Sound earlier by 5 ms</string>
@@ -496,7 +482,6 @@
     <string name="this_phone_has_no_bluetooth">This phone has no Bluetooth</string>
     <string name="this_phone_has_no_front">This phone has no front camera</string>
     <string name="this_phone_has_no_rear">This phone has no rear camera</string>
-    <string name="this_video_cant_be_played">This video can\'t be played here.</string>
     <string name="threshold">Threshold</string>
     <string name="threshold_0f_db" formatted="false">Threshold %.0f dB</string>
     <string name="time">Time</string>
@@ -504,7 +489,6 @@
     <string name="tone">Tone</string>
     <string name="track_no_longer_accessible_open">The track is no longer accessible: open it again</string>
     <string name="track_too_long_first_20">Track too long: the first 20 minutes were loaded</string>
-    <string name="tracks">Tracks</string>
     <string name="treble_3_2_khz">Treble (3.2 kHz)</string>
     <string name="try_powered_interface_or_one">"Try: a powered interface or one with charged batteries, a direct OTG cable (no hub), "</string>
     <string name="tuner">Tuner</string>
@@ -534,11 +518,9 @@
     <string name="video">" · video"</string>
     <string name="video_0">Video “%1$s”</string>
     <string name="video_carries_sound_you_hear">"The video carries the sound you hear in your headphones: backing and guitar, recorded by the app (not by the microphone). "</string>
-    <string name="video_comes_out_phone_with">"The video comes out of the phone with its own audio, doesn\'t go through the amp and effects and isn\'t mixed in the engine: key and waveform "</string>
     <string name="video_didnt_close_take_stays">The video didn\'t close: the take stays audio-only</string>
     <string name="video_file_has_no_pictures">the video file has no pictures</string>
     <string name="video_not_found">Video not found</string>
-    <string name="video_not_found_or_made">Video not found or made private.</string>
     <string name="video_not_prepared_0">Video not prepared: %1$s</string>
     <string name="video_not_saved">Video not saved</string>
     <string name="video_prepared_once_with_chosen">The video is prepared once, with the chosen rotation, and loses no quality.</string>
@@ -550,7 +532,6 @@
     <string name="wait_for_export_finish">Wait for the export to finish</string>
     <string name="wait_for_other_operation_finish">Wait for the other operation to finish</string>
     <string name="waiting_for_data">" · waiting for data"</string>
-    <string name="waiting_for_data_2">Waiting for data</string>
     <string name="waiting_for_disk">Waiting for the disk…</string>
     <string name="watch">Watch</string>
     <string name="watch_with_backing_guitar_save">Watch it with backing and guitar and save it to Movies</string>
@@ -563,9 +544,6 @@
     <string name="without_audio_permission_interface_inp">Without audio permission the interface input can\'t be read.</string>
     <string name="without_bluetooth_permission_midi_cont">Without Bluetooth permission MIDI controllers can\'t be scanned.</string>
     <string name="without_camera_permission_filming_isnt">Without the camera permission filming isn\'t possible</string>
-    <string name="youtube_error_0">YouTube error (%1$s).</string>
-    <string name="youtube_player_isnt_responding">The YouTube player isn\'t responding.</string>
-    <string name="youtube_rejected_embedded_player_error">YouTube rejected the embedded player (error %1$s).</string>
     <string name="youtube_video">YouTube video</string>
     <string name="rec_new_session_guitar_and_backing">Guitar (direct and processed) and backing, in a new session</string>
     <string name="rec_new_session_guitar">Guitar (direct and processed), in a new session</string>
@@ -975,4 +953,16 @@
     <string name="branch_right">R · Right</string>
     <string name="right_silent_title">Right side · not playing</string>
     <string name="pad_solo">Pad only</string>
+    <string name="youtube_link_not_valid">This isn\'t a valid YouTube link.</string>
+    <string name="youtube_no_audio_stream">This video has no audio stream the Player can download.</string>
+    <string name="youtube_video_not_available">YouTube doesn\'t give out this video\'s audio (private, age-restricted, blocked in your country or removed).</string>
+    <string name="youtube_asks_verification">YouTube is asking for a verification (too many requests). Try again later.</string>
+    <string name="youtube_network_error">Download from YouTube interrupted (%1$s).</string>
+    <string name="youtube_extractor_failed">Couldn\'t get the audio from YouTube (%1$s). YouTube may have changed something: update the app.</string>
+    <string name="youtube_fetching">Getting the audio from YouTube…</string>
+    <string name="youtube_downloading">YouTube · downloading %1$s%%</string>
+    <string name="youtube_engine_note">The audio is downloaded and played by the Player: key, speed, waveform and A-B loop work like an imported track. Use it for material of your own.</string>
+    <string name="youtube_keep_copy">Keep a copy in the app</string>
+    <string name="youtube_saved_tracks">Saved tracks</string>
+    <string name="youtube_open_in_player">Open in Player</string>
 </resources>

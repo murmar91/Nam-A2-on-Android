@@ -5,6 +5,8 @@ composeBom = "2026.09.00"
 activityCompose = "1.13.0"
 oboe = "1.11.0"
 camerax = "1.5.1"            # ripresa video della pagina Rec (CameraX)
+newpipeExtractor = "v0.27.1"   # GPLv3: basi da YouTube nel Player (solo questa copia pubblica); da aggiornare quando YouTube cambia
+desugar = "2.1.5"             # richiesto da NewPipeExtractor (Java 17)
 junit = "4.13.2"              # test della logica pura (pedalboard, preset, MIDI)               # Google Oboe (AAudio/OpenSL ES), distribuito come prefab
 
 [libraries]
@@ -21,6 +23,8 @@ androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", 
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-video = { group = "androidx.camera", name = "camera-video", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+newpipe-extractor = { group = "com.github.TeamNewPipe", name = "NewPipeExtractor", version.ref = "newpipeExtractor" }
+desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugar" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]
