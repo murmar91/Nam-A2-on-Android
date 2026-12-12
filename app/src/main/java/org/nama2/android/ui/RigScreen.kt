@@ -340,7 +340,6 @@ fun RigScreen(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         NeuSection(T.s(R.string.chain_order), topGap = 0.dp)
-                        NeuText(T.s(R.string.arrows_move_nams_are_highlighted), size = 11, alpha = 0.7f, maxLines = 3)
                     }
                     NeuChip(T.s(R.string.done), true, { editing = false })
                 }

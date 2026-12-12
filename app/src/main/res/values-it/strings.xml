@@ -22,7 +22,6 @@
     <string name="archive_too_large">Archivio troppo grande</string>
     <string name="archive_with_too_many_files">Archivio con troppi file</string>
     <string name="arent_available_because_youtube_doesnt">"non sono disponibili perché YouTube non permette di elaborare il suo audio. Il loop A-B usa lo spostamento del lettore: "</string>
-    <string name="arrows_move_nams_are_highlighted">Tocca per togliere o rimettere un blocco · tieni premuto e trascina per spostarlo · i NAM hanno il bordo evidenziato</string>
     <string name="as_sounds_now_volumes_mutes">Come si sente adesso: volumi, mute e take ri-amplificate (con l\'ampli e gli effetti attuali).</string>
     <string name="assigned_0">Assegnato: %1$s</string>
     <string name="assignments">Assegnazioni</string>

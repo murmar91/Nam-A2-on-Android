@@ -23,7 +23,6 @@
     <string name="archive_too_large">Archive too large</string>
     <string name="archive_with_too_many_files">Archive with too many files</string>
     <string name="arent_available_because_youtube_doesnt">"aren\'t available because YouTube doesn\'t allow processing its audio. The A-B loop uses the player\'s seek: "</string>
-    <string name="arrows_move_nams_are_highlighted">Tap to remove or restore a block · press, hold and drag to move it · NAMs have a highlighted border</string>
     <string name="as_sounds_now_volumes_mutes">As it sounds now: volumes, mutes and re-amped takes (with the current amp and effects).</string>
     <string name="assigned_0">Assigned: %1$s</string>
     <string name="assignments">Assignments</string>
