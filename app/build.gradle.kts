@@ -13,7 +13,7 @@ android {
         minSdk = 29          // Android 10: AAudio maturo, InputPreset VoicePerformance, USB audio affidabile
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1 // cresce a ogni build CI
-        versionName = "0.2.0"
+        versionName = "0.3.0"
 
         ndk {
             // arm64 = tutti i telefoni moderni; x86_64 = emulatore. Niente armeabi-v7a: troppo lento per NAM.
