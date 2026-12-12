@@ -536,7 +536,7 @@
     <string name="watch">Watch</string>
     <string name="watch_with_backing_guitar_save">Watch it with backing and guitar and save it to Movies</string>
     <string name="wav_lossless_for_working_on">" WAV: lossless, for working on it."</string>
-    <string name="waveform_tap_seek_drag_b">Waveform: tap to seek, drag the A and B markers</string>
+    <string name="waveform_tap_seek_drag_b">Waveform: tap to go there, drag to scroll, hold to set A or B, drag the A and B markers, two fingers to zoom</string>
     <string name="whole">Whole</string>
     <string name="with_backing">" · with backing"</string>
     <string name="with_measure_you_measure_for">with “Measure” you measure it for this audio interface.</string>
@@ -960,9 +960,19 @@
     <string name="youtube_network_error">Download from YouTube interrupted (%1$s).</string>
     <string name="youtube_extractor_failed">Couldn\'t get the audio from YouTube (%1$s). YouTube may have changed something: update the app.</string>
     <string name="youtube_fetching">Getting the audio from YouTube…</string>
-    <string name="youtube_downloading">YouTube · downloading %1$s%%</string>
-    <string name="youtube_engine_note">The audio is downloaded and played by the Player: key, speed, waveform and A-B loop work like an imported track. Use it for material of your own.</string>
+    <string name="youtube_downloading">YouTube · downloading audio %1$s%%</string>
+    <string name="youtube_engine_note">The audio is downloaded and played by the Player: key, speed, waveform and A-B loop work like an imported track; the video (if you keep it) is shown muted and follows the Player\'s time. Use it for material of your own.</string>
     <string name="youtube_keep_copy">Keep a copy in the app</string>
     <string name="youtube_saved_tracks">Saved tracks</string>
     <string name="youtube_open_in_player">Open in Player</string>
+    <string name="youtube_downloading_video">YouTube · downloading video %1$s%%</string>
+    <string name="youtube_with_video">Also download the video (picture only, about 5 MB per minute)</string>
+    <string name="youtube_no_video_stream">This video has no picture stream the Player can download: only the audio is used.</string>
+    <string name="youtube_video_failed">The audio is ready but the video couldn\'t be downloaded (%1$s).</string>
+    <string name="youtube_saved_with_video">video</string>
+    <string name="wave_all">All</string>
+    <string name="wave_follow">Follow</string>
+    <string name="wave_set_a_here">Set A at %1$s</string>
+    <string name="wave_set_b_here">Set B at %1$s</string>
+    <string name="wave_go_here">Go to %1$s</string>
 </resources>

@@ -41,6 +41,8 @@ class PlayerController(
     var loading by mutableStateOf(false); private set
     var waveform by mutableStateOf(Waveform.EMPTY); private set
     var expectedDuration by mutableDoubleStateOf(0.0); private set
+    /** Immagini del video (senza audio) della base da YouTube, da mostrare mute al passo del motore; null = nessun video. */
+    var videoFile by mutableStateOf<java.io.File?>(null); private set
 
     // ----- trasporto (aggiornati da poll) -----
     var position by mutableDoubleStateOf(0.0); private set
@@ -74,19 +76,20 @@ class PlayerController(
 
     init {
         NativeEngine.nativePlayerSetVolume(volumeDb)
-        prefs.getString("pl_uri", null)?.let { open(Uri.parse(it), persist = false, name = prefs.getString("pl_name", null)) }
+        prefs.getString("pl_uri", null)?.let { open(Uri.parse(it), persist = false, name = prefs.getString("pl_name", null), video = prefs.getString("pl_video", null)?.let { p -> java.io.File(p).takeIf { f -> f.length() > 0 } }) }
     }
 
     // ------------------------------------------------------------------ caricamento
 
     /** [name]: titolo da mostrare quando il file non ne ha uno (basi da YouTube); null = nome del file. */
-    fun open(uri: Uri, persist: Boolean = true, name: String? = null) = launchLoad { loadFrom(uri, persist, name) }
+    fun open(uri: Uri, persist: Boolean = true, name: String? = null, video: java.io.File? = null) = launchLoad { loadFrom(uri, persist, name, video) }
 
     /**
      * Base da YouTube nel motore (solo versione open source): scarica l'audio del video e lo apre come un brano importato.
      * [save] = tieni una copia nella memoria dell'app (altrimenti solo cache). [link] può anche essere l'ID del video.
+     * [withVideo] = scarica anche le immagini (mute) e mostrale insieme alla forma d'onda.
      */
-    fun openYouTube(link: String, save: Boolean) {
+    fun openYouTube(link: String, save: Boolean, withVideo: Boolean = false) {
         val id = YouTubeLink.videoId(link) ?: return
         launchLoad {
             loading = true
@@ -94,10 +97,13 @@ class PlayerController(
             NativeEngine.nativePlayerSetPlaying(false)
             loopA = null; loopB = null; loopOn = false
             waveform = Waveform.EMPTY
+            videoFile = null
             fileName = "YouTube"
             formatInfo = T.s(R.string.youtube_fetching)
             val got = withContext(Dispatchers.IO) {
-                YouTubeAudio.fetch(context, id, save) { pct -> scope.launch { formatInfo = T.s(R.string.youtube_downloading, pct) } }
+                YouTubeAudio.fetch(context, id, save, withVideo) { phase, pct ->
+                    scope.launch { formatInfo = T.s(if (phase == 0) R.string.youtube_downloading else R.string.youtube_downloading_video, pct) }
+                }
             }
             val file = got.file
             if (file == null) {
@@ -106,7 +112,8 @@ class PlayerController(
                 onMessage(got.error ?: "")
                 return@launchLoad
             }
-            loadFrom(Uri.fromFile(file), persist = true, name = got.title)
+            got.videoError?.let { onMessage(it) }
+            loadFrom(Uri.fromFile(file), persist = true, name = got.title, video = got.video)
         }
     }
 
@@ -120,8 +127,9 @@ class PlayerController(
         }
     }
 
-    private suspend fun loadFrom(uri: Uri, persist: Boolean, name: String?) {
+    private suspend fun loadFrom(uri: Uri, persist: Boolean, name: String?, video: java.io.File? = null) {
         loading = true
+        videoFile = video
         wantPlay = false
         loopA = null; loopB = null; loopOn = false
         waveform = Waveform.EMPTY
@@ -151,10 +159,11 @@ class PlayerController(
             runCatching {
                 context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            prefs.edit().putString("pl_uri", uri.toString()).putString("pl_name", name).apply()
+            prefs.edit().putString("pl_uri", uri.toString()).putString("pl_name", name).putString("pl_video", video?.path).apply()
         } else if (!persist && error.isNotEmpty() && waveform.count == 0) {
-            prefs.edit().remove("pl_uri").remove("pl_name").apply()
+            prefs.edit().remove("pl_uri").remove("pl_name").remove("pl_video").apply()
             fileName = null
+            videoFile = null
         }
     }
 
@@ -169,9 +178,9 @@ class PlayerController(
             withContext(Dispatchers.Default) { NativeEngine.nativePlayerClear() }
         }
         wantPlay = false
-        fileName = null; formatInfo = ""; waveform = Waveform.EMPTY
+        fileName = null; formatInfo = ""; waveform = Waveform.EMPTY; videoFile = null
         loopA = null; loopB = null; loopOn = false
-        prefs.edit().remove("pl_uri").remove("pl_name").apply()
+        prefs.edit().remove("pl_uri").remove("pl_name").remove("pl_video").apply()
     }
 
     private fun displayName(uri: Uri): String =
@@ -232,6 +241,10 @@ class PlayerController(
         pushLoop()
         if (loopOn && (position < loopA!! - preroll - 0.05 || position >= loopB!!)) goToA()
     }
+
+    /** Ritocco fine dei marker (per esempio ±0,05 s). */
+    fun nudgeA(dt: Double) { loopA?.let { setA(it + dt) } }
+    fun nudgeB(dt: Double) { loopB?.let { setB(it + dt) } }
 
     fun clearLoop() { loopA = null; loopB = null; loopOn = false; pushLoop() }
 

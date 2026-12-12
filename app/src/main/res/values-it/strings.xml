@@ -535,7 +535,7 @@
     <string name="watch">Guarda</string>
     <string name="watch_with_backing_guitar_save">Guardalo con base e chitarra e salvalo in Film</string>
     <string name="wav_lossless_for_working_on">" WAV: senza perdita, per lavorarci."</string>
-    <string name="waveform_tap_seek_drag_b">Forma d\'onda: tocca per spostarti, trascina i marker A e B</string>
+    <string name="waveform_tap_seek_drag_b">Forma d\'onda: tocca per andare lì, trascina per scorrere, tieni premuto per segnare A o B, trascina i marker A e B, due dita per lo zoom</string>
     <string name="whole">Intero</string>
     <string name="with_backing">" · con base"</string>
     <string name="with_measure_you_measure_for">con «Misura» lo si misura per questa scheda audio.</string>
@@ -959,9 +959,19 @@
     <string name="youtube_network_error">Scarico da YouTube interrotto (%1$s).</string>
     <string name="youtube_extractor_failed">Non riesco a ottenere l\'audio da YouTube (%1$s). Forse YouTube ha cambiato qualcosa: aggiorna l\'app.</string>
     <string name="youtube_fetching">Cerco l\'audio su YouTube…</string>
-    <string name="youtube_downloading">YouTube · scarico %1$s%%</string>
-    <string name="youtube_engine_note">L\'audio viene scaricato e suonato dal Player: tonalità, velocità, onda e loop A-B come per un brano importato. Da usare per materiale tuo.</string>
+    <string name="youtube_downloading">YouTube · scarico audio %1$s%%</string>
+    <string name="youtube_engine_note">L\'audio viene scaricato e suonato dal Player: tonalità, velocità, onda e loop A-B come per un brano importato; il video (se lo tieni) si vede muto e segue il tempo del Player. Da usare per materiale tuo.</string>
     <string name="youtube_keep_copy">Salva una copia nell\'app</string>
     <string name="youtube_saved_tracks">Basi salvate</string>
     <string name="youtube_open_in_player">Apri nel Player</string>
+    <string name="youtube_downloading_video">YouTube · scarico video %1$s%%</string>
+    <string name="youtube_with_video">Scarica anche il video (solo immagini, circa 5 MB al minuto)</string>
+    <string name="youtube_no_video_stream">Questo video non ha immagini che il Player possa scaricare: si usa solo l\'audio.</string>
+    <string name="youtube_video_failed">L\'audio è pronto ma non sono riuscito a scaricare il video (%1$s).</string>
+    <string name="youtube_saved_with_video">video</string>
+    <string name="wave_all">Tutto</string>
+    <string name="wave_follow">Segui</string>
+    <string name="wave_set_a_here">Imposta A a %1$s</string>
+    <string name="wave_set_b_here">Imposta B a %1$s</string>
+    <string name="wave_go_here">Vai a %1$s</string>
 </resources>

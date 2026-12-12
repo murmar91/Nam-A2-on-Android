@@ -32,6 +32,28 @@ object YouTubeAudioPick {
             .first().index
     }
 
+    /** Uno degli stream video offerti da YouTube. */
+    class VideoCandidate(
+        val index: Int,
+        val height: Int,
+        val suffix: String?,
+        val progressive: Boolean,
+        /** Senza audio: è quello che serve (il suono è quello del Player). */
+        val videoOnly: Boolean,
+    )
+
+    /**
+     * Stream video da mostrare (muto): solo file progressivi senza audio; MP4 prima di WebM (decodifica sicura ovunque);
+     * l'altezza più alta fino a 360 (basta per vedere le mani e pesa poco), altrimenti la più bassa disponibile.
+     */
+    fun bestVideo(list: List<VideoCandidate>): Int? {
+        val usable = list.filter { it.progressive && it.videoOnly && it.height > 0 }
+        if (usable.isEmpty()) return null
+        val mp4 = usable.filter { it.suffix == "mp4" }.ifEmpty { usable }
+        val small = mp4.filter { it.height <= 360 }
+        return (if (small.isNotEmpty()) small.maxByOrNull { it.height } else mp4.minByOrNull { it.height })?.index
+    }
+
     /** Lunghezza del file dal parametro `clen=` dell'indirizzo dello stream (YouTube la indica); null se manca. */
     fun contentLength(url: String): Long? {
         val q = url.substringAfter('?', "")

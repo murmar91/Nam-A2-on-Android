@@ -31,18 +31,20 @@ import org.nama2.android.T
 
 /**
  * Finestra per incollare il link di un video YouTube: il video passa dal motore del Player come un brano importato
- * (tonalità, velocità, onda, loop A-B). Una casella chiede se tenerne una copia nell'app; sotto, le basi già salvate
+ * (tonalità, velocità, onda, loop A-B). Una casella chiede se scaricare anche le immagini (mute, al passo del motore) e
+ * una se tenerne una copia nell'app; sotto, le basi già salvate
  * (si riaprono anche offline) con «Elimina».
  */
 @Composable
 fun YouTubeLinkDialog(
-    onOpen: (link: String, save: Boolean) -> Unit,
-    onOpenSaved: (id: String) -> Unit,
+    onOpen: (link: String, save: Boolean, video: Boolean) -> Unit,
+    onOpenSaved: (id: String, hasVideo: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var text by remember { mutableStateOf("") }
     var save by remember { mutableStateOf(true) }
+    var video by remember { mutableStateOf(true) }
     var saved by remember { mutableStateOf(YouTubeAudio.saved(ctx)) }
     val valid = YouTubeLink.videoId(text) != null
     AlertDialog(
@@ -64,12 +66,16 @@ fun YouTubeLinkDialog(
                     Checkbox(checked = save, onCheckedChange = { save = it })
                     Text(T.s(R.string.youtube_keep_copy), fontSize = 13.sp)
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = video, onCheckedChange = { video = it })
+                    Text(T.s(R.string.youtube_with_video), fontSize = 13.sp)
+                }
                 if (saved.isNotEmpty()) {
                     Text(T.s(R.string.youtube_saved_tracks), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     for (b in saved) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { onOpenSaved(b.id) }, modifier = Modifier.weight(1f)) {
-                                Text(b.title, maxLines = 1, fontSize = 13.sp)
+                            TextButton(onClick = { onOpenSaved(b.id, b.hasVideo) }, modifier = Modifier.weight(1f)) {
+                                Text(b.title + if (b.hasVideo) " · " + T.s(R.string.youtube_saved_with_video) else "", maxLines = 1, fontSize = 13.sp)
                             }
                             TextButton(onClick = { YouTubeAudio.deleteSaved(ctx, b.id); saved = YouTubeAudio.saved(ctx) }) {
                                 Text(T.s(R.string.delete))
@@ -79,7 +85,7 @@ fun YouTubeLinkDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onOpen(text, save) }, enabled = valid) { Text(T.s(R.string.youtube_open_in_player)) } },
+        confirmButton = { TextButton(onClick = { onOpen(text, save, video) }, enabled = valid) { Text(T.s(R.string.youtube_open_in_player)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(T.s(R.string.cancel)) } },
     )
 }

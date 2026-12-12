@@ -30,10 +30,10 @@ import java.net.URL
  */
 object YouTubeAudio {
 
-    class Saved(val id: String, val title: String, val bytes: Long)
+    class Saved(val id: String, val title: String, val bytes: Long, val hasVideo: Boolean)
 
-    /** [file] null = errore, descritto in [error]. */
-    class Fetched(val file: File?, val title: String, val error: String?)
+    /** [file] null = errore, descritto in [error]. [video]: immagini (senza audio) se richieste e scaricate; [videoError] se no. */
+    class Fetched(val file: File?, val title: String, val error: String?, val video: File? = null, val videoError: String? = null)
 
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0"
     private const val CHUNK = 1L shl 20 // 1 MiB a richiesta: YouTube rallenta gli scarichi in un colpo solo
@@ -50,9 +50,11 @@ object YouTubeAudio {
     private fun savedDir(ctx: Context) = File(ctx.filesDir, "youtube")
     private fun cacheDir(ctx: Context) = File(ctx.cacheDir, "youtube")
 
-    private fun audioFile(dir: File, id: String): File? =
-        dir.listFiles { f -> f.isFile && f.name.startsWith("$id.") && !f.name.endsWith(".part") && !f.name.endsWith(".title") }
-            ?.firstOrNull { it.length() > 0 }
+    private fun isData(f: File) = f.isFile && !f.name.endsWith(".part") && !f.name.endsWith(".title") && f.length() > 0
+
+    /** L'audio ha nome `<id>.m4a`, le immagini `<id>_v.mp4`: due famiglie, mai confuse. */
+    private fun audioFile(dir: File, id: String): File? = dir.listFiles { f -> isData(f) && f.name.startsWith("$id.") }?.firstOrNull()
+    private fun videoFile(dir: File, id: String): File? = dir.listFiles { f -> isData(f) && f.name.startsWith("${id}_v.") }?.firstOrNull()
 
     private fun titleFile(dir: File, id: String) = File(dir, "$id.title")
 
@@ -67,59 +69,95 @@ object YouTubeAudio {
             val id = t.name.removeSuffix(".title")
             if (!YouTubeAudioPick.isSafeId(id)) return@mapNotNull null
             val audio = audioFile(dir, id) ?: return@mapNotNull null
-            Saved(id, readTitle(dir, id), audio.length())
+            val video = videoFile(dir, id)
+            Saved(id, readTitle(dir, id), audio.length() + (video?.length() ?: 0L), video != null)
         }
     }
 
     fun deleteSaved(ctx: Context, id: String) {
         if (!YouTubeAudioPick.isSafeId(id)) return
-        val dir = savedDir(ctx)
-        dir.listFiles { f -> f.name.startsWith("$id.") }?.forEach { it.delete() }
+        savedDir(ctx).listFiles { f -> f.name.startsWith("$id.") || f.name.startsWith("${id}_v.") }?.forEach { it.delete() }
+    }
+
+    /** Sposta nella memoria dell'app un file che era solo in cache (con il titolo). */
+    private fun keep(file: File?, id: String, saveDir: File, tmpDir: File): File? {
+        if (file == null || file.parentFile != tmpDir) return file
+        val dest = File(saveDir, file.name)
+        if (!file.renameTo(dest)) return file
+        val title = titleFile(tmpDir, id)
+        if (title.exists()) { runCatching { title.copyTo(titleFile(saveDir, id), overwrite = true) }; title.delete() }
+        return dest
     }
 
     /**
-     * Porta in un file l'audio del video [id]: se c'è già (salvato o in cache) non usa la rete. Con [save] il file va
-     * nella memoria dell'app (resta finché non lo si elimina), altrimenti nella cache (si tiene solo l'ultimo).
-     * Da chiamare su un thread di I/O; cancellabile; [onProgress] riceve 0..100.
+     * Porta in file l'audio del video [id] e, con [withVideo], anche le sue immagini (stream senza audio, al massimo
+     * 360p, da mostrare mute): ciò che c'è già (salvato o in cache) non usa la rete. Con [save] i file vanno nella
+     * memoria dell'app (restano finché non si eliminano), altrimenti nella cache (si tiene solo l'ultimo video).
+     * Le immagini sono facoltative: se non si scaricano l'audio resta valido ([Fetched.videoError]).
+     * Da chiamare su un thread di I/O; cancellabile; [onProgress] riceve (fase 0 = audio, 1 = video; 0..100).
      */
-    suspend fun fetch(ctx: Context, id: String, save: Boolean, onProgress: (Int) -> Unit): Fetched {
+    suspend fun fetch(ctx: Context, id: String, save: Boolean, withVideo: Boolean, onProgress: (phase: Int, pct: Int) -> Unit): Fetched {
         if (!YouTubeAudioPick.isSafeId(id)) return Fetched(null, "", T.s(R.string.youtube_link_not_valid))
         val saveDir = savedDir(ctx).also { it.mkdirs() }
         val tmpDir = cacheDir(ctx).also { it.mkdirs() }
-        audioFile(saveDir, id)?.let { return Fetched(it, readTitle(saveDir, id), null) }
-        audioFile(tmpDir, id)?.let { cached ->
-            if (!save) return Fetched(cached, readTitle(tmpDir, id), null)
-            // era solo in cache e ora la si vuole tenere
-            val title = readTitle(tmpDir, id)
-            val dest = File(saveDir, cached.name)
-            if (cached.renameTo(dest)) {
-                runCatching { titleFile(saveDir, id).writeText(title) }
-                titleFile(tmpDir, id).delete()
-                return Fetched(dest, title, null)
-            }
+        var audio = audioFile(saveDir, id) ?: audioFile(tmpDir, id)
+        var video = if (withVideo) (videoFile(saveDir, id) ?: videoFile(tmpDir, id)) else null
+        if (save) { audio = keep(audio, id, saveDir, tmpDir); video = keep(video, id, saveDir, tmpDir) }
+        if (audio != null && (!withVideo || video != null)) {
+            return Fetched(audio, readTitle(audio.parentFile ?: saveDir, id), null, video)
         }
         try {
             ensureInit()
             val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
-            val streams = info.audioStreams
-            val pick = YouTubeAudioPick.best(streams.mapIndexed { i, s ->
-                YouTubeAudioPick.Candidate(
-                    index = i,
-                    bitrateKbps = s.averageBitrate,
-                    suffix = s.format?.suffix?.lowercase(),
-                    progressive = s.isUrl && s.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP,
-                    original = s.audioTrackType == null || s.audioTrackType == AudioTrackType.ORIGINAL,
-                )
-            }) ?: return Fetched(null, "", T.s(R.string.youtube_no_audio_stream))
-            val stream = streams[pick]
-            val title = info.name?.takeIf { it.isNotBlank() } ?: "YouTube $id"
+            val title = audio?.let { readTitle(it.parentFile ?: saveDir, id) } ?: info.name?.takeIf { it.isNotBlank() } ?: "YouTube $id"
             val dir = if (save) saveDir else tmpDir
-            if (!save) tmpDir.listFiles()?.forEach { it.delete() } // in cache solo l'ultimo
-            val dest = File(dir, "$id.${stream.format?.suffix?.lowercase() ?: "m4a"}")
-            val total = stream.itagItem?.contentLength?.takeIf { it > 0 } ?: YouTubeAudioPick.contentLength(stream.content) ?: -1L
-            download(stream.content, total, dest, onProgress)
+            if (!save) tmpDir.listFiles()?.forEach { if (!it.name.startsWith(id)) it.delete() } // in cache solo l'ultimo
+            if (audio == null) {
+                val streams = info.audioStreams
+                val pick = YouTubeAudioPick.best(streams.mapIndexed { i, s ->
+                    YouTubeAudioPick.Candidate(
+                        index = i,
+                        bitrateKbps = s.averageBitrate,
+                        suffix = s.format?.suffix?.lowercase(),
+                        progressive = s.isUrl && s.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP,
+                        original = s.audioTrackType == null || s.audioTrackType == AudioTrackType.ORIGINAL,
+                    )
+                }) ?: return Fetched(null, "", T.s(R.string.youtube_no_audio_stream))
+                val stream = streams[pick]
+                val dest = File(dir, "$id.${stream.format?.suffix?.lowercase() ?: "m4a"}")
+                val total = stream.itagItem?.contentLength?.takeIf { it > 0 } ?: YouTubeAudioPick.contentLength(stream.content) ?: -1L
+                download(stream.content, total, dest) { onProgress(0, it) }
+                audio = dest
+            }
             runCatching { titleFile(dir, id).writeText(title) }
-            return Fetched(dest, title, null)
+            var videoError: String? = null
+            if (withVideo && video == null) {
+                try {
+                    val vs = info.videoOnlyStreams
+                    val vpick = YouTubeAudioPick.bestVideo(vs.mapIndexed { i, s ->
+                        YouTubeAudioPick.VideoCandidate(
+                            index = i,
+                            height = s.height,
+                            suffix = s.format?.suffix?.lowercase(),
+                            progressive = s.isUrl && s.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP,
+                            videoOnly = s.isVideoOnly,
+                        )
+                    })
+                    if (vpick == null) videoError = T.s(R.string.youtube_no_video_stream)
+                    else {
+                        val v = vs[vpick]
+                        val dest = File(dir, "${id}_v.${v.format?.suffix?.lowercase() ?: "mp4"}")
+                        val total = v.itagItem?.contentLength?.takeIf { it > 0 } ?: YouTubeAudioPick.contentLength(v.content) ?: -1L
+                        download(v.content, total, dest) { onProgress(1, it) }
+                        video = dest
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    videoError = T.s(R.string.youtube_video_failed, e.message ?: e.javaClass.simpleName)
+                }
+            }
+            return Fetched(audio, title, null, video, videoError)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: ContentNotAvailableException) {

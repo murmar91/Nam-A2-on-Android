@@ -2521,3 +2521,28 @@ progetto NewPipe in `proguard-rules.pro` (Rhino, javax.script, protobuf).
 **Non compilato e non provato**: la sessione non raggiunge JitPack né ha l'SDK Android; la CI pubblica compila Kotlin e fa girare i test.
 **Da provare sul telefono:** un video della band (scarico, tonalità −2/−3 st, loop), «Salva copia» sì/no e riapertura offline, il titolo dopo il
 riavvio, un video con limite d'età (messaggio), la registrazione di una base da YouTube, il rapporto fra tempo dello scarico e lunghezza.
+
+## 7z35. Video muto con le basi da YouTube (12/12)
+
+**Richiesta.** Vedere il video mantenendo tonalità e velocità del motore (§7z34). Il lettore incorporato (WebView) non si può usare per questo: il suo suono non passa dal motore e non si può metterlo a tempo con precisione; quindi niente WebView.
+
+**Come.** Con la casella «Scarica anche il video», `YouTubeAudio.fetch` scarica, oltre all'audio, uno **stream video senza audio** (`YouTubeAudioPick.bestVideo`: solo file progressivi, MP4 prima di WebM, la risoluzione più alta fino a 360p, altrimenti la più bassa), in `<id>_v.mp4` accanto a `<id>.m4a` (salvato o in cache come l'audio). Se il video non si scarica l'audio resta valido e si avvisa. `PlayerController.videoFile` lo espone; è ricordato fra un avvio e l'altro (`pl_video`).
+
+**Segue il motore, non il contrario.** `VideoFollower` (MediaPlayer + TextureView, volume 0) riceve ogni 100 ms posizione, stato e velocità del motore (`YouTubeVideoView`): parte dalla posizione del motore, usa la stessa velocità (`PlaybackParams`), si riallinea con `seekTo(SEEK_CLOSEST)` se la differenza supera 0,25 s (al massimo ogni 0,8 s), si ferma in pausa e in attesa di dati. Salti, loop A-B e cambi di velocità sono quindi seguiti da soli; la tonalità non tocca le immagini. La forma della vista segue le dimensioni del video.
+
+**Limiti noti.** Il sincronismo è al decimo di secondo (non al fotogramma) e non compensa la latenza di uscita audio (~100 ms con lo stretcher attivo): se serve, un ritocco fisso va in `VideoFollower.sync`. Lo scarico richiede più tempo e spazio (~5 MB/min contro ~1 MB/min dell'audio). Le immagini si mostrano solo nella pagina Player (non nella registrazione video).
+
+**Verifica.** `YouTubeVideoPickTest` (4 casi) e `check_strings.py` ok. **Non compilato né provato** (nessun commit: da fare su richiesta). Da provare: scarico con video, sincronismo a velocità 70 %/100 %/130 %, salto e loop A-B, pausa/ripresa, rotazione, riapertura salvata offline con e senza video.
+
+## 7z36. Forma d'onda del Player più leggibile e maneggevole (12/12)
+
+**Problema.** Alta 80–96 dp; con lo zoom la finestra era sempre centrata sulla testina e il trascinamento spostava la testina: sotto il dito il punto cambiava di continuo, quindi scegliere un istante preciso era macchinoso. Lo zoom era solo il pizzico, sempre attorno alla testina.
+
+**Cosa cambia** (`PlayerScreen.kt`: `WaveformPanel`, `WaveformView`, `WaveformZoomBar`).
+- **Più visibile:** altezza 170 dp in verticale e 130 in orizzontale (prima 96 e 80); scala automatica sul picco più alto del brano (guadagno fino a ×8), barre non ancora suonate più contrastate (0,6), righello dei tempi sotto (passo tondo ≥ 64 dp: 0,1 s … 20 min), bandierine «A» e «B» sui marker, maniglia sulla testina.
+- **Finestra libera:** `window(total, pos, span, free)`. In «segui» la finestra è centrata sulla testina come prima; appena si tocca o si scorre una vista ingrandita diventa libera e resta dov'è. «Segui» la riporta. Se il brano suona e la testina esce a destra la vista gira pagina da sola (solo quando è la testina ad uscire, non se si scorre altrove).
+- **Gesti:** tocco = vai lì (con la vista ferma); trascinamento = scorre la vista, a vista intera sposta la testina; si afferrano (28 dp) marker A, B e testina, il più vicino; **pressione lunga** = menu «Imposta A / Imposta B / Vai a *mm:ss*» nel punto; **pizzico** = zoom che tiene fermo l'istante sotto le dita (`zoomAround`), minimo 1 s (prima 2 s). Pulsanti −, +, Tutto, Segui sotto la forma d'onda (lo zoom dei pulsanti resta attorno alla testina).
+- **Ritocco:** A‹ A› B‹ B› spostano i marker di 50 ms (`PlayerController.nudgeA/nudgeB`).
+
+**Verifica.** `WaveformViewMathTest` (finestra libera e centrata, zoom sul punto, minimo 1 s, passo del righello); `check_strings.py` ok (5 testi nuovi, 1 cambiato). **Non compilato né provato** (nessun commit). Da provare: pizzico e scorrimento sul telefono (conflitti fra trascinamento e scorrimento della pagina, che è in una colonna con scroll verticale), il menu a pressione lunga (posizione), righello con testi lunghi, A/B a 1 s di zoom con picchi da 10 ms (barre a blocchi), prestazioni del disegno a 30 Hz.
+

@@ -51,3 +51,25 @@ class YouTubeAudioPickTest {
         assertFalse(YouTubeAudioPick.isSafeId("dQw4w9WgXc/"))
     }
 }
+
+class YouTubeVideoPickTest {
+    private fun v(i: Int, h: Int, suffix: String? = "mp4", progressive: Boolean = true, videoOnly: Boolean = true) =
+        YouTubeAudioPick.VideoCandidate(i, h, suffix, progressive, videoOnly)
+
+    @Test fun takesTheLargestUpTo360() {
+        assertEquals(1, YouTubeAudioPick.bestVideo(listOf(v(0, 144), v(1, 360), v(2, 720), v(3, 1080))))
+    }
+
+    @Test fun prefersMp4OverWebm() {
+        assertEquals(0, YouTubeAudioPick.bestVideo(listOf(v(0, 240), v(1, 360, "webm"))))
+    }
+
+    @Test fun fallsBackToTheSmallestAbove360() {
+        assertEquals(1, YouTubeAudioPick.bestVideo(listOf(v(0, 1080), v(1, 480), v(2, 720))))
+    }
+
+    @Test fun ignoresMuxedAndManifestStreams() {
+        assertNull(YouTubeAudioPick.bestVideo(listOf(v(0, 360, videoOnly = false), v(1, 360, progressive = false))))
+        assertNull(YouTubeAudioPick.bestVideo(emptyList()))
+    }
+}

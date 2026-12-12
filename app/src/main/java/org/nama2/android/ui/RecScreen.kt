@@ -122,8 +122,8 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
     )
     // l'audio del video passa dal motore come un brano importato (tonalità, velocità, onda, loop)
     if (askYouTube) YouTubeLinkDialog(
-        onOpen = { link, save -> pc.openYouTube(link, save); askYouTube = false },
-        onOpenSaved = { id -> pc.openYouTube(id, true); askYouTube = false },
+        onOpen = { link, save, video -> pc.openYouTube(link, save, video); askYouTube = false },
+        onOpenSaved = { id, hasVideo -> pc.openYouTube(id, true, hasVideo); askYouTube = false },
         onDismiss = { askYouTube = false },
     )
     // la base (Player) si muove con la stessa fluidità della sessione
@@ -219,6 +219,8 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
             NeuMeter(T.s(R.string.gtr), rc.wetLevel, host.running && rc.recording)
         }
     }
+    // immagini mute della base da YouTube (se scaricate), al passo del motore
+    val ytVideo: @Composable () -> Unit = { YouTubeVideoView(host.player) }
     val timeline: @Composable (Dp) -> Unit = { h ->
         NeuWell(Modifier.fillMaxWidth()) {
             if (s == null || s.isEmpty) {
@@ -226,7 +228,7 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
                     // con una base caricata: il nome e la forma d'onda del brano, da scorrere col dito come nel Player
                     host.player.fileName?.let { name ->
                         NeuText(T.s(R.string.rec_on_backing, name), size = 13, alpha = 0.7f, textAlign = TextAlign.Center, maxLines = 2)
-                        WaveformView(host.player, span, { span = it }, if (landscape) 80.dp else 96.dp)
+                        WaveformPanel(host.player, span, { span = it }, if (landscape) 130.dp else 170.dp)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         NeuButton(T.s(R.string.load), { showLoad = true }, enabled = !rc.recording)
@@ -385,7 +387,7 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
     if (landscape) {
         Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.weight(1.2f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                header(); timeline(130.dp); status(); transport(); meters(); loop(); knobs(); offer()
+                header(); ytVideo(); timeline(130.dp); status(); transport(); meters(); loop(); knobs(); offer()
             }
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 tracks(); videoPanel(); options(); export(); latency()
@@ -393,7 +395,7 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
         }
     } else {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            header(); timeline(150.dp); status(); transport(); meters(); loop(); knobs(); offer(); tracks(); videoPanel(); options(); export(); latency()
+            header(); ytVideo(); timeline(150.dp); status(); transport(); meters(); loop(); knobs(); offer(); tracks(); videoPanel(); options(); export(); latency()
         }
     }
 }
