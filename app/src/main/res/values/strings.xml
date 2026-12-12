@@ -280,7 +280,6 @@
     <string name="move_down">Move down</string>
     <string name="move_up">Move up</string>
     <string name="mute_output">Mute the output</string>
-    <string name="nam_1_nam_2">NAM 1 and NAM 2</string>
     <string name="nam_model_0">NAM model %1$s</string>
     <string name="nams_work_in_mono_for">"NAMs work in mono: for the classic \"pedals → amp → effects\" put them before Chorus, Phaser, "</string>
     <string name="neural_amp_pedal">"Neural amp/pedal · "</string>
@@ -335,7 +334,6 @@
     <string name="open_settings">Open Settings</string>
     <string name="open_track">Open track</string>
     <string name="open_track_see_waveform">Open a track to see the waveform</string>
-    <string name="order_arrows_use_them_in">(Order › arrows) to use them in series or in parallel.</string>
     <string name="other_audio_apps_closed_if">other audio apps closed. If the error persists, copy this report and send it.</string>
     <string name="out_space">out of space</string>
     <string name="output">Output</string>
@@ -494,7 +492,6 @@
     <string name="takes_0_1">Takes: %1$s · %2$s</string>
     <string name="tap_again_delete">Tap ✕ again to delete</string>
     <string name="tape">Tape</string>
-    <string name="they_are_separated_by_other">"They are separated by other blocks, so they work in series. Put them next to each other "</string>
     <string name="this_phone_doesnt_support_midi">This phone doesn\'t support MIDI.</string>
     <string name="this_phone_has_no_bluetooth">This phone has no Bluetooth</string>
     <string name="this_phone_has_no_front">This phone has no front camera</string>

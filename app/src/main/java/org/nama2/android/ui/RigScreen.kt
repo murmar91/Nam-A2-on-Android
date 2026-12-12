@@ -255,16 +255,11 @@ fun SmallButton(symbol: String, description: String, modifier: Modifier = Modifi
 @Composable
 fun NamLinkPanel(host: PlayerHost, modifier: Modifier = Modifier) {
     val order = host.chainOrder
+    // NAM separati da altri blocchi: lavorano in serie, non c'è niente da scegliere.
+    if (!Blocks.namAdjacent(order)) return
     NeuWell(modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!Blocks.namAdjacent(order)) {
-                NeuCardTitle(T.s(R.string.nam_1_nam_2))
-                NeuText(
-                    T.s(R.string.they_are_separated_by_other) +
-                        T.s(R.string.order_arrows_use_them_in),
-                    size = 12, alpha = 0.7f,
-                )
-            } else {
+            run {
             val first = Blocks.firstNam(order)
             val second = if (first == Block.NAM1) Block.NAM2 else Block.NAM1
             val parallel = host.params[Param.AMP_ROUTING] > 0.5f

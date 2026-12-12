@@ -279,7 +279,6 @@
     <string name="move_down">Sposta giù</string>
     <string name="move_up">Sposta su</string>
     <string name="mute_output">Silenzia l\'uscita</string>
-    <string name="nam_1_nam_2">NAM 1 e NAM 2</string>
     <string name="nam_model_0">Modello NAM %1$s</string>
     <string name="nams_work_in_mono_for">"I NAM lavorano in mono: per il classico \"pedali → ampli → effetti\" mettili prima di Chorus, Phaser, "</string>
     <string name="neural_amp_pedal">"Ampli/pedale neurale · "</string>
@@ -334,7 +333,6 @@
     <string name="open_settings">Apri Impostazioni</string>
     <string name="open_track">Apri brano</string>
     <string name="open_track_see_waveform">Apri un brano per vedere la forma d\'onda</string>
-    <string name="order_arrows_use_them_in">(Ordine › frecce) per usarli in serie o in parallelo.</string>
     <string name="other_audio_apps_closed_if">altre app audio chiuse. Se l\'errore resta, copia questo rapporto e invialo.</string>
     <string name="out_space">spazio esaurito</string>
     <string name="output">Uscita</string>
@@ -493,7 +491,6 @@
     <string name="takes_0_1">%1$s take · %2$s</string>
     <string name="tap_again_delete">Tocca di nuovo ✕ per eliminare</string>
     <string name="tape">Nastro</string>
-    <string name="they_are_separated_by_other">"Sono separati da altri blocchi, quindi lavorano in serie. Mettili uno accanto all\'altro "</string>
     <string name="this_phone_doesnt_support_midi">Questo telefono non supporta il MIDI.</string>
     <string name="this_phone_has_no_bluetooth">Questo telefono non ha il Bluetooth</string>
     <string name="this_phone_has_no_front">Questo telefono non ha la camera frontale</string>
