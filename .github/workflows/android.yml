@@ -159,6 +159,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.release
     needs: [ host-tests, unit-tests ]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # serve per creare la release e allegarvi l'APK
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -204,3 +206,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+      # Bozza di release «v<versione>» con le note di docs/RELEASE-v<versione>.md e l'APK allegato: la pubblichi tu da GitHub › Releases.
+      - name: Bozza di release con l'APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -m1 'versionName' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" "NamA2OnAndroid-$VER.apk"
+          NOTES="docs/RELEASE-v$VER.md"; [ -f "$NOTES" ] || { echo "Note di rilascio" > /tmp/n.md; NOTES=/tmp/n.md; }
+          gh release delete "v$VER" --yes 2>/dev/null || true
+          gh release create "v$VER" "NamA2OnAndroid-$VER.apk" --draft --target "${{ github.sha }}" --title "v$VER" --notes-file "$NOTES"
