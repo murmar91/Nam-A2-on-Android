@@ -2584,3 +2584,201 @@ riavvio, un video con limite d'età (messaggio), la registrazione di una base da
 **Verifica.** `analyzer_tests`, tutti superati (anche con ASan/UBSan): clic a 131 BPM (131,00, battiti entro 5 ms); gruppi sintetici Sol magg. 128 BPM, La min. 96 BPM +20 cent a 48 kHz, Mi magg. 150 BPM −12 cent a 22 kHz, Fa min. 110 BPM a 432 Hz: BPM entro 0,01, battiti entro 6,2 ms, battere giusto, tonalità giusta, accordatura entro 1 cent; metà/doppio a 72, 96, 131, 150 e 175 BPM, anche col rullante forte; tempo da 118 a 126 BPM (battiti entro 5 ms); rumore e silenzio. `player_tests`: giri del loop contati (4 in 6 s; 3 a velocità 0,8). JUnit: `PracticeTest` (8) e `WaveformViewMathTest` (+3). **Kotlin compilato in locale** (kotlinc 2.4.10 col plugin Compose, contro android.jar 37 e le AAR di Compose 1.12.1, senza Gradle): app e test compilano; dei 289 test JUnit falliscono solo i 3 di `ModelDownloadTest`, che falliscono uguali sul codice di prima in questo ambiente. `check_params.py` e `check_strings.py` ok. **Mai provato sul telefono; nessun commit, nessun APK.**
 
 **Da provare sul telefono.** Brani veri: BPM (rock, ballata, prova dal vivo che deriva), metà/doppio, battere; tonalità di brani noti; accordatura di un brano a 432 Hz o di un vinile; onda di un brano masterizzato forte; tempo dell'analisi (atteso ~1 s per 5 minuti); schede in verticale e in orizzontale; ripetizione dei −/+; allenamento su un loop di 4 battute; loop salvati e tonalità ritrovati dopo il riavvio; una base da YouTube.
+
+## 7z38. Loop della sessione registrata, giri registrati sul loop, overdub continuo — FATTO (14/12), da provare sul telefono
+
+**Richiesta.** «È possibile mettere in loop anche la traccia suonata registrata?». Poi: un giro registrato diventa una take,
+e il loop deve ripetersi senza interruzioni né altri pre-roll («4 battute che si ripetono all'infinito finché non
+interrompo»); infine registrare in loop più tracce come con un sequencer tipo MPC, con l'overdub continuo delle stesse 4 (o
+più) battute, e poter anche solo far girare lo stesso pezzo e suonarci sopra.
+
+**Cosa fa.**
+- **Loop della sessione.** Il loop A-B vale anche per la sessione registrata (base e take): stessa scheda Loop del Player
+  (A, ✕, B, acceso/spento, 1–16 battute, sposta, ×2, ÷2, ritocchi, aggancio ai battiti, pre-roll, loop salvati nella
+  sessione). I marker si trascinano sulla timeline delle tracce, che ha anche zoom − + Tutto Segui, la battuta e i tempi.
+  Il pre-roll c'è solo alla partenza: fra un giro e l'altro mai. Tempo e Tonalità non ci sono: dopo la prima take sono
+  quelli della registrazione.
+- **Battute della sessione.** Per un giro registrato dal Player: i battiti del brano riportati alla velocità del giro. Per
+  le altre sessioni con base: analisi della base registrata (una volta, salvata nella sessione).
+- **Rec con il loop acceso**, nella scheda Loop: **Un giro** registra da A a B, poi il loop continua e dal giro dopo c'è
+  anche la take; **Overdub continuo** registra un giro dopo l'altro finché si preme Stop, e ogni giro diventa uno strato
+  che si sente dal giro dopo. I giri in cui non si suona (DI sotto −50 dBFS e chitarra sotto −40 dBFS) non si tengono.
+  **Togli l'ultimo strato** funziona anche durante l'overdub. Con il loop acceso Rec aggiunge alla stessa sessione (è il
+  looper); senza loop resta com'era: ogni Rec apre una sessione nuova.
+- **Dal Player.** Loop di N battute sul brano, Rec: il primo giro registra base e chitarra; alla fine del giro la sessione
+  prende il posto del Player esattamente dove si trova, con ~5 ms di dissolvenza incrociata fra due suoni uguali. La base
+  del giro e la take continuano in loop senza pause, e con l'overdub continuo i giri seguenti si sommano.
+- **Solo loop.** Senza Rec il loop (del brano o della sessione) gira all'infinito e si suona sopra.
+- Fino a 24 tracce in una sessione (base e strati). Il video non riprende i giri del loop (si registra solo l'audio).
+
+**Come.**
+- `SessionPlayer`: salto da B ad A dentro il blocco, 10 ms di dissolvenza verso ciò che precede A (come il Player; taglio
+  netto se A è all'inizio), lettura anticipata fino a B e poi da A. Orologio dei frame suonati e segno «testina su A» per il
+  registratore. Tracce che crescono (file in scrittura: lunghezza dal file, solo pezzi scritti per intero, non fermano mai la
+  testina), attive da un istante dell'orologio (lo strato suona dal giro dopo), limitate a un tratto del file (gli strati
+  dell'overdub sono tratti dello stesso file). Un layout nuovo riusa le tracce uguali con i pezzi già caricati: niente pause
+  cambiando le tracce mentre il loop suona.
+- `Recorder`: giro del loop (dalla sessione o dal Player). Aspetta il segno su A, scrive anche i 1024 frame prima di A (per la
+  dissolvenza), il giro e la coda di latenza della chitarra. Con l'overdub continuo il file è uno solo, con i confini dei giri
+  (inizio nel file, orologio, picchi). Scarica sul file ogni 40 ms, così il giro registrato si può già leggere.
+- `BackingPlayer`: posizione che si **sente** (anche con lo stretcher: dopo un salto è il punto d'arrivo al primo campione
+  udibile, poi avanza della velocità) e segno quando si sente A.
+- `AudioEngine`: alla fine del primo giro del Player la sessione parte dal blocco dopo con il loop [pre, pre + giro) e il
+  Player sfuma. Dopo il passaggio i giri dell'overdub seguono i segni della sessione.
+- App: `LoopControl` (la scheda Loop per il Player e per la sessione), `SessionLoop`, gli strati come take con `segStart`,
+  `segLen` e `group` (file condivisi: si cancellano quando nessuna take li usa più).
+
+**Verifiche.** `loop_tests` (Release e ASan/UBSan), nuovo:
+- contenuto del loop esatto con la dissolvenza, nessuna pausa ai giri e segni al frame giusto;
+- take che cresce attiva dal giro dopo, cambi di layout a sessione in corso senza pause;
+- registratore sul giro della sessione e del Player (frame prima di A, coda, base esatta);
+- passaggio dal Player alla sessione: la base del giro suona come il Player che continua, take allineata, nessun click;
+- overdub continuo: ogni giro suona tutti gli strati dei giri prima, allineati, anche partendo dal Player;
+- segni del Player a 48 e 44,1 kHz e a velocità 0,8.
+
+Superati anche `rec_tests`, `player_tests` ed `engine_tests`. Kotlin compilato in locale, con 293 test JUnit (anche il
+salvataggio di loop, strati e battute). Mai provato sul telefono.
+
+**Da provare sul telefono.** Loop di 4 battute sul brano + Rec, un giro e overdub continuo; giunzione del loop con chitarra
+che suona attraverso A; passaggio dal Player alla sessione (a velocità 1 e diversa, con tonalità cambiata); strati che si
+aggiungono senza pause; «Togli l'ultimo strato» durante l'overdub; loop della sessione con marker trascinati; battute di una
+sessione registrata prima di questa versione (analisi della base).
+
+## 7z39. Metronomo — FATTO (14/12), da provare sul telefono
+
+**Richiesta.** «Inseriamo anche un metronomo e ci siamo».
+
+**Cosa fa.**
+- **Metronomo** nella pagina del brano e della sessione, sotto le schede Tempo/Tonalità/Loop (o sotto il loop della
+  sessione): acceso o spento, tempo 30–300 BPM (− / + che ripetono tenendoli premuti, **Tap** sugli ultimi colpi, cursore),
+  2–7 battiti per battuta, suono (clic, legno, charleston), volume, accento sul primo battito. Le scelte restano; all'avvio
+  il metronomo è spento.
+- **Sui battiti del brano.** Mentre il brano suona e se ne conoscono i battiti, il clic cade sui battiti che si **sentono**:
+  anche a velocità cambiata, nel loop e dopo un salto; la scheda mostra il tempo del brano alla velocità scelta. Lo stesso
+  con la sessione che suona, se ha i battiti. Fermando, il clic continua al suo tempo dal punto in cui era. Con «Segui il
+  brano» spento resta sempre al tempo scelto.
+- **Loop sul metronomo.** Senza brano e senza niente di registrato si sceglie un loop di 1, 2, 4, 8 o 16 battute e **Un
+  giro** o **Overdub continuo**: Rec accende il clic, dà una battuta di conteggio, poi il loop gira all'infinito e si
+  registra come in §7z38 (gli strati si sommano, Togli l'ultimo strato, loop della sessione). Se non si suona niente la
+  sessione torna vuota e Rec ripartirà dal conteggio.
+- **Registrazione libera col clic.** Rec senza brano con il metronomo acceso: i battiti del clic diventano quelli della
+  sessione. Riascoltando, il clic è dove era mentre si suonava, e il loop della sessione si aggancia a quelle battute.
+- Il clic va solo in uscita: non entra né nelle registrazioni né nelle esportazioni.
+
+**Come.**
+- `Metronome` (motore): tre suoni sintetizzati alla frequenza del motore (60 ms, l'accento più forte), 4 voci, nessuna
+  allocazione nel thread audio; al suo tempo oppure sui clic trovati da un lettore. Seguendo un lettore senza battiti (o
+  oltre l'ultimo) il tempo libero va avanti da solo: tornando liberi nessuna raffica di clic.
+- `BeatList`: elenco dei battiti condiviso con il thread audio senza lock. Il `BackingPlayer` lo legge con la posizione che
+  si sente (§7z38), campione per campione; la `SessionPlayer` per ogni tratto del blocco, anche al salto da B ad A. Un
+  battito va nel frame più vicino: quello che cade su B non si sente insieme a quello su A.
+- `AudioEngine`: il metronomo dopo il registratore (il clic non si registra), sui battiti della sessione o del brano che
+  suonano. Alla partenza di una registrazione libera annota dove cade il prossimo clic rispetto al primo campione: da lì
+  l'app ricava i battiti della sessione.
+- App: `Metronome` (scelte e tap), `MetronomeCard`; i battiti del brano e della sessione vanno al motore quando cambiano.
+  La sessione del loop sul metronomo ha i battiti sui frame (B cade esattamente su un battito) e i battiti segnati «del
+  metronomo»: il clic li segue anche con «Segui il brano» spento. Una sessione con solo il loop non è vuota ma non si
+  esporta.
+
+**Verifiche.** `loop_tests` (Release e ASan/UBSan), nuovi:
+- clic libero ogni 24 000 frame a 120 BPM, accento ogni 4, nessuna allocazione, spento = silenzio;
+- clic esatti al frame sui battiti del brano a 48 e 44,1 kHz, a velocità 0,8 e nel loop;
+- sessione in loop: clic regolari anche ai giri; loop sul metronomo senza tracce: conteggio, accenti dopo il salto, nessun
+  doppio clic, registrazione che parte in A dopo una battuta;
+- nessuna raffica tornando liberi, fase del prossimo clic, «segui» spento.
+
+JUnit: sessione con solo il loop (salvataggio, battiti 2–7, segno del metronomo), battiti del clic libero (295 test).
+Superati anche `rec_tests`, `player_tests` ed `engine_tests`. Mai provato sul telefono.
+
+**Da provare sul telefono.** Clic su un brano vero (anche al 70% e nel loop di 4 battute); Tap; loop sul metronomo di 2 e 4
+battute con overdub continuo; registrazione libera col clic e riascolto; volume del clic rispetto alla chitarra; il clic
+allineato a quello che si sente con la latenza dell'uscita (passa dalla stessa uscita della chitarra).
+
+## 7z40. Studio più ordinato: schede a scomparsa; frequenza, latenza e meter solo in Impostazioni — FATTO (14/12), da provare sul telefono
+
+**Richiesta.** «Loop, metronomo e video sono dei menù a scomparsa: se si tappa sul nome si apre la scheda, oppure si mette la
+solita freccia a destra. Studio e Amp: si elimina la scritta che dice la frequenza e la latenza, da vedere solo in
+Impostazioni. Si rimuove anche la scheda IN/OUT: resta solo in Impostazioni.»
+
+**Cosa fa.**
+- In Studio **Loop della sessione**, **Metronomo** e **Video** sono schede a scomparsa, chiuse quando si apre la pagina: si
+  aprono e si chiudono toccando il nome, con la solita freccia ▾/▴ a destra. Chiuse mostrano l'essenziale: il loop (A–B,
+  acceso o spento), il tempo del clic (e il loop sul metronomo, se Rec partirebbe da lì), lo stato del video o un avviso
+  della camera. L'interruttore del metronomo e Acceso/Spento del video restano sempre a portata di mano; accendendo il video
+  la scheda si apre.
+- Con un brano le schede **Tempo / Tonalità / Loop** sono chiuse: toccando il nome se ne apre una, toccando quella aperta si
+  chiude (freccia sotto il nome). Il volume della base resta sempre visibile.
+- La riga di stato (frequenza, buffer, latenza, modo) e i meter IN/OUT della barra in alto si vedono solo in
+  **Impostazioni**: Amp, effetti e Studio hanno la barra ridotta, come la Board e le pagine Live. Tolta anche la frequenza
+  della sessione dall'intestazione di Studio (se non è quella del motore lo dice comunque la riga di stato di Studio).
+- Con la scheda Video chiusa l'anteprima non c'è e la camera resta spenta, ma Rec riprende lo stesso: la camera si accende
+  alla partenza, come quando si registra da un'altra pagina.
+
+**Come.** `NeuFoldHeader` (Components): nome, riga di riepilogo, freccia e, a destra, un comando fuori dal tocco.
+`PracticePanel` con la scheda −1 = tutte chiuse; `SessionLoopPanel`, `MetronomeCard` e il riquadro Video di `RecScreen` con
+lo stato aperto/chiuso in `rememberSaveable`. `NamApp`: `compact = tab != Tab.AUDIO`.
+
+**Verifiche.** Kotlin compilato in locale, `check_strings.py` senza errori, in tutte e due le repo. Mai provato sul telefono.
+
+## 7z41. Studio: onda, barra del loop e Play/Rec fissi in alto; A e B ad angolo; «layer» — FATTO (14/12), da provare sul telefono
+
+**Richiesta.** «I tasti più e meno vicino a play e record hanno dei puntini. Lascia solo − e +.» «Allo stato attuale la Tab
+loop è troppo più in basso rispetto a play record. Non permette la gestione in tempo reale del loop e la visione della
+traccia audio. Trova una soluzione. Mostramela in un artefatto.» Poi, sul mockup: «In tutta la app strati diventa layer.
+Rimuovi il ×2 ÷2. A e B realizzali così: dentro la casella, oltre alla lettera, una linea verticale e una orizzontale che
+formano un angolo di novanta gradi; sotto il tetto la lettera. A: la linea orizzontale va verso destra; B: verso sinistra.»
+
+**Cosa fa.**
+- Accanto a Play e Rec solo − e + (prima «−5 s» non ci stava e finiva in puntini); il salto resta quello scelto e TalkBack
+  lo dice.
+- Studio in verticale: in alto restano fermi intestazione, onda (o tracce della sessione), una riga con tempi e zoom
+  (trascorso con battuta e battito, − + Tutto Segui, tempo che manca), la **barra del loop** e Play/Rec. Sotto scorre il
+  resto: stato, livelli DI e chitarra, Tempo/Tonalità/Loop, Metronomo, Tracce, Video, Esporta, Compensazione. Sugli schermi
+  bassi (o con i caratteri molto grandi) scorre tutto insieme come prima, ma con la barra subito sotto l'onda; l'onda si
+  accorcia fino a 100 dp per lasciare spazio sotto. In orizzontale a sinistra onda, barra e Play/Rec, a destra intestazione,
+  brano e il resto.
+- **Barra del loop**: A e B (si toccano mentre suona), loop acceso o spento, ‹‹ ›› (spostano il loop della sua lunghezza);
+  sotto, con la scritta «Bars» (in inglese anche in italiano), loop di 1, 2, 4, 8 o 16 battute dalla battuta di A (o da quella in cui sei, se A non
+  c'è), con il tempo del brano o della sessione: il numero acceso è la lunghezza del loop, nessuno acceso se A o B non
+  stanno su un battere. A destra Un giro / Overdub, cioè cosa fa Rec; se la riga non basta va a capo. Mentre registra sul loop A, B e le battute si bloccano e la seconda riga dice il giro e i
+  layer, con «Togli l'ultimo layer».
+- **A e B ad angolo**: nei pulsanti una linea verticale e un tetto ad angolo retto con la lettera sotto (A col tetto verso
+  destra, B verso sinistra); sull'onda e sulle tracce lo stesso segno, una casella scura col tetto verso l'interno del loop.
+- La scheda Loop tiene i ritocchi (A‹ A› B‹ B›, ✕), Vai ad A, l'aggancio ai battiti, il pre-roll, i loop salvati,
+  l'allenamento e «Togli l'ultimo layer» a registrazione finita. Tolti ×2 e ÷2.
+- Il brano su cui si registra ha un ✕ per chiuderlo accanto al nome (prima Carica ed Elimina sotto l'onda; Carica resta in
+  alto).
+- «Strati» diventa «layer» in tutta l'app, nel loop e nel Pad (in inglese era già «layer»).
+
+**Come.** `LoopBar.kt`: `LoopBar`, `LoopMarkerIcon`, `drawLoopMarker` (onda del brano e tracce della sessione),
+`TimesZoomRow`, `WaveformDeck`; `RecordingController.loopRecording`. `RecScreen`: parte fissa e parte che scorre con
+`BoxWithConstraints` (altezza dell'onda e ripiego). Tolti `WaveformPanel`, `TimesRow`, `ZoomBar` e `scaleLoop`; `NeuButton`
+ha `textSize` e `hPadding`. Mockup: artefatto «Studio · loop accanto all'onda».
+
+**Verifiche.** Kotlin compilato in locale con i test (295 JUnit), `check_strings.py` senza errori e `check_params.py`, in
+tutte e due le repo. Mai provato sul telefono.
+
+**Da provare sul telefono.** A e B al volo mentre suona; 4 battute e ‹‹ ›› sul brano e sulla sessione; overdub continuo con
+«Togli l'ultimo layer» dalla barra; quanto spazio resta sotto su telefoni diversi e in orizzontale; trascinare A e B
+sull'onda con il segno nuovo.
+
+## 7z42. Le tre righe del loop si aprono con la scheda Loop; trasporto − ■ Rec Play + — FATTO (15/12), da provare sul telefono
+
+**Richiesta.** «Quando si tocca questo pulsante [la scheda Loop A–B] appare o scompare anche la parte di pannello che va dai
+numeri, poi Tutto e Segui, passando per A B (con i tetti), fino alla parola Overdub. Sono tre righe tra la forma d'onda e
+Play, Record, + e −.» «Inoltre questa riga ora diventa − quadrato Rec Play +.» «Battute: puoi lasciare solo la parola
+inglese.»
+
+**Cosa fa.**
+- Le tre righe fra l'onda e Play/Rec (tempi e zoom; A e B, ⟳, ‹‹ ››; Bars e Un giro / Overdub) si vedono solo con la scheda
+  Loop aperta (con un brano) o con «Loop della sessione» aperto (sessione registrata). Toccando i BPM o la tonalità il Loop
+  si chiude e le tre righe spariscono; toccando di nuovo Loop si chiudono. Col Loop chiuso il tempo trascorso passa nella
+  riga di stato e la parte fissa è più bassa (più spazio sotto).
+- Trasporto: − ■ Rec Play + (il quadrato, ricomincia, fra − e Rec).
+- La scritta prima dei numeri è «Bars» anche in italiano.
+
+**Come.** Lo stato della scheda aperta (`practiceTab`) e del loop della sessione (`sessionLoopOpen`) sta in `RecScreen`:
+`PracticePanel` e `SessionLoopPanel` lo ricevono; `loopShown` decide `TimesZoomRow` e `LoopBar` (anche in orizzontale).
+Mockup aggiornato: scheda Loop aperta e chiusa, overdub col loop della sessione aperto.
+
+**Verifiche.** Kotlin compilato in locale, `check_strings.py` senza errori, in tutte e due le repo. Mai provato sul telefono.

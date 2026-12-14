@@ -995,7 +995,6 @@
     <string name="track_tuning">Track tuned %1$s (A = %2$s Hz)</string>
     <string name="tune_to_440">Tune to 440</string>
     <string name="tuning_not_found">Track tuning not detected</string>
-    <string name="loop_length_bars">Length in bars</string>
     <string name="snap_to_beats">Snap A and B to beats</string>
     <string name="one_bar">1 bar</string>
     <string name="n_bars">%1$s bars</string>
@@ -1026,6 +1025,62 @@
     <string name="cent_up">1 cent up</string>
     <string name="loop_shift_back">Previous section</string>
     <string name="loop_shift_fwd">Next section</string>
-    <string name="loop_halve">Halve loop</string>
-    <string name="loop_double">Double loop</string>
+    <!-- Loop della sessione, giri registrati sul loop, overdub continuo (DECISIONI §7z38) -->
+    <string name="loop_too_many_tracks">At most %1$s tracks in a session: recording on the loop stops here.</string>
+    <string name="loop_rec_no_video">Video doesn\'t film loop passes: recording audio only.</string>
+    <string name="loop_base_only">Track pass recorded: it now plays in a loop.</string>
+    <string name="loop_nothing_played">Empty pass: you didn\'t play, nothing kept.</string>
+    <string name="loop_overdub_done">Overdub stopped: %1$s layers.</string>
+    <string name="loop_pass_saved">%1$s: pass recorded, now in the loop.</string>
+    <string name="loop_layer_removed">Removed layer %1$s.</string>
+    <string name="session_loop_title">Session loop</string>
+    <string name="session_loop_hint">The recorded backing and takes loop; tempo and key are as recorded.</string>
+    <string name="loop_rec_one">One pass</string>
+    <string name="loop_rec_overdub">Continuous overdub</string>
+    <string name="loop_rec_one_hint">Rec records one pass from A to B, then the loop carries on with your take in it.</string>
+    <string name="loop_rec_overdub_hint">Each pass becomes a new layer you hear from the next pass; Stop to finish. Passes where you don\'t play are not kept.</string>
+    <string name="loop_undo_layer">Remove last layer</string>
+    <string name="loop_rec_waiting">Recording from point A…</string>
+    <string name="loop_rec_overdub_pass">Overdub · pass %1$s · layers %2$s</string>
+    <string name="loop_rec_pass">Recording the pass…</string>
+    <string name="loop_layer_subtitle">Loop layer · %1$s</string>
+    <!-- Metronomo (DECISIONI §7z39) -->
+    <string name="metronome">Metronome</string>
+    <string name="metronome_slower">Slower click</string>
+    <string name="metronome_faster">Faster click</string>
+    <string name="metronome_tap">Tap</string>
+    <string name="metronome_beats_0">%1$s beats per bar</string>
+    <string name="metronome_follows_song">On the song\'s beats</string>
+    <string name="metronome_follows_session">On the session\'s beats</string>
+    <string name="metronome_more">Sound and meter</string>
+    <string name="metronome_less">Close</string>
+    <string name="metronome_tempo">Metronome tempo</string>
+    <string name="metronome_beats">Beats</string>
+    <string name="metronome_sound">Sound</string>
+    <string name="metronome_click">Click</string>
+    <string name="metronome_wood">Wood</string>
+    <string name="metronome_hat">Hi-hat</string>
+    <string name="metronome_volume">Click volume</string>
+    <string name="metronome_accent">Accent on the first beat</string>
+    <string name="metronome_follow">Follow the song</string>
+    <string name="metronome_follow_hint">While the song or the session plays, the click lands on their beats, also slowed down and in the loop</string>
+    <string name="metronome_loop">Loop on the metronome</string>
+    <string name="metronome_one_bar">1 bar</string>
+    <string name="metronome_bars_0">%1$s bars</string>
+    <string name="metronome_loop_hint">Rec: one bar of count-in, then a loop of %1$s that repeats until you press Stop</string>
+    <string name="metronome_loop_off_hint">Without a song, Rec can start from a loop of bars on the click</string>
+    <!-- Schede a scomparsa in Studio (DECISIONI §7z40) -->
+    <string name="fold_expanded">expanded</string>
+    <string name="fold_collapsed">collapsed</string>
+    <string name="metronome_summary_loop">loop of %1$s</string>
+    <string name="session_loop_none">No loop</string>
+    <string name="skip_back_0_s">Back %1$s s</string>
+    <string name="skip_forward_0_s">Forward %1$s s</string>
+    <!-- Barra del loop in Studio (DECISIONI §7z41) -->
+    <string name="loop_mark_a">Set A here</string>
+    <string name="loop_mark_b">Set B here</string>
+    <string name="loop_bar_pass_layers">Pass %1$s · %2$s layers</string>
+    <string name="loop_bar_overdub">Overdub</string>
+    <string name="close_backing">Close the track</string>
+    <string name="loop_bars_label">Bars</string>
 </resources>

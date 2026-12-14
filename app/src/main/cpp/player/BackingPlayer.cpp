@@ -228,6 +228,8 @@ int64_t BackingPlayer::audiblePosition() const noexcept {
 void BackingPlayer::jumpTo(int64_t target) noexcept {
     target = std::max<int64_t>(0, target);
     mJumpTarget = target;
+    mAudPos = static_cast<double>(target);
+    mAudAboveA = mLoop && target > mA; // partendo da A (o da prima) il primo campione su A è l'inizio di un giro
     mAtEndFlag = false;
     mStretchMode = wantStretch();
     if (mStretchMode) {
@@ -298,6 +300,11 @@ void BackingPlayer::renderBlock(float* outL, float* outR, int n) noexcept {
 
 void BackingPlayer::process(float* L, float* R, int n, float* baseL, float* baseR) noexcept {
     if (baseL && baseR) { std::memset(baseL, 0, sizeof(float) * n); std::memset(baseR, 0, sizeof(float) * n); }
+    mMarkAt = -1;
+    mClicks.clear();
+    mFollowing = false;
+    const bool beatsOn = mBeats.begin();
+    struct EndBeats { engine::BeatList& b; bool on; ~EndBeats() { if (on) b.end(); } } endBeats{mBeats, beatsOn};
     // 1) Nuovo brano?
     if (TrackBuffer* p = mPending.exchange(nullptr, std::memory_order_acq_rel)) {
         TrackBuffer* old = mActive;
@@ -321,6 +328,7 @@ void BackingPlayer::process(float* L, float* R, int n, float* baseL, float* base
         mB = mLoopB.load(std::memory_order_relaxed);
         if (mB - mA < 2) mLoop = false;
         mXfade = std::min<int64_t>({static_cast<int64_t>(kXfadeSeconds * t->sampleRate()), mA, (mB - mA) / 2});
+        mAudAboveA = mAudPos > static_cast<double>(mA);
     }
 
     // 3) Comandi
@@ -390,7 +398,24 @@ void BackingPlayer::process(float* L, float* R, int n, float* baseL, float* base
         renderBlock(oL, oR, m);
 
         const float vInc = (vol - mVolCurrent) / static_cast<float>(m);
+        // quanto avanza (in frame del file) ciò che si sente a ogni campione d'uscita
+        const double adv = mStretchMode ? mRatio : t->sampleRate() / mRate;
+        const double invSrc = 1.0 / t->sampleRate();
+        const double beatStep = 4.0 * adv * invSrc + 1e-6;
+        mFollowing = beatsOn;
         for (int i = 0; i < m; ++i) {
+            if (mPhase != Phase::Mute) {
+                if (mLoop && mAudPos >= static_cast<double>(mB)) {
+                    mAudPos -= static_cast<double>(mB - mA);
+                    mAudAboveA = true;
+                    if (mMarkAt < 0) mMarkAt = done + i;
+                } else if (mLoop && !mAudAboveA && mAudPos >= static_cast<double>(mA)) {
+                    mAudAboveA = true;
+                    if (mMarkAt < 0) mMarkAt = done + i;
+                }
+                if (beatsOn) mBeats.step(mAudPos * invSrc, beatStep, done + i, mClicks); // il metronomo sui battiti che si sentono
+                mAudPos += adv;
+            }
             // inviluppo: silenzio iniziale (stretch), dissolvenze
             float g;
             if (mPhase == Phase::Mute) {

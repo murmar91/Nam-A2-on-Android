@@ -23,6 +23,7 @@
 
 #include <oboe/Oboe.h>
 
+#include "Metronome.h"
 #include "EffectChain.h"
 #include "Params.h"
 #include "../player/BackingPlayer.h"
@@ -221,6 +222,29 @@ public:
     // ---- registrazione (pagina Rec) ----
     /// Percorsi vuoti = traccia non registrata. waitSession: parte quando la sessione avanza (sovraincisione).
     std::string recStart(const std::string& diPath, const std::string& wetPath, const std::string& basePath, bool waitSession);
+    /// Un giro del loop (§7z38): source 1 = loop della sessione (passFrames = B - A), 2 = loop del Player (la sessione
+    /// prende il suo posto alla fine del giro). tailFrames = ritardo della chitarra da registrare dopo B.
+    std::string recStartLoop(const std::string& diPath, const std::string& wetPath, const std::string& basePath, int source,
+                             int64_t passFrames, int64_t tailFrames, bool continuous);
+    /// Metronomo (§7z39): acceso, tempo libero, battiti per battuta, accento, volume 0..1, suono, sui battiti del lettore.
+    void setMetronome(bool on, double bpm, int meter, bool accent, float volume, int sound, bool follow) noexcept {
+        mMetro.set(on, bpm, meter, accent, volume, sound, follow);
+    }
+    /// Il metronomo libero alla partenza dell'ultima registrazione libera (§7z39): [0] valido, [1] frame dal primo campione
+    /// al prossimo battito, [2] numero di quel battito (accento se multiplo di [4]), [3] periodo in frame, [4] battiti per battuta.
+    void recMetronome(double* out) const noexcept {
+        const bool ok = mRecMetroValid.load(std::memory_order_acquire);
+        out[0] = ok ? 1.0 : 0.0;
+        out[1] = mRecMetroNext.load(std::memory_order_relaxed);
+        out[2] = static_cast<double>(mRecMetroBeat.load(std::memory_order_relaxed));
+        out[3] = mRecMetroPeriod.load(std::memory_order_relaxed);
+        out[4] = mRecMetroMeter.load(std::memory_order_relaxed);
+    }
+    /// Battiti (secondi) del brano nel Player e della sessione: il metronomo li segue quando suonano.
+    void setPlayerBeats(const std::vector<double>& s, int downbeat, int meter) { mPlayer.beats().set(s, downbeat, meter, mRunning.load()); }
+    void setSessionBeats(const std::vector<double>& s, int downbeat, int meter) { mSession.beats().set(s, downbeat, meter, mRunning.load()); }
+    /// Giri dell'overdub continuo (vedi rec::Recorder::passes).
+    int recPasses(int64_t* bounds, int64_t* clocks, float* peaks, int max) const noexcept { return mRecorder.passes(bounds, clocks, peaks, max); }
     rec::Recorder::Result recStop();
     rec::Recorder& recorder() noexcept { return mRecorder; }
     /// {"rate":48000,"tracks":[{"path","start","latency","gain","mute","reamp"}]}; "" se ok.
@@ -282,6 +306,12 @@ private:
     tuner::Tuner mTuner;
     rec::Recorder mRecorder;
     rec::SessionPlayer mSession;
+    engine::Metronome mMetro;
+    std::atomic<bool> mRecMetroValid{false};
+    std::atomic<double> mRecMetroNext{0.0};
+    std::atomic<int64_t> mRecMetroBeat{0};
+    std::atomic<double> mRecMetroPeriod{0.0};
+    std::atomic<int> mRecMetroMeter{4};
     rec::LatencyProbe mProbe;
     std::string mModelJson[EffectChain::kNumSlots]; // per la catena separata dell'esportazione
     void resetPnamControls(int instance, const PnamVoice* v);

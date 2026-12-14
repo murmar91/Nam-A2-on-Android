@@ -97,6 +97,7 @@ endif()
 
 add_library(namplayer SHARED
     engine/AudioEngine.cpp
+    engine/Metronome.cpp
     engine/DiagLog.cpp
     engine/EffectChain.cpp
     engine/NamSlot.cpp

@@ -410,6 +410,48 @@ fun NeuSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier 
     }
 }
 
+/**
+ * Intestazione di una scheda a scomparsa (Studio: Loop, Metronomo, Video): toccando il nome si apre o si chiude, con la
+ * solita freccia ▾/▴ a destra. [summary] = riga sotto il nome (es. il tempo a scheda chiusa); [trailing] (interruttore o
+ * chip) resta fuori dal tocco e sempre a portata di mano. [foldable] false = niente da aprire: niente freccia né tocco.
+ */
+@Composable
+fun NeuFoldHeader(
+    title: String,
+    open: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    summaryColor: Color? = null,
+    foldable: Boolean = true,
+    trailing: @Composable () -> Unit = {},
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier
+                .weight(1f)
+                .then(
+                    if (foldable) Modifier
+                        .clickable(role = Role.Button, onClickLabel = T.s(if (open) R.string.close else R.string.open)) { onToggle() }
+                        .semantics { stateDescription = T.s(if (open) R.string.fold_expanded else R.string.fold_collapsed) }
+                    else Modifier
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                NeuCardTitle(title, maxLines = 1)
+                if (summary != null) {
+                    NeuText(summary, size = 14, weight = FontWeight.Medium, maxLines = 1, color = summaryColor ?: LocalNeu.current.ink)
+                }
+            }
+            if (foldable) NeuText(if (open) "▴" else "▾", size = 16, alpha = 0.6f)
+        }
+        trailing()
+    }
+}
+
 @Composable
 fun NeuSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, caption: String? = null) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -434,6 +476,8 @@ fun NeuButton(
     primary: Boolean = false,
     height: Dp = 44.dp,
     reserve: List<String> = emptyList(),
+    textSize: Int = 14,
+    hPadding: Dp = 20.dp,
 ) {
     val t = LocalNeu.current
     Box(
@@ -442,11 +486,11 @@ fun NeuButton(
             .height(height)
             .neuSurface(height / 2, small = true, pad = true, border = true)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = hPadding),
         contentAlignment = Alignment.Center,
     ) {
         NeuText(
-            text, size = 14, weight = FontWeight.Bold, color = if (primary) t.primary else t.ink, maxLines = 1,
+            text, size = textSize, weight = FontWeight.Bold, color = if (primary) t.primary else t.ink, maxLines = 1,
             reserve = reserve, reserveAlign = Alignment.Center,
         )
     }

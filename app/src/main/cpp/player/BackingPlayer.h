@@ -11,6 +11,7 @@
 // install/append/finish dal thread di controllo; process() solo dal thread audio (no lock, no malloc).
 #pragma once
 
+#include "../engine/BeatList.h"
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -58,6 +59,14 @@ public:
     void setVolumeDb(float db) noexcept;
     void getState(double* out, int n) const noexcept;
     float takePeak() noexcept { return mPeak.exchange(0.0f, std::memory_order_relaxed); }
+    /// Thread audio, dopo process(): frame dell'ultimo blocco in cui si SENTE A (ritorno da B, arrivo da prima o partenza
+    /// da A; -1 nessuno). Tiene conto del ritardo dello stretcher: serve a registrare un giro esatto del loop (§7z38).
+    int markAt() const noexcept { return mMarkAt; }
+    /// Battiti del brano per il metronomo (§7z39) e, dopo process(), quelli che si sono sentiti nel blocco.
+    engine::BeatList& beats() noexcept { return mBeats; }
+    const engine::Clicks& clicks() const noexcept { return mClicks; }
+    /// Thread audio, dopo process(): il brano suonava e ha dei battiti (il metronomo li segue).
+    bool following() const noexcept { return mFollowing; }
 
     // ---- thread audio ----
     /// Somma il brano a L/R (già usciti dalla catena) e applica la protezione dal clip sulla somma.
@@ -129,6 +138,14 @@ private:
     std::atomic<bool> mPubPlaying{false}, mPubStretch{false}, mPubAtEnd{false}, mPubBuffering{false};
     std::atomic<int64_t> mPubLoops{0};
     int64_t mLoops = 0;                // giri del loop (thread audio)
+    // posizione che si sente (frame del file, non ripiegata finché non passa B): dopo un salto è il punto d'arrivo al primo
+    // campione udibile (lo stretcher è progettato così), poi avanza della velocità a ogni campione
+    double mAudPos = 0.0;
+    engine::BeatList mBeats;
+    engine::Clicks mClicks;
+    bool mFollowing = false;
+    bool mAudAboveA = false;           // ha già passato A dopo l'ultimo salto
+    int mMarkAt = -1;
     std::atomic<float> mPeak{0.0f};
 };
 

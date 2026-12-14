@@ -45,6 +45,7 @@ jobs:
           ./build-host/analyzer_tests
           ./build-host/tuner_tests
           ./build-host/rec_tests
+          ./build-host/loop_tests
           ./build-host/latency_tests
           ./build-host/bridge_tests
           ./build-host/engine_tests
@@ -60,6 +61,7 @@ jobs:
           ./build-asan/analyzer_tests
           ./build-asan/tuner_tests
           ./build-asan/rec_tests
+          ./build-asan/loop_tests
           ./build-asan/latency_tests
           ./build-asan/bridge_tests
           ./build-asan/engine_tests

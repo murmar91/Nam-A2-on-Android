@@ -492,13 +492,48 @@ Java_org_nama2_android_NativeEngine_nativeRecStart(JNIEnv* env, jobject, jstring
     return toJ(env, eng().recStart(fromJ(env, di), fromJ(env, wet), fromJ(env, base), waitSession == JNI_TRUE));
 }
 
-/** out: frame registrati, frame d'inizio nella sessione, frame persi, errore di scrittura (0/1), picco della base. */
+/** Un giro del loop (§7z38): source 1 = sessione (passFrames = B - A), 2 = Player. "" se partito. */
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeRecStartLoop(JNIEnv* env, jobject, jstring di, jstring wet, jstring base, jint source,
+                                                     jlong passFrames, jlong tailFrames, jboolean continuous) {
+    return toJ(env, eng().recStartLoop(fromJ(env, di), fromJ(env, wet), fromJ(env, base), source, passFrames, tailFrames,
+                                       continuous == JNI_TRUE));
+}
+
+/** Metronomo libero alla partenza dell'ultima registrazione libera (§7z39): valido, prossimo battito, numero, periodo, battiti per battuta. */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeRecMetronome(JNIEnv* env, jobject, jdoubleArray out) {
+    double v[5];
+    eng().recMetronome(v);
+    env->SetDoubleArrayRegion(out, 0, std::min<jsize>(5, env->GetArrayLength(out)), v);
+}
+
+/** Giri dell'overdub continuo: inizio nel file, orologio della sessione su A, picchi (DI, chitarra). Ritorna quanti. */
+JNIEXPORT jint JNICALL
+Java_org_nama2_android_NativeEngine_nativeRecPasses(JNIEnv* env, jobject, jlongArray bounds, jlongArray clocks, jfloatArray peaks) {
+    const int max = std::min<int>(env->GetArrayLength(bounds), rec::Recorder::kMaxPasses);
+    std::vector<int64_t> b(static_cast<size_t>(max)), c(static_cast<size_t>(max));
+    std::vector<float> p(static_cast<size_t>(max) * 2);
+    const int n = std::min(eng().recPasses(b.data(), c.data(), p.data(), max), max);
+    if (n > 0) {
+        std::vector<jlong> jb(b.begin(), b.begin() + n), jc(c.begin(), c.begin() + n);
+        env->SetLongArrayRegion(bounds, 0, n, jb.data());
+        if (env->GetArrayLength(clocks) >= n) env->SetLongArrayRegion(clocks, 0, n, jc.data());
+        if (env->GetArrayLength(peaks) >= 2 * n) env->SetFloatArrayRegion(peaks, 0, 2 * n, p.data());
+    }
+    return n;
+}
+
+/** out: frame registrati, frame d'inizio nella sessione, frame persi, errore di scrittura (0/1), picco della base, frame della
+ *  base, frame prima di A, lunghezza del giro, orologio della sessione su A, giro completo (0/1). */
 JNIEXPORT void JNICALL
 Java_org_nama2_android_NativeEngine_nativeRecStop(JNIEnv* env, jobject, jdoubleArray out) {
     const rec::Recorder::Result r = eng().recStop();
-    const double v[5] = {static_cast<double>(r.frames), static_cast<double>(r.startFrame), static_cast<double>(r.overflow),
-                         r.writeError ? 1.0 : 0.0, static_cast<double>(r.basePeak)};
-    putDoubles(env, out, v, 5);
+    const double v[10] = {static_cast<double>(r.frames), static_cast<double>(r.startFrame), static_cast<double>(r.overflow),
+                          r.writeError ? 1.0 : 0.0, static_cast<double>(r.basePeak), static_cast<double>(r.baseFrames),
+                          static_cast<double>(r.preFrames), static_cast<double>(r.passFrames), static_cast<double>(r.startClock),
+                          r.passDone ? 1.0 : 0.0};
+    putDoubles(env, out, v, 10);
 }
 
 JNIEXPORT void JNICALL
@@ -532,6 +567,42 @@ Java_org_nama2_android_NativeEngine_nativeSessionSetTrack(JNIEnv*, jobject, jint
 
 JNIEXPORT void JNICALL
 Java_org_nama2_android_NativeEngine_nativeSessionSetReamp(JNIEnv*, jobject, jint index) { eng().session().setReamp(index); }
+
+/**
+ * Metronomo (§7z39): acceso, tempo libero (BPM), battiti per battuta, accento, volume 0..1, suono (0 clic, 1 legno,
+ * 2 charleston), sui battiti del brano o della sessione che suonano.
+ */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeMetronome(JNIEnv*, jobject, jboolean on, jdouble bpm, jint meter, jboolean accent, jfloat volume,
+                                                   jint sound, jboolean follow) {
+    eng().setMetronome(on == JNI_TRUE, bpm, meter, accent == JNI_TRUE, volume, sound, follow == JNI_TRUE);
+}
+
+static std::vector<double> doublesOf(JNIEnv* env, jdoubleArray a) {
+    std::vector<double> v;
+    if (a == nullptr) return v;
+    v.resize(static_cast<size_t>(env->GetArrayLength(a)));
+    if (!v.empty()) env->GetDoubleArrayRegion(a, 0, static_cast<jsize>(v.size()), v.data());
+    return v;
+}
+
+/** Battiti del brano nel Player (secondi del brano) per il metronomo; vuoto = nessuno. */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativePlayerSetBeats(JNIEnv* env, jobject, jdoubleArray beats, jint downbeat, jint meter) {
+    eng().setPlayerBeats(doublesOf(env, beats), downbeat, meter);
+}
+
+/** Battiti della sessione (secondi di sessione) per il metronomo; vuoto = nessuno. */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSessionSetBeats(JNIEnv* env, jobject, jdoubleArray beats, jint downbeat, jint meter) {
+    eng().setSessionBeats(doublesOf(env, beats), downbeat, meter);
+}
+
+/** Loop A-B della sessione in frame (§7z38). */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeSessionSetLoop(JNIEnv*, jobject, jlong a, jlong b, jboolean on) {
+    eng().session().setLoop(a, b, on == JNI_TRUE);
+}
 
 JNIEXPORT void JNICALL
 Java_org_nama2_android_NativeEngine_nativeSessionGetState(JNIEnv* env, jobject, jdoubleArray out) {
@@ -574,6 +645,46 @@ Java_org_nama2_android_NativeEngine_nativeWavPeaks(JNIEnv* env, jobject, jstring
     jfloatArray a = env->NewFloatArray(static_cast<jsize>(p.size()));
     if (a == nullptr) return nullptr;
     if (!p.empty()) env->SetFloatArrayRegion(a, 0, static_cast<jsize>(p.size()), p.data());
+    return a;
+}
+
+/** Picchi (primi n valori) e valori efficaci (altri n) ogni bucketFrames frame (§7z38). */
+JNIEXPORT jfloatArray JNICALL
+Java_org_nama2_android_NativeEngine_nativeWavLevels(JNIEnv* env, jobject, jstring path, jint bucketFrames, jlong from, jlong to) {
+    const std::vector<float> p = rec::wavPeaksRms(fromJ(env, path), bucketFrames, from, to);
+    jfloatArray a = env->NewFloatArray(static_cast<jsize>(p.size()));
+    if (a == nullptr) return nullptr;
+    if (!p.empty()) env->SetFloatArrayRegion(a, 0, static_cast<jsize>(p.size()), p.data());
+    return a;
+}
+
+/** Tempo, battiti, tonalità e accordatura di un WAV (la base registrata di una sessione, §7z38); null se non leggibile. */
+JNIEXPORT jdoubleArray JNICALL
+Java_org_nama2_android_NativeEngine_nativeAnalyzeWav(JNIEnv* env, jobject, jstring path) {
+    rec::WavReader r;
+    std::string err;
+    if (!r.open(fromJ(env, path), err) || r.frames() <= 0) return nullptr;
+    player::TrackAnalyzer an;
+    an.begin(static_cast<double>(r.sampleRate()));
+    const int ch = r.channels();
+    constexpr int64_t kBlock = 1 << 14;
+    std::vector<float> buf(static_cast<size_t>(kBlock * ch));
+    std::vector<int16_t> pcm(static_cast<size_t>(kBlock * 2));
+    for (int64_t pos = 0; pos < r.frames(); pos += kBlock) {
+        const int64_t n = std::min(kBlock, r.frames() - pos);
+        r.read(pos, n, buf.data());
+        for (int64_t i = 0; i < n; ++i) {
+            const float l = buf[static_cast<size_t>(i * ch)];
+            const float rr = ch > 1 ? buf[static_cast<size_t>(i * ch + 1)] : l;
+            pcm[static_cast<size_t>(2 * i)] = static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, l * 32767.0f)));
+            pcm[static_cast<size_t>(2 * i + 1)] = static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, rr * 32767.0f)));
+        }
+        an.append(pcm.data(), n);
+    }
+    const std::vector<double> v = player::packAnalysis(an.finish());
+    jdoubleArray a = env->NewDoubleArray(static_cast<jsize>(v.size()));
+    if (a == nullptr) return nullptr;
+    env->SetDoubleArrayRegion(a, 0, static_cast<jsize>(v.size()), v.data());
     return a;
 }
 

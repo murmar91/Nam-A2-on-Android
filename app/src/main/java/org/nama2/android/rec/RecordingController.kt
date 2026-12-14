@@ -14,7 +14,11 @@ import androidx.compose.runtime.setValue
 import org.nama2.android.NativeEngine
 import org.nama2.android.RecStat
 import org.nama2.android.SessionStat
+import org.nama2.android.playalong.BeatGrid
+import org.nama2.android.playalong.Metronome
 import org.nama2.android.playalong.PlayerController
+import org.nama2.android.playalong.SavedLoop
+import org.nama2.android.playalong.TrackAnalysis
 import org.nama2.android.playalong.Waveform
 import java.io.File
 import java.io.IOException
@@ -128,6 +132,59 @@ class RecordingController(
     private var recWithBase = false
     private var startedPlayer = false
 
+    /** Metronomo (§7z39): segue la sessione o il brano che suonano; il loop sul metronomo parte da qui. */
+    val metronome = Metronome(prefs)
+
+    // ---- loop della sessione e giri registrati sul loop (DECISIONI §7z38) ----
+    /** Il loop della sessione per la scheda Loop. */
+    val sessionLoop: SessionLoop by lazy { SessionLoop(this, player) }
+    /** Battiti della base della sessione aperta (loop a battute); null = non noti. */
+    var sessionGrid by mutableStateOf<BeatGrid?>(null); private set
+    private var gridFor: String? = null
+    private val gridTried = HashSet<String>()
+    /** Rec con un loop acceso: 0 = un giro e basta, 1 = overdub continuo (un giro dopo l'altro, ognuno uno strato). */
+    var loopRecMode by mutableIntStateOf(prefs.getInt("rec_loop_mode", 0)); private set
+    /** Registrazione su un loop: in attesa di A; giro in registrazione (1, 2, …; 0 = nessuno); strati tenuti finora. */
+    var loopWaiting by mutableStateOf(false); private set
+    var loopPass by mutableIntStateOf(0); private set
+    var loopLayers by mutableIntStateOf(0); private set
+    private var job: LoopJob? = null
+    /** Si sta registrando sul loop (in attesa di A, un giro o l'overdub continuo): la barra del loop mostra giro e layer. */
+    val loopRecording: Boolean get() = recording && job != null
+    private val passBounds = LongArray(256)
+    private val passClocks = LongArray(256)
+    private val passPeaks = FloatArray(512)
+
+    /**
+     * Registrazione su un loop in corso: un file DI e uno di chitarra per tutti i giri; ogni giro è uno strato (una take che
+     * usa il suo tratto dei file). Dal Player: la base è il giro del brano, poi la sessione prende il posto del Player.
+     */
+    private class LoopJob(
+        val sessionId: String,
+        val fromPlayer: Boolean,
+        val continuous: Boolean,
+        val group: String,
+        val di: String,
+        val wet: String,
+        val latency: Long,
+        var loopA: Long,
+        var loopLen: Long,
+        val songA: Double,
+        val songB: Double,
+        val speed: Float,
+        val semitones: Int,
+        val cents: Int,
+        val source: String?,
+        val songGrid: BeatGrid?,
+        /** Loop sul metronomo (§7z39): se non resta niente la sessione torna vuota. */
+        val metronome: Boolean,
+    ) {
+        /** Take di ogni giro (null = giro vuoto, scartato). */
+        val layers = ArrayList<String?>()
+        val clocks = ArrayList<Long>()
+        var handedOff = false
+    }
+
     init {
         tmpVideo.delete() // ripresa rimasta a metà (app chiusa di colpo): non è recuperabile
         loadAll()
@@ -165,7 +222,7 @@ class RecordingController(
             val wet = t.wet?.let { NativeEngine.nativeWavRepair(File(d, it).absolutePath) } ?: -1L
             val frames = max(di, wet)
             if (frames <= 0) { t.di?.let { File(d, it).delete() }; t.wet?.let { File(d, it).delete() }; null }
-            else t.copy(frames = frames, start = max(0L, t.start), recording = false)
+            else t.copy(frames = frames, start = if (t.isLayer || t.group != null) t.start else max(0L, t.start), recording = false)
         })
         if (out.base == null && File(d, "base.wav").exists()) {
             val frames = NativeEngine.nativeWavRepair(File(d, "base.wav").absolutePath)
@@ -231,7 +288,10 @@ class RecordingController(
     /** Passa al motore le tracce della sessione corrente (solo se sono cambiate, o con [force]). */
     private fun pushLayout(force: Boolean = false, allowReamp: Boolean = true) {
         val s = session ?: run { engineQ.submit("svuota sessione", op = { NativeEngine.nativeSessionClear() }); layoutTracks = emptyList(); layoutKey = null; return }
-        val tracks = Sessions.layout(s, dirPath(s), allowReamp)
+        pushSessionLoop(s)
+        ensureGrid(s)
+        val j = job?.takeIf { it.sessionId == s.id }
+        val tracks = Sessions.layout(s, dirPath(s), allowReamp && j == null) + jobTracks(s, j)
         val json = Sessions.layoutJson(s.rate, tracks)
         if (!force && json == layoutKey) return
         // sul thread del motore (prende il mutex di controllo); l'esito torna qui. L'ordine con avvio/arresto è quello delle chiamate.
@@ -241,8 +301,39 @@ class RecordingController(
         }
         layoutTracks = tracks
         layoutKey = json
-        tracks.forEach { t -> t.path.let { loadWave(it) } }
+        // strati del loop: solo il loro tratto del file; i file ancora in scrittura dopo
+        tracks.forEach { t -> if (!t.growing) loadWave(t.path, t.fileFrom, if (t.fileTo > 0) t.fileTo else -1L) }
     }
+
+    /**
+     * Tracce della registrazione sul loop in corso: la base del giro del Player (finché non è nella sessione) e gli strati
+     * ancora in scrittura, che suonano dal giro dopo il loro (il primo giro del Player suona subito con la sessione).
+     */
+    private fun jobTracks(s: Session, j: LoopJob?): List<LayoutTrack> {
+        if (j == null) return emptyList()
+        val dir = dirPath(s)
+        val out = ArrayList<LayoutTrack>()
+        if (j.fromPlayer && s.base == null) out += LayoutTrack(null, "$dir/base.wav", 0, 0, 1f, false, false, growing = true)
+        val align = s.alignFrames()
+        for ((i, id) in j.layers.withIndex()) {
+            val t = s.takes.firstOrNull { it.id == id } ?: continue
+            if (!t.recording) continue // giro chiuso: è nel layout normale
+            val lat = t.latency + align
+            val range = if (t.isLayer) Sessions.layerRange(t, lat) else max(0L, t.segStart - Sessions.PRE_FRAMES) to 0L
+            val active = if (j.fromPlayer && i == 0) null else j.clocks[i] + j.loopLen
+            out += LayoutTrack(t.id, "$dir/${t.wet}", t.start, lat, t.gain, t.mute, false, growing = true, activeFrom = active,
+                fileFrom = range.first, fileTo = range.second)
+        }
+        return out
+    }
+
+    private fun pushSessionLoop(s: Session) {
+        // durante il primo giro dal Player il loop della sessione lo decide il motore, al passaggio
+        if (job?.let { it.fromPlayer && !it.handedOff && it.sessionId == s.id } == true) return
+        NativeEngine.nativeSessionSetLoop(s.loopA, s.loopB, s.loopOn && s.hasLoop)
+    }
+
+    private fun trackCount(s: Session): Int = (if (s.base != null) 1 else 0) + s.takes.size
 
     private fun indexOf(takeId: String?): Int = layoutTracks.indexOfFirst { it.takeId == takeId }
 
@@ -269,6 +360,21 @@ class RecordingController(
             host.message(if (writeError) T.s(R.string.recording_stopped_write_failed) else T.s(R.string.recording_stopped_space_almost_full))
         }
         if (probing) pollProbe()
+        if (job != null && recording) pollLoop()
+        followMetronome()
+    }
+
+    /** Il metronomo prende il tempo della sessione (se si vede e se ne conoscono i battiti) o del brano. */
+    private fun followMetronome() {
+        val s = session
+        val sg = sessionGrid
+        val pg = player.grid
+        when {
+            s != null && !s.isEmpty && !playerPass ->
+                if (sg != null && sg.bpm > 0) metronome.follow(sg.bpm, sg.meter, always = s.grid?.metronome == true) else metronome.follow(0.0, 0)
+            pg != null && player.targetBpm > 0 -> metronome.follow(player.targetBpm, pg.meter)
+            else -> metronome.follow(0.0, 0)
+        }
     }
 
     val lengthSeconds: Double get() = max(session?.lengthSeconds ?: 0.0, if (recording && overdub) position else 0.0)
@@ -285,6 +391,8 @@ class RecordingController(
         if (!host.engineRunning) { host.message(T.s(R.string.turn_on_audio_record)); return }
         if (exporting || videoBuilding) { host.message(T.s(R.string.wait_for_export_finish)); return }
         if (context.filesDir.usableSpace < MIN_FREE_BYTES) { host.message(T.s(R.string.space_almost_full_free_at)); return }
+        val target = if (newFromPlayer) 0 else loopTarget()
+        if (target != 0) { beginLoop(target); return }
         val rate = engineRate()
         filmThisTake = false
         pendingTakeVideo = null
@@ -369,6 +477,7 @@ class RecordingController(
 
     fun stopRecording() {
         if (audioStarting) { startCancelled = true; return }
+        if (job != null) { stopLoopRecording(); return }
         if (recTakeId == null && !recording) return
         val out = DoubleArray(5)
         NativeEngine.nativeRecStop(out)
@@ -397,6 +506,13 @@ class RecordingController(
             return
         }
         var next = s.withTake(take.copy(frames = frames, start = start, lost = lost, recording = false))
+        // registrazione libera con il clic: i battiti del metronomo diventano quelli della sessione, così suona a tempo
+        // anche riascoltando e il loop si aggancia alle battute (§7z39)
+        if (!recWithBase && !overdub && next.grid == null) {
+            val m = DoubleArray(5)
+            NativeEngine.nativeRecMetronome(m)
+            if (m[0] > 0.5) Sessions.metronomeGrid(m[1], m[2].toLong(), m[3], m[4].toInt(), frames, s.rate)?.let { next = next.copy(grid = it) }
+        }
         if (recWithBase) {
             next = if (basePeak > 1e-5) {
                 next.copy(
@@ -461,7 +577,10 @@ class RecordingController(
         if (s.rate != engineRate()) { host.message(T.s(R.string.session_at_0_audio_now_2, khz(s.rate), khz(engineRate()))); return }
         player.setPlaying(false) // la base della sessione è già registrata: niente doppioni
         pushLayout()
-        if (position >= s.lengthSeconds - 0.05) seek(0.0)
+        val a = sessionLoop.loopA
+        val b = sessionLoop.loopB
+        if (s.loopOn && a != null && b != null && (position < a - sessionLoop.prerollSeconds() - 0.05 || position >= b)) sessionLoop.goToA()
+        else if (position >= s.lengthSeconds - 0.05) seek(0.0)
         NativeEngine.nativeSessionSetPlaying(true)
     }
 
@@ -481,7 +600,7 @@ class RecordingController(
     fun restart() {
         if (recording) return
         val s = session
-        if (s != null && !s.isEmpty) seek(0.0)
+        if (s != null && !s.isEmpty) { if (s.loopOn && s.hasLoop) sessionLoop.goToA() else seek(0.0) }
         else if (player.fileName != null) { if (player.loopA != null && player.loopB != null) player.goToA() else player.seek(0.0) }
     }
 
@@ -519,14 +638,21 @@ class RecordingController(
     }
 
     fun deleteTake(id: String) {
-        if (recording) return
         val s = session ?: return
         val t = s.takes.firstOrNull { it.id == id } ?: return
-        stopTransport()
+        // durante l'overdub continuo si possono togliere gli strati già chiusi; per il resto, non mentre si registra
+        if (recording && (t.recording || !t.isLayer)) return
+        if (!t.isLayer) stopTransport() // uno strato del loop si toglie al volo: il loop continua
+        removeTake(s, t)
+    }
+
+    /** Toglie la take (e i suoi file, se nessun'altra take li usa: gli strati dello stesso overdub li condividono). */
+    private fun removeTake(s: Session, t: Take) {
         val d = dirOf(s)
-        t.di?.let { File(d, it).delete() }; t.wet?.let { File(d, it).delete() }; t.video?.let { File(d, it).delete() }
-        if (videoTake?.id == id) closeVideo()
-        update(s.copy(takes = s.takes.filter { it.id != id }, reamp = s.reamp.takeIf { it != id }), relayout = true)
+        val inUse = Sessions.filesInUse(s, t.id)
+        listOfNotNull(t.di, t.wet, t.video).filter { it !in inUse }.forEach { File(d, it).delete() }
+        if (videoTake?.id == t.id) closeVideo()
+        update(s.copy(takes = s.takes.filter { it.id != t.id }, reamp = s.reamp.takeIf { it != t.id }), relayout = true)
     }
 
     fun deleteBase() {
@@ -778,19 +904,359 @@ class RecordingController(
 
     // ================================================================================ forme d'onda
 
-    private fun loadWave(path: String) {
-        if (waveforms.containsKey(path) || !waveLoading.add(path)) return
+    private fun waveKey(path: String, from: Long, to: Long) = if (from <= 0L && to < 0L) path else "$path#$from-$to"
+
+    /** Picchi e valori efficaci (la stessa scala dell'onda del Player, §7z38): del file intero o di un tratto (strato del loop). */
+    private fun loadWave(path: String, from: Long = 0L, to: Long = -1L) {
+        val key = waveKey(path, from, to)
+        if (waveforms.containsKey(key) || !waveLoading.add(key)) return
         val rate = session?.rate ?: 48000
         thread(name = "rec-peaks") {
-            val p = NativeEngine.nativeWavPeaks(path, max(1, rate / 100))
+            val v = NativeEngine.nativeWavLevels(path, max(1, rate / 100), from, to)
             main.post {
-                waveLoading.remove(path)
-                if (p != null) waveforms = waveforms + (path to Waveform(p, p.size, 0.01))
+                waveLoading.remove(key)
+                if (v != null) {
+                    val n = v.size / 2
+                    waveforms = waveforms + (key to Waveform(v.copyOfRange(0, n), n, 0.01, v.copyOfRange(n, 2 * n)))
+                }
             }
         }
     }
 
     fun waveFor(s: Session, file: String?): Waveform? = file?.let { waveforms["${dirPath(s)}/$it"] }
+
+    /** Onda di una take: del suo tratto, se è uno strato del loop (comincia [Sessions.layerRange] frame dopo l'inizio del file). */
+    fun waveFor(s: Session, t: Take, file: String?): Waveform? {
+        if (file == null) return null
+        if (!t.isLayer) return waveFor(s, file)
+        val (a, b) = Sessions.layerRange(t, t.latency + s.alignFrames())
+        return waveforms[waveKey("${dirPath(s)}/$file", a, b)]
+    }
+
+    // ================================================================================ loop della sessione (§7z38)
+
+    /** Mette A e B (secondi; null = marker tolto) e accende o spegne il loop della sessione. */
+    internal fun applySessionLoop(a: Double?, b: Double?, on: Boolean, live: Boolean = false) {
+        val s = session ?: return
+        val r = s.rate
+        val next = s.copy(
+            loopA = a?.let { (it * r).roundToLong() } ?: -1L, loopB = b?.let { (it * r).roundToLong() } ?: -1L,
+            loopOn = on && a != null && b != null,
+        )
+        pushSessionLoop(next)
+        if (!live) { update(next); return }
+        // trascinando un marker: subito nel motore e nella pagina, sul disco quando ci si ferma
+        session = next
+        sessions = sessions.map { if (it.id == next.id) next else it }
+        main.removeCallbacks(saveLoopLater)
+        main.postDelayed(saveLoopLater, 400L)
+    }
+
+    private val saveLoopLater = Runnable { session?.let { write(it) } }
+
+    /** Si sta registrando il primo giro dal loop del Player (la pagina mostra ancora il brano). */
+    var playerPass by mutableStateOf(false); private set
+
+    internal fun setSessionLoops(list: List<SavedLoop>) { session?.let { update(it.copy(loops = list)) } }
+
+    fun chooseLoopRecMode(m: Int) { loopRecMode = m.coerceIn(0, 1); prefs.edit().putInt("rec_loop_mode", loopRecMode).apply() }
+
+    /** Battiti della sessione: quelli salvati, oppure (una volta) dall'analisi della base registrata. */
+    private fun ensureGrid(s: Session) {
+        val key = "${s.id}:${s.grid?.beats?.size ?: 0}:${s.base?.file}"
+        if (gridFor == key) return
+        gridFor = key
+        sessionGrid = s.grid?.let { BeatGrid(it.beats.toDoubleArray(), it.meter, it.downbeat) }
+        val g = sessionGrid
+        engineQ.submit("battiti della sessione", op = {
+            NativeEngine.nativeSessionSetBeats(g?.beats ?: DoubleArray(0), g?.downbeat ?: 0, g?.meter ?: 4)
+        })
+        if (s.grid == null && s.base != null && !recording && gridTried.add(s.id)) analyzeBase(s)
+    }
+
+    private fun analyzeBase(s: Session) {
+        val base = s.base ?: return
+        val path = File(dirOf(s), base.file).absolutePath
+        thread(name = "analisi base", isDaemon = true) {
+            val g = runCatching { NativeEngine.nativeAnalyzeWav(path) }.getOrNull()
+                ?.let { TrackAnalysis.parse(it) }?.let { BeatGrid.of(it, 1.0, 4, null) }
+            main.post {
+                val cur = sessions.firstOrNull { it.id == s.id } ?: return@post
+                if (g == null || cur.grid != null) return@post
+                val next = cur.copy(grid = SessionGrid(g.beats.toList(), g.meter, g.downbeat))
+                if (session?.id == next.id) { gridFor = null; update(next); ensureGrid(next) }
+                else { write(next); sessions = sessions.map { if (it.id == next.id) next else it } }
+            }
+        }
+    }
+
+    /** Battiti del brano nel giro registrato dal Player, in secondi di sessione (la base comincia [pre] frame prima di A). */
+    private fun mapGrid(j: LoopJob, pre: Long, rate: Int): SessionGrid? {
+        val g = j.songGrid ?: return null
+        val sp = j.speed.toDouble().takeIf { it > 0 } ?: return null
+        val off = pre.toDouble() / rate
+        val i0 = g.nearest(j.songA) - 1
+        val i1 = g.nearest(j.songB) + 1
+        if (i1 - i0 < 2) return null
+        val beats = (i0..i1).map { (g.time(it) - j.songA) / sp + off }
+        val firstDown = (i0..i1).firstOrNull { g.isDownbeat(it) } ?: i0
+        return SessionGrid(beats, g.meter, firstDown - i0)
+    }
+
+    // ================================================================================ giri registrati sul loop (§7z38)
+
+    /** Rec su un loop: 1 = il loop della sessione aperta, 2 = il loop del brano nel Player, 0 = registrazione normale. */
+    private fun loopTarget(): Int {
+        val s = session
+        if (s != null && !s.isEmpty && s.loopOn && s.hasLoop) return 1
+        val a = player.loopA
+        val b = player.loopB
+        if (player.fileName != null && player.loopOn && a != null && b != null && b - a >= 0.25) return 2
+        if (metronomeLoopAvailable && metronome.loopBars > 0) return 3
+        return 0
+    }
+
+    /** Senza brano e senza niente di registrato, Rec può partire da un loop sul metronomo (§7z39). */
+    val metronomeLoopAvailable: Boolean get() = player.fileName == null && session?.isEmpty != false
+
+    /**
+     * Loop sul metronomo (§7z39): sessione nuova, senza tracce, con una battuta di conteggio prima di A e poi [Metronome.loopBars]
+     * battute al tempo del metronomo; i battiti sono quelli del metronomo.
+     */
+    private fun metronomeLoopSession(): Session {
+        val rate = engineRate()
+        val beat = 60.0 * rate / metronome.bpm
+        val m = metronome.meter
+        val bars = metronome.loopBars
+        // battiti sui frame: B cade esattamente su un battito, al salto si sente solo quello in A
+        fun frame(k: Int) = (k * beat).roundToLong()
+        val beats = (0..(bars + 2) * m).map { frame(it).toDouble() / rate }
+        val cur = session
+        val base = if (cur != null && cur.isEmpty) cur else newSession()
+        val s = base.copy(
+            rate = rate, loopA = frame(m), loopB = frame((bars + 1) * m), loopOn = true,
+            grid = SessionGrid(beats, m, 0, metronome = true),
+        )
+        metronome.ensureOn()
+        update(s)
+        gridFor = null
+        pushLayout(force = true)
+        return s
+    }
+
+    /**
+     * Parte la registrazione sul loop: si aspetta A (dopo il pre-roll, o al prossimo giro se il loop sta già suonando), poi
+     * un giro (o un giro dopo l'altro, con l'overdub continuo). Il loop non si ferma mai.
+     */
+    private fun beginLoop(asked: Int) {
+        if (!host.engineRunning) return
+        val rate = engineRate()
+        val fromMetronome = asked == 3
+        if (fromMetronome) metronomeLoopSession()
+        val target = if (fromMetronome) 1 else asked
+        val fromPlayer = target == 2
+        var s = session
+        if (fromPlayer) {
+            // dal brano: una sessione nuova, come ogni registrazione dal Player
+            if (s == null || !s.isEmpty) s = newSession()
+            if (s.rate != rate) s = s.copy(rate = rate).also { update(it) }
+        } else {
+            if (s == null) return
+            if (s.rate != rate) { host.message(T.s(R.string.session_at_0_audio_now, khz(s.rate), khz(rate))); return }
+            if (trackCount(s) >= Sessions.MAX_TRACKS) { host.message(T.s(R.string.loop_too_many_tracks, Sessions.MAX_TRACKS)); return }
+        }
+        if (video.settings.enabled) host.message(T.s(R.string.loop_rec_no_video))
+        val now = System.currentTimeMillis()
+        val group = "t$now"
+        val d = dirOf(s).apply { mkdirs() }
+        val lat = latencyFrames(rate)
+        val tail = max(0L, lat + s.alignFrames()) + Sessions.TAIL_MARGIN
+        val j = LoopJob(
+            s.id, fromPlayer, loopRecMode == 1, group, "${group}_di.wav", "${group}_wet.wav", lat,
+            loopA = if (fromPlayer) 0L else s.loopA, loopLen = if (fromPlayer) 0L else s.loopB - s.loopA,
+            songA = player.loopA ?: 0.0, songB = player.loopB ?: 0.0, speed = player.speed, semitones = player.semitones,
+            cents = player.cents, source = player.fileName, songGrid = player.grid, metronome = fromMetronome,
+        )
+        val diPath = File(d, j.di).absolutePath
+        val wetPath = File(d, j.wet).absolutePath
+        val basePath = if (fromPlayer) File(d, "base.wav").absolutePath else ""
+        overdub = !fromPlayer
+        recWithBase = false
+        startedPlayer = false
+        if (fromPlayer) NativeEngine.nativeSessionSetPlaying(false) else player.setPlaying(false)
+        job = j
+        playerPass = fromPlayer
+        loopWaiting = true
+        loopPass = 0
+        loopLayers = 0
+        audioStarting = true
+        startCancelled = false
+        // la catena serve alla chitarra dal vivo: niente ri-amplificazione mentre si registra
+        if (!fromPlayer) pushLayout(force = true, allowReamp = false)
+        val source = if (fromPlayer) 2 else 1
+        val passFrames = j.loopLen
+        val continuous = j.continuous
+        engineQ.submit("avvio giro del loop", op = { NativeEngine.nativeRecStartLoop(diPath, wetPath, basePath, source, passFrames, tail, continuous) }) { r ->
+            audioStarting = false
+            val err = r.getOrElse { it.message ?: "?" }
+            if (err.isNotEmpty()) {
+                job = null
+                playerPass = false
+                loopWaiting = false
+                File(diPath).delete(); File(wetPath).delete(); if (fromPlayer) File(basePath).delete()
+                host.message(err)
+                pushLayout(force = true)
+                return@submit
+            }
+            recording = true
+            if (fromPlayer) {
+                // la sessione aspetta con la base che cresce: alla fine del primo giro prende il posto del Player
+                NativeEngine.nativeSessionSeek(0)
+                pushLayout(force = true, allowReamp = false)
+                if (!player.playing) { player.goToA(); player.setPlaying(true) }
+            } else if (fromMetronome) {
+                // loop sul metronomo: la sessione è nuova, parte da 0 con una battuta di conteggio prima di A
+                seek(0.0)
+                NativeEngine.nativeSessionSetPlaying(true)
+            } else if (!playing) {
+                sessionLoop.goToA()
+                NativeEngine.nativeSessionSetPlaying(true)
+            }
+            if (startCancelled) { startCancelled = false; stopRecording() }
+        }
+    }
+
+    /** ~30 volte al secondo durante la registrazione sul loop: passaggio dal Player, giri nuovi, giro singolo finito. */
+    private fun pollLoop() {
+        val j = job ?: return
+        var cur = sessions.firstOrNull { it.id == j.sessionId } ?: return
+        var changed = false
+        if (j.fromPlayer && !j.handedOff && recBuf[RecStat.HANDOFF] > 0.5) { cur = onHandoff(j, cur); changed = true }
+        val n = NativeEngine.nativeRecPasses(passBounds, passClocks, passPeaks)
+        if (n > j.layers.size) {
+            for (i in j.layers.size until n) {
+                if (i >= 1) cur = closePass(j, cur, i - 1)
+                cur = openPass(j, cur, i) ?: run { if (changed) update(cur); stopRecording(); return }
+            }
+            changed = true
+            loopWaiting = false
+            loopPass = n
+        }
+        if (changed) { update(cur); pushLayout(force = true, allowReamp = false) }
+        if (!j.continuous && recBuf[RecStat.PASS_DONE] > 0.5) stopRecording()
+    }
+
+    /** Il giro [i] è cominciato: uno strato in più, che suona dal giro dopo. null = troppe tracce. */
+    private fun openPass(j: LoopJob, s: Session, i: Int): Session? {
+        if (trackCount(s) >= Sessions.MAX_TRACKS) { host.message(T.s(R.string.loop_too_many_tracks, Sessions.MAX_TRACKS)); return null }
+        val bound = passBounds[i]
+        if (i == 0 && j.fromPlayer) j.loopA = bound // la base comincia [bound] frame prima di A
+        val id = if (i == 0) j.group else "${j.group}_${i + 1}"
+        val t = Take(
+            id = id, name = Sessions.nextTakeName(s), di = j.di, wet = j.wet,
+            start = j.loopA - bound, frames = 0, latency = j.latency, created = System.currentTimeMillis() + i, recording = true,
+            segStart = bound, segLen = j.loopLen, group = j.group,
+        )
+        j.layers += id
+        j.clocks += passClocks[i]
+        return s.copy(takes = s.takes + t)
+    }
+
+    /** Il giro [i] è finito: si tiene (strato completo) o, se non si è suonato, si scarta. */
+    private fun closePass(j: LoopJob, s: Session, i: Int): Session {
+        val id = j.layers.getOrNull(i) ?: return s
+        val t = s.takes.firstOrNull { it.id == id } ?: return s
+        val silent = passPeaks[2 * i] < SILENT_DI && passPeaks[2 * i + 1] < SILENT_WET
+        if (silent) {
+            j.layers[i] = null
+            return s.copy(takes = s.takes.filter { it.id != id })
+        }
+        loopLayers++
+        return s.withTake(t.copy(recording = false, segLen = j.loopLen, frames = t.segStart + j.loopLen + t.latency))
+    }
+
+    /** Fine del primo giro del Player: la base è il giro registrato, la sessione suona in loop al suo posto. */
+    private fun onHandoff(j: LoopJob, s: Session): Session {
+        j.handedOff = true
+        playerPass = false
+        val pre = recBuf[RecStat.PRE_FRAMES].toLong()
+        val len = recBuf[RecStat.PASS_FRAMES].toLong()
+        j.loopA = pre
+        j.loopLen = len
+        player.setPlaying(false) // il motore l'ha già fermato: si allinea lo stato
+        val base = BaseTrack("base.wav", pre + len, j.source, j.speed, j.semitones, j.cents)
+        val takes = s.takes.map { if (it.group == j.group && it.segLen == 0L) it.copy(segLen = len) else it }
+        return s.copy(base = base, takes = takes, loopA = pre, loopB = pre + len, loopOn = true, grid = mapGrid(j, pre, s.rate) ?: s.grid)
+    }
+
+    /** Stop (o giro singolo finito): gli strati si chiudono, il loop continua a suonare. */
+    private fun stopLoopRecording() {
+        val j = job ?: return
+        NativeEngine.nativeRecGetState(recBuf)
+        val handed = recBuf[RecStat.HANDOFF] > 0.5
+        val out = DoubleArray(10)
+        NativeEngine.nativeRecStop(out)
+        recording = false
+        job = null
+        playerPass = false
+        loopWaiting = false
+        loopPass = 0
+        val frames = out[0].toLong()
+        val lost = out[2].toLong()
+        val basePeak = out[4]
+        val baseFrames = out[5].toLong()
+        var s = sessions.firstOrNull { it.id == j.sessionId } ?: return
+        val d = dirOf(s)
+        if (j.fromPlayer && handed && !j.handedOff) { recBuf[RecStat.PRE_FRAMES] = out[6]; recBuf[RecStat.PASS_FRAMES] = out[7]; s = onHandoff(j, s) }
+        val n = NativeEngine.nativeRecPasses(passBounds, passClocks, passPeaks)
+        for (i in j.layers.size until n) {
+            if (i >= 1) s = closePass(j, s, i - 1)
+            s = openPass(j, s, i) ?: break
+        }
+        if (j.fromPlayer && !j.handedOff) {
+            // fermato prima della fine del primo giro: una take normale sulla base registrata fin lì
+            s = s.copy(takes = s.takes.map { if (it.group == j.group) it.copy(recording = false, frames = frames, segLen = 0L, segStart = 0L, start = 0L, lost = lost) else it })
+            s = if (basePeak > 1e-5 && baseFrames > 0) s.copy(base = BaseTrack("base.wav", baseFrames, j.source, j.speed, j.semitones, j.cents))
+            else { File(d, "base.wav").delete(); s }
+        } else if (j.layers.isNotEmpty()) {
+            s = closePass(j, s, j.layers.lastIndex)
+        }
+        s = s.copy(takes = s.takes.map { if (it.group == j.group && it.recording) it.copy(recording = false, lost = lost) else it })
+        if (s.takes.none { it.group == j.group }) { File(d, j.di).delete(); File(d, j.wet).delete() }
+        // forme d'onda dei file del loop: da ricaricare per intero
+        val dir = d.absolutePath
+        waveforms = waveforms.filterKeys { k -> !k.startsWith("$dir/${j.di}") && !k.startsWith("$dir/${j.wet}") && !k.startsWith("$dir/base.wav") }
+        update(s, relayout = true)
+        val kept = s.takes.count { it.group == j.group }
+        // loop sul metronomo senza niente di suonato: la sessione torna vuota (Rec ripartirà dal conteggio)
+        if (j.metronome && !s.hasTracks) {
+            gridFor = null
+            update(s.copy(loopA = -1L, loopB = -1L, loopOn = false, loops = emptyList(), grid = null), relayout = true)
+            host.message(T.s(R.string.loop_nothing_played))
+            return
+        }
+        host.message(
+            when {
+                lost > 0 -> T.s(R.string.recording_saved_but_disk_couldnt)
+                kept == 0 && j.fromPlayer && s.base != null -> T.s(R.string.loop_base_only)
+                kept == 0 -> T.s(R.string.loop_nothing_played)
+                j.continuous -> T.s(R.string.loop_overdub_done, kept)
+                else -> T.s(R.string.loop_pass_saved, s.takes.last { it.group == j.group }.name)
+            },
+        )
+    }
+
+    /** Toglie l'ultimo strato registrato sul loop (anche durante l'overdub continuo: i giri già chiusi). */
+    fun undoLastLayer() {
+        val s = session ?: return
+        val t = s.takes.filter { it.isLayer && !it.recording }.maxByOrNull { it.created } ?: return
+        removeTake(s, t)
+        if (job != null) loopLayers = max(0, loopLayers - 1)
+        host.message(T.s(R.string.loop_layer_removed, t.name))
+    }
+
+    /** C'è uno strato del loop da togliere. */
+    val canUndoLayer: Boolean get() = session?.takes?.any { it.isLayer && !it.recording } == true
 
     // ================================================================================ latenza
 
@@ -849,7 +1315,7 @@ class RecordingController(
     fun export(content: Sessions.Content, format: Format, stems: Boolean = false) {
         val s = session ?: return
         if (exporting || recording || videoBuilding) return
-        if (s.isEmpty) { host.message(T.s(R.string.empty_session)); return }
+        if (!s.hasTracks) { host.message(T.s(R.string.empty_session)); return }
         exporting = true
         exportProgress = 0f
         val dir = dirPath(s)
@@ -932,6 +1398,9 @@ class RecordingController(
     }
 
     companion object {
+        /** Sotto questi picchi un giro dell'overdub è vuoto (non si è suonato): non diventa uno strato. */
+        const val SILENT_DI = 0.003f
+        const val SILENT_WET = 0.01f
         const val MIN_FREE_BYTES = 300L * 1024 * 1024
         fun khz(rate: Int): String = if (rate % 1000 == 0) "${rate / 1000} kHz" else "%.1f kHz".format(rate / 1000f)
         fun formatSec(sec: Double): String {

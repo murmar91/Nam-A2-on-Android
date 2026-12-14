@@ -75,6 +75,7 @@ struct AudioEngine::UsbCallback final : public usbaudio::AudioCallback {
 AudioEngine::AudioEngine() : mCallbacks(std::make_shared<Callbacks>(this)), mUsbCb(std::make_unique<UsbCallback>(this)) {
     mChain.prepare(mPreparedRate, mParams);
     mPlayer.prepare(mPreparedRate, 4096);
+    mMetro.prepare(mPreparedRate);
 }
 
 void AudioEngine::playerBegin(double sourceRate) {
@@ -482,6 +483,7 @@ void AudioEngine::preparePipeline(double sr) {
     // prepare(): alloca/azzera le linee di ritardo e ri-prepara i modelli NAM alla frequenza effettiva (serve mMaxFrames)
     mChain.prepare(sr, mParams);
     mPlayer.prepare(sr, mMaxFrames);
+    mMetro.prepare(sr);
     mTuner.setSampleRate(sr);
     mSession.setEngineRate(sr);
     mMuteStep = 1.0f / (0.010f * static_cast<float>(sr)); // dissolvenza del mute: 10 ms
@@ -1346,8 +1348,8 @@ void AudioEngine::processMono(int32_t n) noexcept {
         if (recording) std::memcpy(mDiRec.data(), mono, sizeof(float) * n); // DI = ingresso dal vivo
         // sessione della pagina Rec: tracce registrate (ed eventuale DI da ri-amplificare al posto dell'ingresso)
         bool hasDi = false;
-        int64_t blockStart = 0;
-        const bool advanced = mSession.process(mSessL.data(), mSessR.data(), mReampDi.data(), hasDi, blockStart, n);
+        rec::SessionPlayer::BlockInfo si;
+        const bool advanced = mSession.process(mSessL.data(), mSessR.data(), mReampDi.data(), hasDi, si, n);
         if (hasDi && !recording) std::memcpy(mono, mReampDi.data(), sizeof(float) * n);
 
         mTuner.push(mono, n); // accordatore: segnale grezzo, prima di guadagno ed effetti (no-op se chiuso)
@@ -1363,7 +1365,50 @@ void AudioEngine::processMono(int32_t n) noexcept {
             float* r = mRight.data();
             for (int32_t i = 0; i < n; ++i) { l[i] = dsp::safetyClip(l[i] + mSessL[i]); r[i] = dsp::safetyClip(r[i] + mSessR[i]); }
         }
-        if (recording) mRecorder.push(mDiRec.data(), mWetL.data(), mWetR.data(), mBaseL.data(), mBaseR.data(), n, blockStart, advanced);
+        // battiti che il metronomo segue in questo blocco: della sessione o del brano che suonano (§7z39)
+        const engine::Clicks* followed = si.following ? &si.clicks : mPlayer.following() ? &mPlayer.clicks() : nullptr;
+        if (recording) {
+            const rec::LoopSource src = mRecorder.loopSource();
+            const bool wasStarted = mRecorder.started();
+            rec::Recorder::PushInfo pi;
+            pi.sessionPos = si.start;
+            pi.clock = si.clock;
+            pi.sessionAdvancing = advanced;
+            // inizio di un giro: la sessione su A, oppure si sente A nel Player (§7z38)
+            // (dopo il passaggio dal Player i giri dell'overdub continuo seguono la sessione)
+            pi.mark = src == rec::LoopSource::Session || (src == rec::LoopSource::Player && mRecorder.handedOff()) ? si.markAt
+                    : src == rec::LoopSource::Player ? mPlayer.markAt() : -1;
+            const bool wasHanded = mRecorder.handedOff();
+            const int end = mRecorder.push(mDiRec.data(), mWetL.data(), mWetR.data(), mBaseL.data(), mBaseR.data(), n, pi);
+            if (!wasStarted && src == rec::LoopSource::None && mRecorder.started()) {
+                // registrazione libera partita con questo blocco: dove cade il clic libero rispetto al primo campione
+                const engine::Metronome::Phase ph = mMetro.phase();
+                if (ph.valid && !(followed && mMetro.follows())) {
+                    mRecMetroNext.store(ph.next, std::memory_order_relaxed);
+                    mRecMetroBeat.store(ph.beat, std::memory_order_relaxed);
+                    mRecMetroPeriod.store(ph.period, std::memory_order_relaxed);
+                    mRecMetroMeter.store(ph.meter, std::memory_order_relaxed);
+                    mRecMetroValid.store(true, std::memory_order_release);
+                }
+            }
+            if (end >= 0 && src == rec::LoopSource::Player && !wasHanded) {
+                // il giro del Player è registrato: dal blocco dopo suona la sessione (base del giro + take), in loop, dal punto
+                // esatto in cui è il Player; il Player sfuma (dissolvenza incrociata di ~5 ms fra due suoni identici)
+                const int64_t pre = mRecorder.preFrames();
+                const int64_t len = mRecorder.passFrames();
+                mSession.startLoopFrom(pre + (n - end), pre, pre + len);
+                mPlayer.setPlaying(false);
+            }
+        }
+        // metronomo (§7z39): sui battiti della sessione o del brano che suonano, altrimenti al suo tempo; solo in uscita
+        {
+            mMetro.process(mLeft.data(), mRight.data(), n, followed);
+            if (mMetro.on()) {
+                float* l = mLeft.data();
+                float* r = mRight.data();
+                for (int32_t i = 0; i < n; ++i) { l[i] = dsp::safetyClip(l[i]); r[i] = dsp::safetyClip(r[i]); }
+            }
+        }
     }
 
     // Mute dell'uscita (accordatore) con rampa lineare: nessun click
@@ -1548,6 +1593,7 @@ std::string AudioEngine::recStart(const std::string& diPath, const std::string& 
     if (!lock.try_lock_for(std::chrono::seconds(4))) return busyMessage();
     if (!mRunning.load()) return "Accendi l'audio per registrare.";
     if (waitSession) mSession.setReamp(-1); // in sovraincisione la catena serve alla chitarra dal vivo
+    mRecMetroValid.store(false, std::memory_order_release);
     const std::string err = mRecorder.start(diPath, wetPath, basePath, static_cast<int>(mPreparedRate), waitSession, true);
     if (err.empty()) {
         mSession.setExtend(true);
@@ -1555,6 +1601,25 @@ std::string AudioEngine::recStart(const std::string& diPath, const std::string& 
                   basePath.empty() ? "" : "base", mPreparedRate);
     } else {
         diag::log("Registrazione non avviata: %s", err.c_str());
+    }
+    return err;
+}
+
+std::string AudioEngine::recStartLoop(const std::string& diPath, const std::string& wetPath, const std::string& basePath, int source,
+                                      int64_t passFrames, int64_t tailFrames, bool continuous) {
+    std::unique_lock<std::timed_mutex> lock(mControlMutex, std::defer_lock);
+    if (!lock.try_lock_for(std::chrono::seconds(4))) return busyMessage();
+    if (!mRunning.load()) return "Accendi l'audio per registrare.";
+    const rec::LoopSource src = source == 2 ? rec::LoopSource::Player : rec::LoopSource::Session;
+    if (src == rec::LoopSource::Session) mSession.setReamp(-1); // la catena serve alla chitarra dal vivo
+    const std::string err =
+        mRecorder.startLoop(diPath, wetPath, basePath, static_cast<int>(mPreparedRate), src, passFrames, tailFrames, continuous);
+    if (err.empty()) {
+        mSession.setExtend(true);
+        diag::log("%s del loop in registrazione (%s, %.2f s), %.0f Hz", continuous ? "Overdub continuo" : "Giro",
+                  src == rec::LoopSource::Player ? "Player" : "sessione", static_cast<double>(passFrames) / mPreparedRate, mPreparedRate);
+    } else {
+        diag::log("Giro del loop non avviato: %s", err.c_str());
     }
     return err;
 }
@@ -1582,6 +1647,11 @@ std::string AudioEngine::sessionSetLayout(const std::string& json) {
             s.gain = t.value("gain", 1.0f);
             s.mute = t.value("mute", false);
             s.reamp = t.value("reamp", false);
+            s.growing = t.value("growing", false);
+            s.expectFrames = t.value("expect", static_cast<int64_t>(0));
+            if (t.contains("activeFrom")) s.activeFrom = t.value("activeFrom", static_cast<int64_t>(0));
+            s.fileFrom = t.value("from", static_cast<int64_t>(0));
+            if (t.contains("to")) s.fileTo = t.value("to", static_cast<int64_t>(0));
             specs.push_back(std::move(s));
         }
     } catch (...) {

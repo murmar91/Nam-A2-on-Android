@@ -3,7 +3,7 @@ package org.nama2.android.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +29,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
@@ -36,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
@@ -46,6 +49,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -60,28 +66,47 @@ import org.nama2.android.rec.VideoQuality
 import org.nama2.android.rec.VideoTurn
 import org.nama2.android.rec.VideoRecorder
 import org.nama2.android.playalong.formatTime
+import org.nama2.android.playalong.PlayerLoop
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import org.nama2.android.rec.RecordingController
 import org.nama2.android.rec.Session
 import org.nama2.android.rec.Sessions
 import org.nama2.android.rec.Take
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import org.nama2.android.R
 import org.nama2.android.T
 
 /** Riga della timeline: una traccia con la sua forma d'onda in tempo di sessione. */
-private class LaneInfo(val label: String, val file: String?, val offsetSec: Double, val muted: Boolean, val reamp: Boolean)
+/**
+ * Una corsia della timeline: [offsetSec] = istante della sessione del primo campione dell'onda; si disegna solo fra
+ * [fromSec] e [toSec] (gli strati del loop suonano solo nel loro giro, §7z38).
+ */
+private class LaneInfo(
+    val label: String, val take: org.nama2.android.rec.Take?, val file: String?, val offsetSec: Double, val muted: Boolean, val reamp: Boolean,
+    val fromSec: Double = Double.NEGATIVE_INFINITY, val toSec: Double = Double.POSITIVE_INFINITY,
+)
 
 private fun lanes(s: Session): List<LaneInfo> = buildList {
-    s.base?.let { add(LaneInfo(T.s(R.string.backing), it.file, 0.0, it.mute, false)) }
+    s.base?.let { add(LaneInfo(T.s(R.string.backing), null, it.file, 0.0, it.mute, false)) }
     val align = s.alignFrames()
     for (t in s.takes) {
         if (t.recording) continue
         val reamp = s.reamp == t.id && t.di != null
-        add(LaneInfo(t.name, if (reamp) t.di else (t.wet ?: t.di), (t.start - t.latency - align).toDouble() / s.rate, t.mute, reamp))
+        val file = if (reamp) t.di else (t.wet ?: t.di)
+        val lat = t.latency + align
+        if (t.isLayer) {
+            // l'onda del tratto del file comincia al frame from; il giro va da A (start + segStart) a B
+            val (from, _) = org.nama2.android.rec.Sessions.layerRange(t, lat)
+            val a = (t.start + t.segStart).toDouble() / s.rate
+            add(LaneInfo(t.name, t, file, (t.start - lat + from).toDouble() / s.rate, t.mute, reamp, a, a + t.segLen.toDouble() / s.rate))
+        } else add(LaneInfo(t.name, t, file, (t.start - lat).toDouble() / s.rate, t.mute, reamp))
     }
 }
 
@@ -110,11 +135,21 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
     var deleting by remember { mutableStateOf<Take?>(null) }
     var deletingBase by remember { mutableStateOf(false) }
     var fullPreview by remember { mutableStateOf(false) }
+    // scheda Video a scomparsa (chiusa all'apertura della pagina; si apre da sola accendendo il video)
+    var videoOpen by rememberSaveable { mutableStateOf(false) }
     var span by rememberSaveable { mutableDoubleStateOf(0.0) } // secondi visibili nella timeline (0 = tutto), zoom a due dita
     var showLoad by remember { mutableStateOf(false) }
     var askYouTube by remember { mutableStateOf(false) }
     val pc = host.player
     val s = rc.session
+    // la sessione si vede quando ha tracce (non durante il primo giro registrato dal loop del Player: lì si guarda il brano)
+    val sessionView = s != null && !s.isEmpty && !rc.playerPass
+    // schede Tempo/Tonalità/Loop (-1 = chiuse) e loop della sessione aperto o chiuso: con il Loop aperto compaiono anche le
+    // tre righe fra l'onda e Play/Rec (tempi e zoom, A B ⟳ ‹‹ ››, Bars e Un giro/Overdub), §7z42
+    var practiceTab by rememberSaveable { mutableIntStateOf(-1) }
+    var sessionLoopOpen by rememberSaveable { mutableStateOf(false) }
+    val loopShown = if (sessionView) sessionLoopOpen else practiceTab == 2 && pc.fileName != null
+    var free by remember(s?.id) { mutableStateOf<Double?>(null) } // vista della timeline ferma dove l'hai messa
     if (showLoad) LoadDialog(
         onAudio = { showLoad = false; host.pickAudio() },
         onYouTube = { showLoad = false; askYouTube = true },
@@ -153,7 +188,6 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
                         append(if (s.takes.isEmpty()) T.s(R.string.no_takes) else if (s.takes.size == 1) T.s(R.string.s_1_take) else T.s(R.string.s_0_takes, s.takes.size))
                         s.base?.let { append(T.s(R.string.backing_2)).append(it.source ?: "registrata") }
                         append(" · ").append(RecordingController.formatSec(rc.lengthSeconds))
-                        append(" · ").append(RecordingController.khz(s.rate))
                     },
                 )
             }
@@ -166,6 +200,9 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
         val text = when {
             !host.running -> T.s(R.string.audio_off_turn_on_record)
             rc.videoStarting -> T.s(R.string.starting_camera)
+            rc.recording && rc.loopWaiting -> T.s(R.string.loop_rec_waiting)
+            rc.recording && rc.loopPass > 0 && rc.loopRecMode == 1 -> T.s(R.string.loop_rec_overdub_pass, rc.loopPass, rc.loopLayers)
+            rc.recording && rc.loopPass > 0 -> T.s(R.string.loop_rec_pass)
             rc.recording && !rc.recStarted -> T.s(R.string.rec_waiting_for_session)
             rc.recording -> T.s(R.string.recording_0, formatTime(rc.recSeconds, false)) + (if (rc.overdub) T.s(R.string.over_session) else if (host.player.fileName != null) T.s(R.string.with_player_backing_track) else "") +
                 (if (rc.video.filming) T.s(R.string.video) else "")
@@ -179,36 +216,49 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
         // con la sola base (nessuna take) il tempo sta già, grande, sotto la forma d'onda
         val baseOnly = !rc.recording && (s == null || s.isEmpty) && host.player.fileName != null
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!baseOnly) NeuText(formatTime(rc.position), size = 13, weight = FontWeight.Medium, maxLines = 1, reserve = listOf(TIME_RESERVE))
+            // il tempo qui quando la riga dei tempi sotto l'onda è nascosta (Loop chiuso) o non c'è la sola base
+            if (!baseOnly || !loopShown) {
+                NeuText(formatTime(if (baseOnly) pc.position else rc.position), size = 13, weight = FontWeight.Medium, maxLines = 1, reserve = listOf(TIME_RESERVE))
+            }
             NeuText(
                 text, Modifier.weight(1f), size = 12, maxLines = 1, textAlign = TextAlign.End,
                 color = if (rc.recording) RecRed else t.ink, alpha = if (rc.recording) 1f else 0.7f,
             )
         }
     }
-    val transport: @Composable () -> Unit = {
+    val transport: @Composable (Boolean) -> Unit = { compact ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             val sessionMode = s != null && !s.isEmpty
             val hasBase = pc.fileName != null
             val canMove = (sessionMode || hasBase) && !rc.recording
             // senza take registrate trasporto e salti agiscono sulla base caricata (come nel vecchio Player)
             val playing = if (sessionMode) rc.playing && !rc.recording else pc.playing && !rc.recording
+            // − ■ Rec Play + (§7z42): solo − e + (i secondi del salto non ci stavano e finivano in puntini), il salto lo dice
+            // TalkBack; il quadrato (ricomincia) fra − e Rec
+            NeuButton(
+                "\u2212", { if (sessionMode) rc.skip(-pc.skipStep.toDouble()) else pc.skip(-1) },
+                Modifier.width(if (compact) 56.dp else 64.dp).semantics { contentDescription = T.s(R.string.skip_back_0_s, pc.skipStep) },
+                enabled = canMove, textSize = 22, height = if (compact) 40.dp else 44.dp,
+            )
             NeuIconButton(
-                NavKind.RESTART, { rc.restart() }, size = 48.dp, description = T.s(R.string.restart_from_start),
+                NavKind.RESTART, { rc.restart() }, size = if (compact) 40.dp else 48.dp, description = T.s(R.string.restart_from_start),
                 enabled = canMove,
             )
-            NeuButton("−${pc.skipStep} s", { if (sessionMode) rc.skip(-pc.skipStep.toDouble()) else pc.skip(-1) }, Modifier.width(64.dp), enabled = canMove)
             NeuIconButton(
-                if (rc.recording) NavKind.STOP else NavKind.REC, { rc.toggleRecording() }, size = 64.dp,
+                if (rc.recording) NavKind.STOP else NavKind.REC, { rc.toggleRecording() }, size = if (compact) 52.dp else 64.dp,
                 description = if (rc.recording) T.s(R.string.stop_recording) else T.s(R.string.record), active = rc.recording,
                 enabled = host.running && !rc.exporting && !rc.videoStarting && !rc.videoBuilding,
             )
             NeuIconButton(
-                if (playing) NavKind.PAUSE else NavKind.PLAY, { if (sessionMode) rc.togglePlay() else pc.togglePlay() }, size = 56.dp,
+                if (playing) NavKind.PAUSE else NavKind.PLAY, { if (sessionMode) rc.togglePlay() else pc.togglePlay() }, size = if (compact) 46.dp else 56.dp,
                 description = if (playing) T.s(R.string.pause) else T.s(R.string.listen), active = playing,
                 enabled = !rc.recording && (if (sessionMode) host.running else hasBase),
             )
-            NeuButton("+${pc.skipStep} s", { if (sessionMode) rc.skip(pc.skipStep.toDouble()) else pc.skip(1) }, Modifier.width(64.dp), enabled = canMove)
+            NeuButton(
+                "+", { if (sessionMode) rc.skip(pc.skipStep.toDouble()) else pc.skip(1) },
+                Modifier.width(if (compact) 56.dp else 64.dp).semantics { contentDescription = T.s(R.string.skip_forward_0_s, pc.skipStep) },
+                enabled = canMove, textSize = 22, height = if (compact) 40.dp else 44.dp,
+            )
         }
     }
     val meters: @Composable () -> Unit = {
@@ -220,22 +270,43 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
     }
     // immagini mute della base da YouTube (se scaricate), al passo del motore
     val ytVideo: @Composable () -> Unit = { YouTubeVideoView(host.player) }
-    val timeline: @Composable (Dp) -> Unit = { h ->
+    // il brano su cui si registra, con ✕ per chiuderlo (§7z41: in verticale dentro l'onda, in orizzontale a destra)
+    val songLine: @Composable () -> Unit = {
+        host.player.fileName?.let { name ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeuText(T.s(R.string.rec_on_backing, name), Modifier.weight(1f).padding(start = 4.dp), size = 12, alpha = 0.7f, maxLines = 1)
+                SmallButton("\u2715", T.s(R.string.close_backing), enabled = !rc.recording, size = 30.dp) { host.player.close() }
+            }
+        }
+    }
+    // onda (o tracce della sessione) e la riga dei tempi e dello zoom; [name] = col nome del brano dentro (§7z41)
+    val timeline: @Composable (Dp, Boolean) -> Unit = { h, name ->
         NeuWell(Modifier.fillMaxWidth()) {
-            if (s == null || s.isEmpty) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // con una base caricata: il nome e la forma d'onda del brano, da scorrere col dito come nel Player
-                    host.player.fileName?.let { name ->
-                        NeuText(T.s(R.string.rec_on_backing, name), size = 13, alpha = 0.7f, textAlign = TextAlign.Center, maxLines = 2)
-                        WaveformPanel(host.player, span, { span = it }, if (landscape) 130.dp else 170.dp)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NeuButton(T.s(R.string.load), { showLoad = true }, enabled = !rc.recording)
-                        NeuButton(T.s(R.string.delete), { host.player.close() }, enabled = !rc.recording && host.player.fileName != null)
+            if (!sessionView) {
+                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // con una base caricata: la forma d'onda del brano, da scorrere col dito come nel Player
+                    if (host.player.fileName != null) {
+                        if (name) songLine()
+                        WaveformDeck(host.player, span, { span = it }, h, showTimes = loopShown)
+                    } else {
+                        Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.Center) {
+                            NeuButton(T.s(R.string.load), { showLoad = true }, enabled = !rc.recording)
+                        }
                     }
                 }
-            } else Timeline(rc, s, h, span) { span = it }
+            } else if (s != null) {
+                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Timeline(rc, s, h, span, { span = it }, free, { free = it })
+                    if (loopShown) TimesZoomRow(rc.position, max(rc.lengthSeconds, 1.0), rc.sessionGrid, true, span, { span = it }, free, { free = it })
+                }
+            }
         }
+    }
+    // barra del loop (§7z41): sul loop della sessione se si vede la sessione, altrimenti su quello del brano
+    val playerLoop = remember(pc) { PlayerLoop(pc) }
+    val hasLoopBar = sessionView || pc.fileName != null
+    val loopBar: @Composable (Boolean) -> Unit = { compact ->
+        if (hasLoopBar && loopShown) LoopBar(if (sessionView) rc.sessionLoop else playerLoop, rc, editable = !rc.recording, compact = compact)
     }
     val tracks: @Composable () -> Unit = {
         if (s != null) {
@@ -249,10 +320,11 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
                 val solo = s.takes.count { !it.mute } == 1 && !t.mute && s.takes.size > 1
                 TrackCard(
                     title = t.name,
-                    subtitle = "da ${formatTime(t.start.toDouble() / s.rate, false)} · ${RecordingController.formatSec(t.frames.toDouble() / s.rate)}" +
+                    subtitle = (if (t.isLayer) T.s(R.string.loop_layer_subtitle, RecordingController.formatSec(t.segLen.toDouble() / s.rate))
+                        else "da ${formatTime(t.start.toDouble() / s.rate, false)} · ${RecordingController.formatSec(t.frames.toDouble() / s.rate)}") +
                         T.s(R.string.delay_0, ms(t.latency * 1000f / s.rate)) + if (t.lost > 0) T.s(R.string.dropped_samples) else "",
                     muted = t.mute, gain = t.gain, onMute = { rc.toggleTakeMute(t.id) }, onGain = { rc.setTakeGain(t.id, it) },
-                    onDelete = { deleting = t }, onRename = { renaming = t }, enabled = !rc.recording,
+                    onDelete = { deleting = t }, onRename = { renaming = t }, enabled = !rc.recording || t.isLayer,
                     solo = solo, onSolo = { rc.soloTake(t.id) },
                     reamp = s.reamp == t.id, onReamp = if (t.di != null) ({ rc.toggleReamp(t.id) }) else null,
                     onVideo = if (t.video != null) ({ rc.openVideo(t.id) }) else null,
@@ -308,17 +380,26 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
         val st = v.settings
         NeuWell(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        NeuCardTitle("Video")
-                        NeuText(if (st.enabled) T.s(R.string.rec_also_captures_picture) else T.s(R.string.off_audio_only), size = 14, weight = FontWeight.Medium, maxLines = 1)
-                    }
+                // a scheda chiusa la camera non mostra l'anteprima (e resta spenta), ma Rec riprende lo stesso; gli avvisi
+                // della ripresa, che stanno sopra l'anteprima, a scheda chiusa vanno nella riga sotto il nome
+                val warn = st.enabled && v.status.isNotEmpty() && !videoOpen
+                NeuFoldHeader(
+                    "Video", videoOpen && st.enabled, { videoOpen = !videoOpen },
+                    summary = when {
+                        warn -> v.status
+                        st.enabled -> T.s(R.string.rec_also_captures_picture)
+                        else -> T.s(R.string.off_audio_only)
+                    },
+                    summaryColor = if (warn) RecRed else null,
+                    foldable = st.enabled,
+                ) {
                     NeuChip(
-                        if (st.enabled) T.s(R.string.on) else T.s(R.string.off), st.enabled, { v.setEnabled(!st.enabled) },
+                        if (st.enabled) T.s(R.string.on) else T.s(R.string.off), st.enabled,
+                        { val on = !st.enabled; v.setEnabled(on); if (on) videoOpen = true },
                         reserve = listOf(T.s(R.string.on), T.s(R.string.off)),
                     )
                 }
-                if (st.enabled) {
+                if (st.enabled && videoOpen) {
                     if (!v.hasPermission) {
                         NeuText(T.s(R.string.camera_permission_required_phones_micr), size = 12, alpha = 0.7f)
                         NeuButton(T.s(R.string.allow_camera), { v.askPermission() }, Modifier.fillMaxWidth(), primary = true)
@@ -360,7 +441,11 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
     }
     // studio sul brano: schede Tempo, Tonalità e Loop (§7z37)
     val practice: @Composable () -> Unit = {
-        if (pc.fileName != null) PracticePanel(pc)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (sessionView) SessionLoopPanel(rc, sessionLoopOpen) { sessionLoopOpen = it }
+            else if (pc.fileName != null) PracticePanel(pc, rc, practiceTab) { practiceTab = it }
+            MetronomeCard(rc)
+        }
     }
     val options: @Composable () -> Unit = {
         NeuButton(T.s(R.string.new_label), { rc.newSession() }, Modifier.fillMaxWidth(), enabled = !rc.recording && s?.isEmpty != true)
@@ -378,21 +463,43 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
                 }
             }
         } else {
-            NeuButton(T.s(R.string.export), { showExport = true }, Modifier.fillMaxWidth(), enabled = s != null && !s.isEmpty && !rc.recording, primary = true)
+            NeuButton(T.s(R.string.export), { showExport = true }, Modifier.fillMaxWidth(), enabled = s != null && s.hasTracks && !rc.recording, primary = true)
         }
     }
+    // §7z41: onda, barra del loop e Play/Rec stanno insieme e restano fermi; il resto scorre sotto (in orizzontale a destra)
+    // le immagini mute della base da YouTube stanno in cima a quello che scorre (la parte fissa resta all'onda e al loop)
+    val rest: @Composable () -> Unit = { ytVideo(); status(); meters(); practice(); offer(); tracks(); videoPanel(); options(); export(); latency() }
     if (landscape) {
         Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.weight(1.2f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                header(); ytVideo(); timeline(130.dp); status(); transport(); meters(); practice(); offer()
+            // se in altezza non ci sta tutto, la colonna di sinistra scorre per conto suo
+            Column(Modifier.weight(1.2f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                timeline(90.dp, false); loopBar(true); transport(true)
             }
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                tracks(); videoPanel(); options(); export(); latency()
+                header(); if (!sessionView) songLine(); rest()
             }
         }
     } else {
-        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            header(); ytVideo(); timeline(150.dp); status(); transport(); meters(); practice(); offer(); tracks(); videoPanel(); options(); export(); latency()
+        BoxWithConstraints(modifier.fillMaxSize()) {
+            // parte fissa: intestazione, onda, barra del loop, trasporto (circa 300 dp più l'onda); sotto almeno 140 dp per il
+            // resto, altrimenti (schermi bassi) scorre tutto insieme come prima
+            // con i caratteri ingranditi la parte fissa cresce: la stima cresce con loro (meglio scorrere tutto che schiacciare)
+            val fs = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            // su un telefono stretto (o coi caratteri grandi) la seconda riga della barra va a capo: 40 dp in più
+            val wraps = maxWidth < 360.dp || fs > 1.05f
+            val fixedBase = ((if (!hasLoopBar) 220 else if (!loopShown) 184 else if (wraps) 352 else 312) * fs).dp
+            val wave = (maxHeight - fixedBase - 180.dp).coerceIn(100.dp, 150.dp)
+            val fixed = maxHeight - fixedBase - wave >= 140.dp
+            if (fixed) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { header(); timeline(wave, true); loopBar(false); transport(false) }
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { rest() }
+                }
+            } else {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    header(); timeline(150.dp, true); loopBar(false); transport(false); rest()
+                }
+            }
         }
     }
 }
@@ -405,29 +512,89 @@ private fun baseExtras(b: org.nama2.android.rec.BaseTrack): String = buildString
 // ------------------------------------------------------------------------------------ timeline
 
 @Composable
-private fun Timeline(rc: RecordingController, s: Session, height: Dp, span: Double, onSpan: (Double) -> Unit) {
+private fun Timeline(
+    rc: RecordingController, s: Session, height: Dp, span: Double, onSpan: (Double) -> Unit, free: Double?, onFree: (Double?) -> Unit,
+) {
     val t = LocalNeu.current
     val ls = lanes(s)
     val total = max(rc.lengthSeconds, 1.0)
-    val (w0, w1) = window(total, rc.position, span)
-    var dragFrac by remember { mutableStateOf<Float?>(null) }
+    val (w0, w1) = window(total, rc.position, span, free)
+    val lc = rc.sessionLoop
+    val winRef by rememberUpdatedState(w0 to w1)
+    val totalRef by rememberUpdatedState(total)
+    val freeRef by rememberUpdatedState(free)
+    val onFreeRef by rememberUpdatedState(onFree)
+    val onSpanRef by rememberUpdatedState(onSpan)
+    val recRef by rememberUpdatedState(rc.recording)
+    var dragging by remember { mutableIntStateOf(0) } // 0 = niente, 1 = A, 2 = B, 3 = testina, 4 = scorrimento della vista
+    val flag = remember { android.graphics.Paint().apply { isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER; isFakeBoldText = true } }
+    val label = remember { android.graphics.Paint().apply { isAntiAlias = true } }
+
+    // vista ferma e sessione che suona: quando la testina esce a destra la vista gira pagina
+    LaunchedEffect(Unit) {
+        var prev = rc.position
+        while (isActive) {
+            delay(50)
+            val pos = rc.position
+            val (a, b) = winRef
+            if (freeRef != null && dragging == 0 && rc.playing && prev in a..b && pos > b) onFreeRef(pos - (b - a) * 0.1)
+            prev = pos
+        }
+    }
     Canvas(
         Modifier
             .fillMaxWidth()
             .height(height)
             .semantics { contentDescription = T.s(R.string.session_timeline_0_tracks, ls.size) }
-            .pinchZoom { z -> onSpan(zoomedSpan(total, w1 - w0, z)) }
-            .pointerInput(total, rc.recording, w0, w1) {
-                if (rc.recording) return@pointerInput
-                detectTapGestures { o -> rc.seek(w0 + o.x / size.width * (w1 - w0)) }
+            .pinchZoomAt { z, fx ->
+                val (a, b) = winRef
+                val (ns, st) = zoomAround(totalRef, a, b, z, fx)
+                onSpanRef(ns)
+                onFreeRef(if (ns <= 0.0) null else st)
             }
-            .pointerInput(total, rc.recording, w0, w1) {
-                if (rc.recording) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragStart = { o -> dragFrac = o.x / size.width },
-                    onDragEnd = { dragFrac?.let { rc.seek(w0 + it * (w1 - w0)) }; dragFrac = null },
-                    onDragCancel = { dragFrac = null },
-                    onHorizontalDrag = { ch, _ -> dragFrac = (ch.position.x / size.width).coerceIn(0f, 1f) },
+            .pointerInput(Unit) {
+                detectTapGestures { o ->
+                    if (recRef) return@detectTapGestures
+                    val (a, b) = winRef
+                    if (b - a < totalRef - 0.001 && freeRef == null) onFreeRef(a) // ingrandita: la vista resta dov'è
+                    rc.seek(a + (b - a) * (o.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(Unit) {
+                val grab = 28.dp.toPx()
+                fun xOf(time: Double): Float { val (a, b) = winRef; return ((time - a) / (b - a) * size.width).toFloat() }
+                fun timeAt(x: Float): Double { val (a, b) = winRef; return a + (b - a) * (x / size.width).coerceIn(0f, 1f) }
+                detectDragGestures(
+                    onDragStart = { o ->
+                        val (a, b) = winRef
+                        val zoomed = b - a < totalRef - 0.001
+                        val da = lc.loopA?.let { abs(o.x - xOf(it)) } ?: Float.MAX_VALUE
+                        val db = lc.loopB?.let { abs(o.x - xOf(it)) } ?: Float.MAX_VALUE
+                        val dp = abs(o.x - xOf(rc.position))
+                        dragging = when {
+                            recRef -> if (zoomed) 4 else 0 // mentre si registra: si guarda soltanto
+                            minOf(da, db, dp) > grab -> if (zoomed) 4 else 3
+                            da <= db && da <= dp -> 1
+                            db <= dp -> 2
+                            else -> 3
+                        }
+                        if (zoomed && freeRef == null) onFreeRef(a)
+                    },
+                    onDragEnd = { dragging = 0 },
+                    onDragCancel = { dragging = 0 },
+                    onDrag = { c, drag ->
+                        c.consume()
+                        when (dragging) {
+                            1 -> lc.setA(timeAt(c.position.x))
+                            2 -> lc.setB(timeAt(c.position.x))
+                            3 -> rc.seek(timeAt(c.position.x))
+                            4 -> {
+                                val (a, b) = winRef
+                                val vis = b - a
+                                onFreeRef((a - drag.x / size.width * vis).coerceIn(0.0, max(0.0, totalRef - vis)))
+                            }
+                        }
+                    },
                 )
             },
     ) {
@@ -435,34 +602,75 @@ private fun Timeline(rc: RecordingController, s: Session, height: Dp, span: Doub
         val pad = 6.dp.toPx()
         val n = max(1, ls.size)
         val laneH = (size.height - 2 * pad) / n
-        val cols = (w / 3.dp.toPx()).toInt().coerceAtLeast(1)
-        val colW = w / cols
+        val vis = w1 - w0
+        fun x(time: Double) = ((time - w0) / vis * w).toFloat()
+        // zona del loop
+        val a = lc.loopA
+        val b = lc.loopB
+        if (a != null && b != null) {
+            val xa = x(min(a, b)).coerceIn(0f, w)
+            val xb = x(max(a, b)).coerceIn(0f, w)
+            drawRect(if (lc.loopOn) t.primarySoft else t.ink.copy(alpha = 0.08f), Offset(xa, 0f), Size(xb - xa, size.height))
+        }
+        // battute (dietro alle onde)
+        val g = rc.sessionGrid
+        if (g != null && g.period > 0) {
+            val every = barLineStep(g.period * g.meter, vis, w, 22.dp.toPx())
+            val labels = (every * g.period * g.meter / vis * w).toFloat() >= 26.dp.toPx()
+            label.textSize = 9.sp.toPx()
+            label.color = t.ink.copy(alpha = 0.5f).toArgb()
+            val i0 = g.nearest(w0) - 1
+            val i1 = g.nearest(w1) + 1
+            if (i1 - i0 < 20000) for (i in i0..i1) {
+                if (!g.isDownbeat(i) || Math.floorMod(g.bar(i) - 1, every) != 0) continue
+                val xb = x(g.time(i))
+                if (xb < -1f || xb > w + 1f) continue
+                drawLine(t.ink.copy(alpha = 0.22f), Offset(xb, 0f), Offset(xb, size.height), 1.dp.toPx())
+                if (labels) drawContext.canvas.nativeCanvas.drawText(g.bar(i).toString(), xb + 3.dp.toPx(), 10.sp.toPx(), label)
+            }
+        }
+        // corsie: valore efficace in scala calcolata sulla traccia intera (come il Player)
+        val step = 1.dp.toPx()
         ls.forEachIndexed { i, lane ->
             val y0 = pad + i * laneH
             val mid = y0 + laneH / 2f
-            val wave = rc.waveFor(s, lane.file)
+            val half = laneH * 0.45f
+            val wave = if (lane.take != null) rc.waveFor(s, lane.take, lane.file) else rc.waveFor(s, lane.file)
             val color = when {
                 lane.reamp -> t.primary
                 lane.muted -> t.ink.copy(alpha = 0.18f)
-                i == 0 && s.base != null -> t.ink.copy(alpha = 0.45f)
+                lane.take == null -> t.ink.copy(alpha = 0.45f)
                 else -> t.primary.copy(alpha = 0.75f)
             }
             drawRect(t.ink.copy(alpha = 0.04f), Offset(0f, y0 + 1), Size(w, laneH - 2))
             if (wave != null && wave.count > 0) {
-                for (c in 0 until cols) {
-                    val ts0 = w0 + c.toDouble() / cols * (w1 - w0) - lane.offsetSec
-                    val ts1 = w0 + (c + 1).toDouble() / cols * (w1 - w0) - lane.offsetSec
-                    if (ts1 <= 0 || ts0 >= wave.durationSec) continue
-                    val pk = wave.peak(max(0.0, ts0), ts1).coerceIn(0f, 1f)
-                    val hh = max(1f, pk * (laneH * 0.45f))
-                    drawRect(color, Offset(c * colW, mid - hh), Size(max(1f, colW - 1f), 2 * hh))
+                val lv = wave.levels
+                var px = max(0f, if (lane.fromSec.isFinite()) x(lane.fromSec) else 0f)
+                val pxEnd = min(w, if (lane.toSec.isFinite()) x(lane.toSec) else w)
+                while (px < pxEnd) {
+                    val ts0 = w0 + vis * (px / w) - lane.offsetSec
+                    val ts1 = w0 + vis * ((px + step) / w) - lane.offsetSec
+                    if (ts1 > 0 && ts0 < wave.durationSec) {
+                        val rm = lv.height(wave.rms(max(0.0, ts0), ts1)) * half
+                        if (rm > 0.3f) drawLine(color, Offset(px + step / 2, mid - rm), Offset(px + step / 2, mid + rm), step)
+                    }
+                    px += step
                 }
             }
         }
+        // marker A/B: la linea e il tetto ad angolo verso l'interno del loop, la lettera sotto il tetto (§7z41)
+        for ((tm, sel, name) in listOf(Triple(a, 1, "A"), Triple(b, 2, "B"))) {
+            if (tm == null) continue
+            val xm = x(tm)
+            if (xm < -20f || xm > w + 20f) continue
+            drawLoopMarker(xm, size.height, sel == 1, name, dragging == sel, t.primary, t.bg, flag)
+        }
         // testina (rossa mentre si registra)
-        val frac = dragFrac ?: ((rc.position - w0) / (w1 - w0)).toFloat().coerceIn(0f, 1f)
-        val x = frac * w
-        drawRect(if (rc.recording) RecRed else t.primary, Offset(x - 1f, 0f), Size(2.dp.toPx(), size.height))
+        val xp = x(rc.position)
+        if (xp in 0f..w) {
+            drawRect(if (rc.recording) RecRed else t.ink, Offset(xp - 1f, 0f), Size(2.dp.toPx(), size.height))
+            drawCircle(if (rc.recording) RecRed else t.ink, if (dragging == 3) 7.dp.toPx() else 5.dp.toPx(), Offset(xp, size.height - 5.dp.toPx()))
+        }
     }
 }
 

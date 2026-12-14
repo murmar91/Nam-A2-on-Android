@@ -1,6 +1,7 @@
 #include "Renderer.h"
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -19,6 +20,7 @@ namespace {
 struct In {
     std::unique_ptr<WavReader> reader;
     int64_t start = 0, latency = 0;
+    int64_t from = 0, to = std::numeric_limits<int64_t>::max(); // tratto del file (strati dell'overdub continuo)
     float gain = 1.0f;
     bool reamp = false;
 };
@@ -56,6 +58,8 @@ std::string renderSession(const std::string& jobJson, const ChainSpec& chain, st
         if (in.reader->channels() > 2) return "più di due canali in " + path;
         in.start = t.value("start", static_cast<int64_t>(0));
         in.latency = t.value("latency", static_cast<int64_t>(0));
+        in.from = t.value("from", static_cast<int64_t>(0));
+        if (t.contains("to")) in.to = t.value("to", static_cast<int64_t>(0));
         in.gain = t.value("gain", 1.0f);
         in.reamp = t.value("reamp", false) && !haveReamp; // una sola catena
         haveReamp = haveReamp || in.reamp;
@@ -116,7 +120,14 @@ std::string renderSession(const std::string& jobJson, const ChainSpec& chain, st
         std::fill(R.begin(), R.begin() + n, 0.0f);
         for (auto& in : ins) {
             const int ch = in.reader->channels();
-            in.reader->read(pos - in.start + in.latency, n, buf.data());
+            const int64_t f0 = pos - in.start + in.latency;
+            in.reader->read(f0, n, buf.data());
+            {   // fuori dal tratto: silenzio
+                const int a = static_cast<int>(std::clamp<int64_t>(in.from - f0, 0, n));
+                const int b = static_cast<int>(std::clamp<int64_t>(in.to == std::numeric_limits<int64_t>::max() ? n : in.to - f0, 0, n));
+                if (a > 0) std::fill(buf.begin(), buf.begin() + static_cast<long>(a) * ch, 0.0f);
+                if (b < n) std::fill(buf.begin() + static_cast<long>(b) * ch, buf.begin() + static_cast<long>(n) * ch, 0.0f);
+            }
             if (in.reamp) {
                 for (int i = 0; i < n; ++i) di[i] = ch == 1 ? buf[i] : 0.5f * (buf[2 * i] + buf[2 * i + 1]);
                 fx->process(di.data(), wl.data(), wr.data(), n, *params);

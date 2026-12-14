@@ -773,12 +773,12 @@
     <string name="delay_hold_hint">HOLD: tocco = resta acceso, tenuto = solo finché tieni. L\'ultimo giro del delay gira all\'infinito e l\'ingresso è chiuso: ci suoni sopra. Ripetizioni decide la coda al rilascio.</string>
     <string name="delay_hold_pending">Delay del preset o della scena nuovi: entra quando rilasci l\'hold.</string>
     <string name="pad_effect">Effetto</string>
-    <string name="pad_layers">Strati</string>
+    <string name="pad_layers">Layer</string>
     <string name="pad_layers_replace">Sostituisce</string>
     <string name="pad_speed">Velocità</string>
     <string name="pad_attack">Attacco</string>
     <string name="pad_decay">Decadimento</string>
-    <string name="pad_speed_layers">Velocità/Strati</string>
+    <string name="pad_speed_layers">Velocità/Layer</string>
     <string name="pad_sensitivity">Sensibilità</string>
     <string name="pad_memory">Memoria</string>
     <string name="pad_memory_instant">Istante</string>
@@ -789,15 +789,15 @@
     <string name="pad_clear">Svuota</string>
     <string name="pad_undo">Togli ultimo</string>
     <string name="pad_speed_is">In Auto la manopola Velocità regola</string>
-    <string name="pad_hint_latch">Latch: premi SUSTAIN per catturare la nota che stai suonando (senza l\'attacco). Resta fino alla pressione successiva, che aggiunge uno strato; due tocchi veloci svuotano e spengono. Strati decide quanto restano gli strati di prima (Sostituisce: ogni pressione sostituisce il suono).</string>
+    <string name="pad_hint_latch">Latch: premi SUSTAIN per catturare la nota che stai suonando (senza l\'attacco). Resta fino alla pressione successiva, che aggiunge un layer; due tocchi veloci svuotano e spengono. Layer decide quanto restano i layer di prima (Sostituisce: ogni pressione sostituisce il suono).</string>
     <string name="pad_hint_moment">Moment: il suono resta congelato finché tieni premuto SUSTAIN e sfuma quando lo lasci. Velocità decide quanto piano entra e quanto piano sfuma.</string>
     <string name="pad_hint_auto">Auto: ogni nota nuova si congela da sola, senza l\'attacco, e la successiva prende il suo posto. Tieni premuto SUSTAIN per tenere il suono di adesso; due tocchi veloci svuotano e spengono. Sensibilità decide quanto forte deve arrivare una nota.</string>
     <string name="pad_hint_hidden">Il Pad non è sulla Board, quindi comincia ad ascoltare solo quando premi: il congelato arriva circa 0,15 s dopo. Mettilo sulla Board per un congelato immediato.</string>
     <string name="pad_hint_midi">Con una pedaliera MIDI: Impostazioni › Controller MIDI › PAD sustain fa da questo SUSTAIN e segue il modo del Pad.</string>
     <string name="pad_state_held">Tenuto</string>
     <string name="pad_state_capturing">Cattura…</string>
-    <string name="pad_state_one_layer">1 strato</string>
-    <string name="pad_state_layers_0">%1$s strati</string>
+    <string name="pad_state_one_layer">1 layer</string>
+    <string name="pad_state_layers_0">%1$s layer</string>
     <string name="pad_state_fading">Sfuma</string>
     <string name="pad_state_auto">In ascolto delle note</string>
     <string name="pad_state_ready">Pronto</string>
@@ -805,7 +805,7 @@
     <string name="pad_open_page">Il Pad suona: apri la sua pagina</string>
     <string name="midi_pad_freeze">PAD sustain</string>
     <string name="midi_pad_clear">PAD svuota</string>
-    <string name="midi_pad_undo">PAD togli ultimo strato</string>
+    <string name="midi_pad_undo">PAD togli ultimo layer</string>
     <string name="midi_pad_no_release">Questo messaggio non ha il rilascio: in Moment fa come il Latch, in Auto non può tenere.</string>
     <string name="midi_pad_freeze_hint">Premi il tasto o il pedale da usare come SUSTAIN. Una nota, o un CC che manda 127 e poi 0, ha anche il rilascio che serve al Moment e alla tenuta dell\'Auto. Segue il modo del Pad; due pressioni veloci svuotano e spengono.</string>
     <!-- MIDI: pressione lunga (2/12) -->
@@ -994,7 +994,6 @@
     <string name="track_tuning">Brano accordato %1$s (La = %2$s Hz)</string>
     <string name="tune_to_440">Porta a 440</string>
     <string name="tuning_not_found">Accordatura del brano non rilevata</string>
-    <string name="loop_length_bars">Lunghezza in battute</string>
     <string name="snap_to_beats">Aggancia A e B ai battiti</string>
     <string name="one_bar">1 battuta</string>
     <string name="n_bars">%1$s battute</string>
@@ -1025,6 +1024,62 @@
     <string name="cent_up">1 cent sopra</string>
     <string name="loop_shift_back">Sezione precedente</string>
     <string name="loop_shift_fwd">Sezione successiva</string>
-    <string name="loop_halve">Dimezza il loop</string>
-    <string name="loop_double">Raddoppia il loop</string>
+    <!-- Loop della sessione, giri registrati sul loop, overdub continuo (DECISIONI §7z38) -->
+    <string name="loop_too_many_tracks">Al massimo %1$s tracce in una sessione: la registrazione sul loop si ferma qui.</string>
+    <string name="loop_rec_no_video">Il video non riprende i giri del loop: registro solo l\'audio.</string>
+    <string name="loop_base_only">Giro del brano registrato: ora suona in loop.</string>
+    <string name="loop_nothing_played">Giro vuoto: non hai suonato, niente da tenere.</string>
+    <string name="loop_overdub_done">Overdub fermato: %1$s layer.</string>
+    <string name="loop_pass_saved">%1$s: giro registrato, ora suona nel loop.</string>
+    <string name="loop_layer_removed">Tolto il layer %1$s.</string>
+    <string name="session_loop_title">Loop della sessione</string>
+    <string name="session_loop_hint">Base e take registrate girano in loop; tempo e tonalità sono quelli della registrazione.</string>
+    <string name="loop_rec_one">Un giro</string>
+    <string name="loop_rec_overdub">Overdub continuo</string>
+    <string name="loop_rec_one_hint">Rec registra un giro da A a B, poi il loop continua con la tua take dentro.</string>
+    <string name="loop_rec_overdub_hint">Ogni giro diventa un layer nuovo, che senti dal giro dopo; Stop per finire. I giri in cui non suoni non si tengono.</string>
+    <string name="loop_undo_layer">Togli l\'ultimo layer</string>
+    <string name="loop_rec_waiting">Rec dal punto A…</string>
+    <string name="loop_rec_overdub_pass">Overdub · giro %1$s · layer %2$s</string>
+    <string name="loop_rec_pass">Registro il giro…</string>
+    <string name="loop_layer_subtitle">Layer del loop · %1$s</string>
+    <!-- Metronomo (DECISIONI §7z39) -->
+    <string name="metronome">Metronomo</string>
+    <string name="metronome_slower">Metronomo più lento</string>
+    <string name="metronome_faster">Metronomo più veloce</string>
+    <string name="metronome_tap">Tap</string>
+    <string name="metronome_beats_0">%1$s battiti per battuta</string>
+    <string name="metronome_follows_song">Sui battiti del brano</string>
+    <string name="metronome_follows_session">Sui battiti della sessione</string>
+    <string name="metronome_more">Suono e battuta</string>
+    <string name="metronome_less">Chiudi</string>
+    <string name="metronome_tempo">Tempo del metronomo</string>
+    <string name="metronome_beats">Battiti</string>
+    <string name="metronome_sound">Suono</string>
+    <string name="metronome_click">Clic</string>
+    <string name="metronome_wood">Legno</string>
+    <string name="metronome_hat">Charleston</string>
+    <string name="metronome_volume">Volume del clic</string>
+    <string name="metronome_accent">Accento sul primo battito</string>
+    <string name="metronome_follow">Segui il brano</string>
+    <string name="metronome_follow_hint">Mentre il brano o la sessione suonano il clic va sui loro battiti, anche rallentati e nel loop</string>
+    <string name="metronome_loop">Loop sul metronomo</string>
+    <string name="metronome_one_bar">1 battuta</string>
+    <string name="metronome_bars_0">%1$s battute</string>
+    <string name="metronome_loop_hint">Rec: una battuta di conteggio, poi un loop di %1$s che si ripete finché non premi Stop</string>
+    <string name="metronome_loop_off_hint">Senza brano, Rec può partire da un loop di battute sul clic</string>
+    <!-- Schede a scomparsa in Studio (DECISIONI §7z40) -->
+    <string name="fold_expanded">aperta</string>
+    <string name="fold_collapsed">chiusa</string>
+    <string name="metronome_summary_loop">loop di %1$s</string>
+    <string name="session_loop_none">Nessun loop</string>
+    <string name="skip_back_0_s">Indietro di %1$s s</string>
+    <string name="skip_forward_0_s">Avanti di %1$s s</string>
+    <!-- Barra del loop in Studio (DECISIONI §7z41) -->
+    <string name="loop_mark_a">Punto A qui</string>
+    <string name="loop_mark_b">Punto B qui</string>
+    <string name="loop_bar_pass_layers">Giro %1$s · %2$s layer</string>
+    <string name="loop_bar_overdub">Overdub</string>
+    <string name="close_backing">Chiudi il brano</string>
+    <string name="loop_bars_label">Bars</string>
 </resources>

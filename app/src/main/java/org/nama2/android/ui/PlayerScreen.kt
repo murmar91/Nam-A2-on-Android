@@ -59,9 +59,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import org.nama2.android.playalong.BeatGrid
+import org.nama2.android.playalong.LoopControl
 import org.nama2.android.playalong.MusicKeys
 import org.nama2.android.playalong.PREROLL_BAR
 import org.nama2.android.playalong.PlayerController
+import org.nama2.android.playalong.PlayerLoop
+import org.nama2.android.rec.RecordingController
 import org.nama2.android.playalong.SongPrefs
 import org.nama2.android.playalong.SpeedTrainer
 import org.nama2.android.playalong.formatTime
@@ -148,64 +152,6 @@ internal fun barLineStep(barSec: Double, span: Double, widthPx: Float, minPx: Fl
 internal fun beatAt(g: org.nama2.android.playalong.BeatGrid, t: Double): Int {
     val i = g.nearest(t)
     return if (g.time(i) > t + 0.03) i - 1 else i
-}
-
-/**
- * Forma d'onda con i tempi e lo zoom. Un dito: tocco = vai lì; trascinamento = scorre la vista (a vista intera sposta la
- * testina); i marker A/B e la testina si afferrano e si trascinano; tenendo premuto su un punto si sceglie «A qui»,
- * «B qui» o «vai qui». Due dita = zoom sul punto che guardi; − e + fanno lo stesso attorno alla testina. La vista resta
- * dove l'hai messa finché non tocchi «Segui».
- */
-@Composable
-internal fun WaveformPanel(pc: PlayerController, span: Double, onSpan: (Double) -> Unit, height: Dp, modifier: Modifier = Modifier) {
-    var free by remember(pc.fileName) { mutableStateOf<Double?>(null) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        WaveformView(pc, span, onSpan, free, { free = it }, height)
-        WaveformTimes(pc)
-        WaveformZoomBar(pc, span, onSpan, free) { free = it }
-    }
-}
-
-/** Tempo trascorso, battuta e battito, tempo che manca: grandi, come un registratore. */
-@Composable
-private fun WaveformTimes(pc: PlayerController) {
-    val reserve = remember { listOf(digitsToZero(formatTime(5999.9))) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        NeuText(formatTime(pc.position), size = 20, weight = FontWeight.Medium, maxLines = 1, reserve = reserve)
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            val g = pc.grid
-            if (g != null && pc.position >= g.time(0) - 0.03) {
-                val i = beatAt(g, pc.position)
-                NeuText(
-                    T.s(R.string.bar_beat, g.bar(i), Math.floorMod(i - g.downbeat, g.meter) + 1), size = 13, alpha = 0.7f,
-                    maxLines = 1, textAlign = TextAlign.Center,
-                )
-            } else if (pc.analyzing) NeuText(T.s(R.string.analyzing_track), size = 12, alpha = 0.55f, maxLines = 1, textAlign = TextAlign.Center)
-        }
-        NeuText(
-            "−" + formatTime(max(0.0, pc.totalDuration - pc.position)), size = 20, weight = FontWeight.Medium, alpha = 0.6f,
-            maxLines = 1, reserve = reserve, textAlign = TextAlign.End,
-        )
-    }
-}
-
-@Composable
-private fun WaveformZoomBar(pc: PlayerController, span: Double, onSpan: (Double) -> Unit, free: Double?, onFree: (Double?) -> Unit) {
-    val has = pc.fileName != null
-    val total = pc.totalDuration
-    fun zoom(z: Float) {
-        val (w0, w1) = window(total, pc.position, span, free)
-        val fx = if (pc.position in w0..w1) ((pc.position - w0) / (w1 - w0)).toFloat() else 0.5f
-        val (ns, start) = zoomAround(total, w0, w1, z, fx)
-        onSpan(ns)
-        onFree(if (ns <= 0.0) null else if (free != null) start else null)
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        NeuButton("\u2212", { zoom(0.5f) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.zoom_out) }, enabled = has && span > 0.0)
-        NeuButton("+", { zoom(2f) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.zoom_in) }, enabled = has && total > 4.0)
-        NeuButton(T.s(R.string.wave_all), { onSpan(0.0); onFree(null) }, Modifier.weight(1.4f), enabled = has && span > 0.0)
-        NeuButton(T.s(R.string.wave_follow), { onFree(null) }, Modifier.weight(1.4f), enabled = has && free != null && span > 0.0, primary = free != null)
-    }
 }
 
 @Composable
@@ -394,18 +340,12 @@ internal fun WaveformView(
                 drawContext.canvas.nativeCanvas.drawText(formatTime(tick, tenths = st < 1.0), xt + 3.dp.toPx(), h - 2.dp.toPx(), label)
                 tick += st
             }
-            // marker A/B con la loro bandierina
-            flag.textSize = 11.sp.toPx()
-            flag.color = t.bg.toArgb()
+            // marker A/B: la linea e il tetto ad angolo verso l'interno del loop, la lettera sotto il tetto (§7z41)
             for ((tm, sel, name) in listOf(Triple(a, 1, "A"), Triple(b, 2, "B"))) {
                 if (tm == null) continue
                 val xm = x(tm)
                 if (xm < -20f || xm > w + 20f) continue
-                drawLine(t.primary, Offset(xm, 0f), Offset(xm, wh), 2.dp.toPx())
-                val fw = if (dragging == sel) 24.dp.toPx() else 20.dp.toPx()
-                val fh = if (dragging == sel) 20.dp.toPx() else 17.dp.toPx()
-                drawRoundRect(t.primary, Offset(xm - fw / 2, 0f), Size(fw, fh), CornerRadius(4.dp.toPx()))
-                drawContext.canvas.nativeCanvas.drawText(name, xm, fh - 4.dp.toPx(), flag)
+                drawLoopMarker(xm, wh, sel == 1, name, dragging == sel, t.primary, t.bg, flag)
             }
             // testina, con una maniglia in basso
             if (played in 0f..w) {
@@ -462,8 +402,10 @@ private fun keyLongName(tonic: Int, minor: Boolean): String {
 
 /** Le tre schede (Tempo, Tonalità, Loop) con il pannello di quella scelta, e il volume della base. */
 @Composable
-internal fun PracticePanel(pc: PlayerController) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+internal fun PracticePanel(pc: PlayerController, rc: RecordingController?, tab: Int, onTab: (Int) -> Unit) {
+    // schede a scomparsa: -1 = tutte chiuse; toccando il nome si apre, toccando quella aperta si chiude (§7z40). La scheda
+    // aperta la tiene Studio: con «Loop» compaiono anche le righe del loop sotto l'onda (§7z42)
+    val toggle = { i: Int -> onTab(if (tab == i) -1 else i) }
     val a = pc.analysis
     val tempoValue = if (pc.bpm > 0) bpmText(pc.targetBpm) else speedPctText(pc.speed)
     val key = a?.takeIf { it.hasKey }
@@ -471,20 +413,50 @@ internal fun PracticePanel(pc: PlayerController) {
     val loopValue = if (pc.loopA != null && pc.loopB != null) "A\u2013B" else "\u2014"
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PracticeTab(tempoValue, T.s(R.string.tab_tempo), tab == 0, { tab = 0 }, Modifier.weight(1f))
-            PracticeTab(keyValue, T.s(R.string.key), tab == 1, { tab = 1 }, Modifier.weight(1f))
-            PracticeTab(loopValue, "Loop", tab == 2, { tab = 2 }, Modifier.weight(1f), lit = pc.loopOn)
+            PracticeTab(tempoValue, T.s(R.string.tab_tempo), tab == 0, { toggle(0) }, Modifier.weight(1f))
+            PracticeTab(keyValue, T.s(R.string.key), tab == 1, { toggle(1) }, Modifier.weight(1f))
+            PracticeTab(loopValue, "Loop", tab == 2, { toggle(2) }, Modifier.weight(1f), lit = pc.loopOn)
         }
-        NeuWell(Modifier.fillMaxWidth()) {
-            Box(Modifier.padding(14.dp)) {
-                when (tab) {
-                    0 -> TempoTab(pc)
-                    1 -> KeyTab(pc)
-                    else -> LoopTab(pc)
+        if (tab >= 0) {
+            NeuWell(Modifier.fillMaxWidth()) {
+                Box(Modifier.padding(14.dp)) {
+                    when (tab) {
+                        0 -> TempoTab(pc)
+                        1 -> KeyTab(pc)
+                        else -> LoopTab(remember(pc) { PlayerLoop(pc) }, rc, pc, editable = rc?.recording != true)
+                    }
                 }
             }
         }
         BackingVolumeRow(pc)
+    }
+}
+
+/**
+ * Il loop della sessione registrata (§7z38): la stessa scheda Loop, su base e take già registrate. Tempo e tonalità sono
+ * quelli della registrazione.
+ */
+@Composable
+internal fun SessionLoopPanel(rc: RecordingController, open: Boolean, onOpen: (Boolean) -> Unit) {
+    val lc = rc.sessionLoop
+    // a scomparsa (§7z40): chiusa mostra i punti A e B e se il loop è acceso; aperta mostra anche le righe del loop sotto
+    // l'onda (§7z42)
+    val a = lc.loopA
+    val b = lc.loopB
+    NeuWell(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeuFoldHeader(
+                T.s(R.string.session_loop_title), open, { onOpen(!open) },
+                summary = if (open) null
+                else if (a != null && b != null) formatTime(a) + " \u2013 " + formatTime(b) + " \u00b7 " + T.s(if (lc.loopOn) R.string.on else R.string.off)
+                else T.s(R.string.session_loop_none),
+                summaryColor = if (lc.loopOn) LocalNeu.current.primary else null,
+            )
+            if (open) {
+                NeuText(T.s(R.string.session_loop_hint), size = 12, alpha = 0.6f)
+                LoopTab(lc, rc, null, editable = !rc.recording)
+            }
+        }
     }
 }
 
@@ -506,7 +478,11 @@ private fun PracticeTab(value: String, label: String, selected: Boolean, onClick
         verticalArrangement = Arrangement.Center,
     ) {
         NeuText(value, size = 20, weight = FontWeight.Bold, color = if (selected || lit) t.primary else t.ink, maxLines = 1, textAlign = TextAlign.Center)
-        NeuLabel(label, alpha = if (selected) 0.9f else 0.65f, textAlign = TextAlign.Center)
+        // la solita freccia: la scheda si apre e si chiude toccandola
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            NeuLabel(label, alpha = if (selected) 0.9f else 0.65f, textAlign = TextAlign.Center)
+            NeuText(if (selected) "▴" else "▾", size = 11, alpha = 0.55f)
+        }
     }
 }
 
@@ -540,7 +516,7 @@ private fun RepeatButton(text: String, onStep: () -> Unit, description: String, 
 
 /** − valore + : il valore grande al centro, sotto una riga di dettaglio. */
 @Composable
-private fun Stepper(
+internal fun Stepper(
     minus: String, plus: String, onMinus: () -> Unit, onPlus: () -> Unit, minusDesc: String, plusDesc: String, enabled: Boolean,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
@@ -644,83 +620,65 @@ private fun KeyTab(pc: PlayerController) {
 }
 
 private val Prerolls = listOf(0, 1, 2, 4, PREROLL_BAR)
-private val LoopBars = listOf(1, 2, 4, 8, 16)
 
 @Composable
-private fun LoopTab(pc: PlayerController) {
-    val has = pc.fileName != null
-    val g = pc.grid
-    val a = pc.loopA
-    val b = pc.loopB
-    val both = a != null && b != null
+private fun LoopTab(lc: LoopControl, rc: RecordingController?, trainer: PlayerController?, editable: Boolean) {
+    val has = lc.hasContent && editable
+    val g = lc.grid
+    val a = lc.loopA
+    val b = lc.loopB
+    val both = a != null && b != null && editable
     var naming by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<Int?>(null) }
     var renaming by remember { mutableStateOf<Int?>(null) }
-    if (naming) NameDialog(T.s(R.string.loop_name), pc.defaultLoopName(), { pc.saveLoop(it); naming = false }, { naming = false })
+    if (naming) NameDialog(T.s(R.string.loop_name), lc.defaultLoopName(), { lc.saveLoop(it); naming = false }, { naming = false })
     renaming?.let { i ->
-        pc.song.loops.getOrNull(i)?.let { l -> NameDialog(T.s(R.string.rename), l.name, { pc.renameLoop(i, it); renaming = null }, { renaming = null }) }
+        lc.savedLoops.getOrNull(i)?.let { l -> NameDialog(T.s(R.string.rename), l.name, { lc.renameLoop(i, it); renaming = null }, { renaming = null }) }
     }
-    // battute del loop, se A e B stanno su due battere
-    val bars = if (g != null && a != null && b != null) {
-        val ia = g.onBeat(a)
-        val ib = g.onBeat(b)
-        if (ia != null && ib != null && ib > ia && g.isDownbeat(ia) && (ib - ia) % g.meter == 0) (ib - ia) / g.meter else null
-    } else null
+    val bars = loopBarsOf(lc)
+    // A, B, acceso/spento, ‹‹ ››, battute e Rec nel loop stanno nella barra del loop sotto l'onda (§7z41): qui i ritocchi
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeuButton("A", { pc.markA() }, Modifier.width(52.dp), enabled = has, primary = a != null)
-            NeuButton("\u2715", { pc.clearLoop() }, Modifier.width(52.dp).semantics { contentDescription = T.s(R.string.clear) }, enabled = a != null || b != null)
-            NeuButton("B", { pc.markB() }, Modifier.width(52.dp), enabled = has, primary = b != null)
-            NeuIconButton(NavKind.LOOP, { pc.toggleLoop() }, size = 44.dp, description = "Loop A-B", active = pc.loopOn, enabled = both)
-        }
-        NeuText(
-            when {
-                a == null && b == null -> T.s(R.string.press_b_while_listening)
-                else -> "${a?.let { formatTime(it) } ?: "\u2014"} \u2192 ${b?.let { formatTime(it) } ?: "\u2014"}" +
-                    if (a != null && b != null) "  \u00b7  " + (bars?.let { if (it == 1) T.s(R.string.one_bar) else T.s(R.string.n_bars, it) }
-                        ?: "%.1f s".format(abs(b - a))) else ""
-            },
-            size = 13, maxLines = 1,
-        )
-        if (g != null) {
-            NeuLabel(T.s(R.string.loop_length_bars))
-            NeuChoiceRow(LoopBars.map { "$it" }, bars?.let { LoopBars.indexOf(it) } ?: -1, { pc.loopBars(LoopBars[it]) })
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeuButton("\u2039\u2039", { pc.shiftLoop(-1) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.loop_shift_back) }, enabled = both)
-            NeuButton("\u00f72", { pc.scaleLoop(0.5) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.loop_halve) }, enabled = both)
-            NeuButton("\u00d72", { pc.scaleLoop(2.0) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.loop_double) }, enabled = both)
-            NeuButton("\u203a\u203a", { pc.shiftLoop(1) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.loop_shift_fwd) }, enabled = both)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NeuText(
+                when {
+                    a == null && b == null -> T.s(R.string.press_b_while_listening)
+                    else -> "${a?.let { formatTime(it) } ?: "\u2014"} \u2192 ${b?.let { formatTime(it) } ?: "\u2014"}" +
+                        if (a != null && b != null) "  \u00b7  " + (bars?.let { if (it == 1) T.s(R.string.one_bar) else T.s(R.string.n_bars, it) }
+                            ?: "%.1f s".format(abs(b - a))) else ""
+                },
+                Modifier.weight(1f), size = 13, maxLines = 2,
+            )
+            NeuButton("\u2715", { lc.clearLoop() }, Modifier.width(52.dp).semantics { contentDescription = T.s(R.string.clear) }, enabled = editable && (a != null || b != null))
         }
         // ritocco fine dei marker, 50 ms alla volta (con la vista ingrandita si trascinano; qui si aggiusta)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeuButton("A \u2039", { pc.nudgeA(-0.05) }, Modifier.weight(1f), enabled = a != null)
-            NeuButton("A \u203A", { pc.nudgeA(0.05) }, Modifier.weight(1f), enabled = a != null)
-            NeuButton("B \u2039", { pc.nudgeB(-0.05) }, Modifier.weight(1f), enabled = b != null)
-            NeuButton("B \u203A", { pc.nudgeB(0.05) }, Modifier.weight(1f), enabled = b != null)
+            NeuButton("A \u2039", { lc.nudgeA(-0.05) }, Modifier.weight(1f), enabled = editable && a != null)
+            NeuButton("A \u203A", { lc.nudgeA(0.05) }, Modifier.weight(1f), enabled = editable && a != null)
+            NeuButton("B \u2039", { lc.nudgeB(-0.05) }, Modifier.weight(1f), enabled = editable && b != null)
+            NeuButton("B \u203A", { lc.nudgeB(0.05) }, Modifier.weight(1f), enabled = editable && b != null)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NeuButton(T.s(R.string.go), { pc.goToA() }, enabled = a != null)
-            if (g != null) NeuSwitchRow(T.s(R.string.snap_to_beats), pc.snap, { pc.chooseSnap(it) }, Modifier.weight(1f))
+            NeuButton(T.s(R.string.go), { lc.goToA() }, enabled = editable && a != null)
+            if (g != null) NeuSwitchRow(T.s(R.string.snap_to_beats), lc.snap, { lc.chooseSnap(it) }, Modifier.weight(1f))
         }
         // etichetta sopra: con «1 battuta» le cinque scelte occupano tutta la larghezza di un telefono
         NeuLabel("Pre-roll")
         // «1 battuta» col tempo del brano; senza tempo vale 2 s
         NeuChoiceRow(
             Prerolls.map { if (it == 0) "No" else if (it == PREROLL_BAR) T.s(R.string.one_bar) else "$it s" },
-            Prerolls.indexOf(pc.preroll).coerceAtLeast(0), { pc.choosePreroll(Prerolls[it]) },
+            Prerolls.indexOf(lc.preroll).coerceAtLeast(0), { lc.choosePreroll(Prerolls[it]) },
         )
 
         // loop salvati con il brano
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NeuSubTitle(T.s(R.string.saved_loops), Modifier.weight(1f))
-            NeuButton(T.s(R.string.save), { naming = true }, enabled = both && pc.song.loops.size < SongPrefs.MAX_LOOPS, height = 36.dp)
+            NeuButton(T.s(R.string.save), { naming = true }, enabled = both && lc.savedLoops.size < lc.maxSavedLoops, height = 36.dp)
         }
-        if (pc.song.loops.isEmpty()) NeuText(T.s(R.string.no_saved_loops), size = 12, alpha = 0.6f)
-        pc.song.loops.forEachIndexed { i, l ->
+        if (lc.savedLoops.isEmpty()) NeuText(T.s(R.string.no_saved_loops), size = 12, alpha = 0.6f)
+        lc.savedLoops.forEachIndexed { i, l ->
             val current = a != null && b != null && abs(a - l.a) < 0.005 && abs(b - l.b) < 0.005
             Row(
-                Modifier.fillMaxWidth().clickable { pc.recallLoop(i) }.padding(vertical = 2.dp),
+                Modifier.fillMaxWidth().clickable(enabled = editable) { lc.recallLoop(i) }.padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Column(Modifier.weight(1f)) {
@@ -732,14 +690,21 @@ private fun LoopTab(pc: PlayerController) {
                     NeuButton("\u22ef", { menuFor = i }, Modifier.semantics { contentDescription = T.s(R.string.loop_menu) }, height = 36.dp)
                     DropdownMenu(expanded = menuFor == i, onDismissRequest = { menuFor = null }) {
                         DropdownMenuItem(text = { Text(T.s(R.string.rename)) }, onClick = { menuFor = null; renaming = i })
-                        if (both) DropdownMenuItem(text = { Text(T.s(R.string.loop_take_ab)) }, onClick = { menuFor = null; pc.overwriteLoop(i) })
-                        DropdownMenuItem(text = { Text(T.s(R.string.delete)) }, onClick = { menuFor = null; pc.deleteLoop(i) })
+                        if (both) DropdownMenuItem(text = { Text(T.s(R.string.loop_take_ab)) }, onClick = { menuFor = null; lc.overwriteLoop(i) })
+                        DropdownMenuItem(text = { Text(T.s(R.string.delete)) }, onClick = { menuFor = null; lc.deleteLoop(i) })
                     }
                 }
             }
         }
 
-        TrainerSection(pc)
+        // Rec nel loop (§7z38): un giro o l'overdub continuo si scelgono nella barra del loop; qui la spiegazione e, a
+        // registrazione finita, togliere l'ultimo layer (durante l'overdub è nella barra)
+        if (rc != null) {
+            NeuText(T.s(if (rc.loopRecMode == 0) R.string.loop_rec_one_hint else R.string.loop_rec_overdub_hint), size = 12, alpha = 0.6f)
+            if (rc.canUndoLayer && !rc.recording) NeuButton(T.s(R.string.loop_undo_layer), { rc.undoLastLayer() })
+        }
+
+        if (trainer != null) TrainerSection(trainer)
     }
 }
 

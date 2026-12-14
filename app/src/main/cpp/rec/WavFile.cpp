@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <sys/stat.h>
 
 namespace rec {
 
@@ -115,6 +116,11 @@ bool WavWriter::updateHeader() {
     return ok && !mFailed;
 }
 
+bool WavWriter::flush() {
+    if (!mFile) return false;
+    return std::fflush(mFile) == 0 && !mFailed;
+}
+
 bool WavWriter::close() {
     if (!mFile) return true;
     const bool ok = writeHeader();
@@ -204,6 +210,19 @@ bool WavReader::open(const std::string& path, std::string& err) {
     return true;
 }
 
+int64_t WavReader::refreshFrames() {
+    if (!mFile) return 0;
+    struct stat st {};
+    if (fstat(fileno(mFile), &st) != 0) return mFrames;
+    const int64_t fb = static_cast<int64_t>(mBits / 8) * mChannels;
+    const int64_t f = (static_cast<int64_t>(st.st_size) - mDataOffset) / fb;
+    if (f > mFrames) {
+        mFrames = f;
+        mFilePos = -1; // il prossimo read riposiziona il file (e ne toglie lo stato di fine)
+    }
+    return mFrames;
+}
+
 void WavReader::read(int64_t pos, int64_t n, float* out) {
     const int ch = mChannels;
     std::fill(out, out + n * ch, 0.0f);
@@ -280,6 +299,46 @@ std::vector<float> wavPeaks(const std::string& path, int bucketFrames) {
         }
     }
     if (inBucket > 0) peaks.push_back(cur);
+    return peaks;
+}
+
+std::vector<float> wavPeaksRms(const std::string& path, int bucketFrames, int64_t from, int64_t to) {
+    std::vector<float> peaks, rms;
+    WavReader r;
+    std::string err;
+    if (!r.open(path, err) || bucketFrames <= 0) return peaks;
+    const int ch = r.channels();
+    const int64_t first = std::max<int64_t>(0, from);
+    const int64_t total = to < 0 ? r.frames() : std::min(r.frames(), to);
+    if (total <= first) return peaks;
+    peaks.reserve(static_cast<size_t>((total - first) / bucketFrames + 1));
+    rms.reserve(peaks.capacity());
+    constexpr int64_t kBlock = 1 << 15;
+    std::vector<float> buf(static_cast<size_t>(kBlock * ch));
+    float cur = 0.0f;
+    double energy = 0.0;
+    int inBucket = 0;
+    for (int64_t pos = first; pos < total; pos += kBlock) {
+        const int64_t n = std::min(kBlock, total - pos);
+        r.read(pos, n, buf.data());
+        for (int64_t i = 0; i < n; ++i) {
+            float mono = 0.0f;
+            for (int c = 0; c < ch; ++c) {
+                const float v = buf[static_cast<size_t>(i * ch + c)];
+                cur = std::max(cur, std::fabs(v));
+                mono += v;
+            }
+            mono /= static_cast<float>(ch);
+            energy += static_cast<double>(mono) * mono;
+            if (++inBucket == bucketFrames) {
+                peaks.push_back(cur);
+                rms.push_back(static_cast<float>(std::sqrt(energy / bucketFrames)));
+                cur = 0.0f; energy = 0.0; inBucket = 0;
+            }
+        }
+    }
+    if (inBucket > 0) { peaks.push_back(cur); rms.push_back(static_cast<float>(std::sqrt(energy / inBucket))); }
+    peaks.insert(peaks.end(), rms.begin(), rms.end());
     return peaks;
 }
 

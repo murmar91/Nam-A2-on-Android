@@ -313,14 +313,6 @@ class PlayerController(
         if (LoopMath.valid(na, nb, totalDuration)) applyLoop(na, nb, on = loopOn, jump = true)
     }
 
-    /** Raddoppia (2) o dimezza (0,5) il loop, A fermo. */
-    fun scaleLoop(factor: Double) {
-        val a = loopA ?: return
-        val b = loopB ?: return
-        val (na, nb) = LoopMath.scale(grid, a, b, factor)
-        if (LoopMath.valid(na, nb.coerceAtMost(totalDuration), totalDuration)) applyLoop(na, nb.coerceAtMost(totalDuration), on = loopOn)
-    }
-
     private fun applyLoop(a: Double, b: Double, on: Boolean, jump: Boolean = false) {
         loopA = a; loopB = b; loopOn = on
         fixOrder()
@@ -429,6 +421,15 @@ class PlayerController(
     private fun rebuildGrid() {
         val a = analysis
         grid = if (a == null) null else BeatGrid.of(a, song.bpmFactor, song.meter, song.downbeatAt)
+        pushBeats()
+    }
+
+    /** I battiti del brano al motore: il metronomo li segue mentre il brano suona (§7z39). */
+    private fun pushBeats() {
+        val g = grid
+        org.nama2.android.EngineCommands.queue.submit("battiti del brano", op = {
+            NativeEngine.nativePlayerSetBeats(g?.beats ?: DoubleArray(0), g?.downbeat ?: 0, g?.meter ?: 4)
+        })
     }
 
     // ------------------------------------------------------------------ allenamento progressivo
@@ -460,6 +461,7 @@ class PlayerController(
     /** Nuovo brano o brano chiuso: via analisi, impostazioni e allenamento (l'analisi nativa la azzera il brano nuovo). */
     private fun resetSong() {
         analysis = null; analyzing = false; grid = null
+        pushBeats()
         song = SongPrefs(); songKey = null
         stopTrainer()
     }

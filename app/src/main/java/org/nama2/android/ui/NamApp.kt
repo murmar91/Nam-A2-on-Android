@@ -89,9 +89,9 @@ private fun statusLine(host: PlayerHost): String {
 }
 
 /**
- * Barra superiore: accensione motore, titolo, accordatore, CPU; i meter IN/OUT e la riga di stato stanno
- * sotto (verticale) o dentro (orizzontale) in tutte le pagine tranne la Board e le pagine Rig, Scene e Studio
- * della modalità Live ([compact]): lì il resto è nella pagina Impostazioni.
+ * Barra superiore: accensione motore, titolo, accordatore, CPU. La riga di stato (frequenza, buffer, latenza) e i meter
+ * IN/OUT stanno sotto (verticale) o dentro (orizzontale) solo nella pagina Impostazioni; nelle altre la barra è ridotta
+ * ([compact], dal 14/12 anche in Amp, effetti e Studio).
  */
 @Composable
 private fun TopBar(host: PlayerHost, landscape: Boolean, tunerOpen: Boolean, compact: Boolean, onTuner: () -> Unit) {
@@ -331,8 +331,8 @@ fun NamApp(host: PlayerHost) {
             }
         }
 
-        // Board e pagine della modalità Live: barra superiore ridotta (senza meter e riga di stato, che stanno in Impostazioni)
-        val compact = (host.easy && tab != Tab.AUDIO) || (!tunerOpen && tab == Tab.RIG)
+        // barra superiore ridotta ovunque tranne in Impostazioni: frequenza, latenza e meter IN/OUT si vedono solo lì (14/12)
+        val compact = tab != Tab.AUDIO
         // Live a schermo intero: niente barra in alto, tranne in Studio e Impostazioni
         val topBar = !(host.easy && host.live.fullScreen && !tunerOpen && tab != Tab.STUDIO && tab != Tab.AUDIO)
         val entries: List<NavEntry> = if (host.easy) {

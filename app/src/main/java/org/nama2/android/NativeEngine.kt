@@ -175,16 +175,42 @@ object NativeEngine {
     // ---- registrazione (pagina Rec) ----
     /** Percorsi vuoti = traccia non registrata; [waitSession] = parte quando la sessione avanza. "" se ok. */
     external fun nativeRecStart(diPath: String, wetPath: String, basePath: String, waitSession: Boolean): String
-    /** out (5): frame registrati, frame d'inizio nella sessione, frame persi, errore di scrittura, picco della base. */
+    /**
+     * Un giro del loop (§7z38): [source] 1 = loop della sessione ([passFrames] = B - A), 2 = loop del Player (alla fine del
+     * primo giro la sessione prende il suo posto); [tailFrames] = ritardo della chitarra; [continuous] = overdub continuo
+     * (ogni ritorno ad A apre un giro nuovo, fino allo stop). "" se ok.
+     */
+    external fun nativeRecStartLoop(
+        diPath: String, wetPath: String, basePath: String, source: Int, passFrames: Long, tailFrames: Long, continuous: Boolean,
+    ): String
+    /** Giri iniziati: inizio nel file, orologio della sessione su A, picchi (DI e chitarra alternati). Ritorna quanti. */
+    external fun nativeRecPasses(bounds: LongArray, clocks: LongArray, peaks: FloatArray): Int
+    /**
+     * out (10): frame registrati, frame d'inizio nella sessione, frame persi, errore di scrittura, picco della base, frame
+     * della base, frame prima di A, lunghezza del giro, orologio su A, giro completo.
+     */
     external fun nativeRecStop(out: DoubleArray)
     external fun nativeRecGetState(out: DoubleArray)
-    /** {"rate","tracks":[{"path","start","latency","gain","mute","reamp"}]}; "" se ok. */
+    /** {"rate","tracks":[{"path","start","latency","gain","mute","reamp","growing","expect","activeFrom","from","to"}]}; "" se ok. */
     external fun nativeSessionSetLayout(json: String): String
     external fun nativeSessionClear()
     external fun nativeSessionSetPlaying(play: Boolean)
     external fun nativeSessionSeek(frame: Long)
     external fun nativeSessionSetTrack(index: Int, gain: Float, mute: Boolean)
     external fun nativeSessionSetReamp(index: Int)
+    /**
+     * Metronomo (§7z39): acceso, tempo libero (BPM), battiti per battuta, accento, volume 0..1, suono (0 clic, 1 legno,
+     * 2 charleston), [follow] = sui battiti del brano o della sessione che suonano.
+     */
+    external fun nativeMetronome(on: Boolean, bpm: Double, meter: Int, accent: Boolean, volume: Float, sound: Int, follow: Boolean)
+    /** Il metronomo libero alla partenza dell'ultima registrazione libera: valido, prossimo battito (frame), numero, periodo, battiti per battuta. */
+    external fun nativeRecMetronome(out: DoubleArray)
+    /** Battiti del brano nel Player (secondi del brano) per il metronomo; vuoto = nessuno. */
+    external fun nativePlayerSetBeats(beats: DoubleArray, downbeat: Int, meter: Int)
+    /** Battiti della sessione (secondi di sessione) per il metronomo; vuoto = nessuno. */
+    external fun nativeSessionSetBeats(beats: DoubleArray, downbeat: Int, meter: Int)
+    /** Loop A-B della sessione in frame (§7z38). */
+    external fun nativeSessionSetLoop(a: Long, b: Long, on: Boolean)
     external fun nativeSessionGetState(out: DoubleArray)
     external fun nativeLatencyProbeStart()
     external fun nativeLatencyProbeCancel()
@@ -195,6 +221,10 @@ object NativeEngine {
     external fun nativeRenderProgress(): Float
     external fun nativeRenderCancel()
     external fun nativeWavPeaks(path: String, bucketFrames: Int): FloatArray?
+    /** Picchi (primi n) e valori efficaci (altri n) ogni [bucketFrames] frame del tratto [from, to) (to < 0 = fino alla fine). */
+    external fun nativeWavLevels(path: String, bucketFrames: Int, from: Long, to: Long): FloatArray?
+    /** Tempo, battiti, tonalità e accordatura di un WAV (vedi [AnalysisField]); null se non leggibile. */
+    external fun nativeAnalyzeWav(path: String): DoubleArray?
     external fun nativeWavRepair(path: String): Long
     external fun nativeEngineRate(): Int
 }
@@ -211,7 +241,14 @@ object RecStat {
     const val OVERFLOW = 7
     const val WRITE_ERROR = 8
     const val START_MICROS = 9
-    const val COUNT = 10
+    const val LOOP_SOURCE = 10
+    const val PASS_DONE = 11
+    const val PRE_FRAMES = 12
+    const val PASS_FRAMES = 13
+    const val START_CLOCK = 14
+    const val HANDOFF = 15
+    const val BASE_FRAMES = 16
+    const val COUNT = 17
 }
 
 /** Indici di [NativeEngine.nativeSessionGetState] (vedi SessionStateIndex in rec/SessionPlayer.h). */
@@ -223,7 +260,9 @@ object SessionStat {
     const val UNDERRUNS = 4
     const val TRACKS = 5
     const val RATE_MISMATCH = 6
-    const val COUNT = 7
+    const val LOOPS = 7
+    const val CLOCK = 8
+    const val COUNT = 9
 }
 
 /** Indice dell'IR libera nelle funzioni sulle IR (0 e 1 sono quelle dopo i modelli): engine::EffectChain::kIrFxSlot. */

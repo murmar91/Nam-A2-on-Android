@@ -399,7 +399,7 @@ object FactoryEffects {
     private val pads = listOf(
         fx("pad-classic", "Sustain classico · Latch", Block.PAD,
             Param.PAD_MODE to 0f, Param.PAD_SPEED to 0f),
-        fx("pad-layers", "Strati · accordi uno sull'altro", Block.PAD,
+        fx("pad-layers", "Layer · accordi uno sull'altro", Block.PAD,
             Param.PAD_MODE to 0f, Param.PAD_SPEED to 0.5f, Param.PAD_EFFECT_DB to -9f, Param.PAD_CHARACTER to 0.25f),
         fx("pad-swell", "Swell · Moment lento", Block.PAD,
             Param.PAD_MODE to 1f, Param.PAD_SPEED to 0.7f, Param.PAD_EFFECT_DB to -6f, Param.PAD_CHARACTER to 0.2f),
