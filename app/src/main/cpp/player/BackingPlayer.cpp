@@ -162,6 +162,7 @@ void BackingPlayer::getState(double* out, int n) const noexcept {
     s[kPsStretchActive] = mPubStretch.load(std::memory_order_relaxed) ? 1.0 : 0.0;
     s[kPsAtEnd] = mPubAtEnd.load(std::memory_order_relaxed) ? 1.0 : 0.0;
     s[kPsBuffering] = mPubBuffering.load(std::memory_order_relaxed) ? 1.0 : 0.0;
+    s[kPsLoopCount] = static_cast<double>(mPubLoops.load(std::memory_order_relaxed));
     for (int i = 0; i < std::min(n, static_cast<int>(kNumPlayerState)); ++i) out[i] = s[i];
 }
 
@@ -289,8 +290,9 @@ void BackingPlayer::renderBlock(float* outL, float* outR, int n) noexcept {
     // Ripiega le posizioni nel loop (la lettura logica è già periodica oltre B)
     if (mLoop) {
         const int64_t len = mB - mA;
-        if (mStretchMode) { while (mReadPos >= mB) mReadPos -= len; }
-        else { while (mPos >= static_cast<double>(mB)) mPos -= static_cast<double>(len); }
+        if (mStretchMode) { while (mReadPos >= mB) { mReadPos -= len; ++mLoops; } }
+        else { while (mPos >= static_cast<double>(mB)) { mPos -= static_cast<double>(len); ++mLoops; } }
+        mPubLoops.store(mLoops, std::memory_order_relaxed);
     }
 }
 

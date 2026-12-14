@@ -974,4 +974,57 @@
     <string name="wave_set_a_here">Imposta A a %1$s</string>
     <string name="wave_set_b_here">Imposta B a %1$s</string>
     <string name="wave_go_here">Vai a %1$s</string>
+    <!-- Player: tempo, tonalità, loop (DECISIONI §7z37) -->
+    <string name="tab_tempo">Tempo</string>
+    <string name="analyzing_track">Analisi di tempo e tonalità…</string>
+    <string name="tempo_not_found">Battito non trovato: velocità in %</string>
+    <string name="track_bpm">Brano: %1$s BPM</string>
+    <string name="original">Originale</string>
+    <string name="beats_per_bar">Battuta</string>
+    <string name="downbeat_here">Battuta da qui</string>
+    <string name="bar_beat">Battuta %1$s · %2$s</string>
+    <string name="transpose">Trasposizione</string>
+    <string name="key_major">%1$s maggiore</string>
+    <string name="key_minor">%1$s minore</string>
+    <string name="note_names_major">Do,Re♭,Re,Mi♭,Mi,Fa,Fa♯,Sol,La♭,La,Si♭,Si</string>
+    <string name="note_names_minor">Do,Do♯,Re,Mi♭,Mi,Fa,Fa♯,Sol,Sol♯,La,Si♭,Si</string>
+    <string name="key_not_found">Tonalità non trovata</string>
+    <string name="key_uncertain">Incerta: %1$s o %2$s</string>
+    <string name="heard_reference">Senti La = %1$s Hz</string>
+    <string name="track_tuning">Brano accordato %1$s (La = %2$s Hz)</string>
+    <string name="tune_to_440">Porta a 440</string>
+    <string name="tuning_not_found">Accordatura del brano non rilevata</string>
+    <string name="loop_length_bars">Lunghezza in battute</string>
+    <string name="snap_to_beats">Aggancia A e B ai battiti</string>
+    <string name="one_bar">1 battuta</string>
+    <string name="n_bars">%1$s battute</string>
+    <string name="saved_loops">Loop salvati</string>
+    <string name="loop_name">Nome del loop</string>
+    <string name="loop_n_name">Loop %1$s</string>
+    <string name="loop_bars_name">Battute %1$s–%2$s</string>
+    <string name="no_saved_loops">Imposta A e B, poi Salva: il loop resta con questo brano.</string>
+    <string name="loop_take_ab">Prendi A–B attuali</string>
+    <string name="speed_trainer">Allenamento progressivo</string>
+    <string name="trainer_from">Da</string>
+    <string name="trainer_to">Fino a</string>
+    <string name="trainer_step">Passo</string>
+    <string name="trainer_every">Ogni (giri)</string>
+    <string name="trainer_start">Avvia</string>
+    <string name="trainer_stop">Ferma</string>
+    <string name="trainer_status">Giro %1$s</string>
+    <string name="trainer_done">meta raggiunta</string>
+    <string name="trainer_needs_loop">Prima imposta un loop A–B</string>
+    <string name="zoom_in">Ingrandisci</string>
+    <string name="zoom_out">Rimpicciolisci</string>
+    <string name="loop_menu">Opzioni del loop</string>
+    <string name="tempo_down">Più lento</string>
+    <string name="tempo_up">Più veloce</string>
+    <string name="semitone_down">Semitono sotto</string>
+    <string name="semitone_up">Semitono sopra</string>
+    <string name="cent_down">1 cent sotto</string>
+    <string name="cent_up">1 cent sopra</string>
+    <string name="loop_shift_back">Sezione precedente</string>
+    <string name="loop_shift_fwd">Sezione successiva</string>
+    <string name="loop_halve">Dimezza il loop</string>
+    <string name="loop_double">Raddoppia il loop</string>
 </resources>

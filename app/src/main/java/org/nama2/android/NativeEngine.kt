@@ -142,6 +142,16 @@ object NativeEngine {
     external fun nativePlayerSetVolume(db: Float)
     external fun nativePlayerGetState(out: DoubleArray)
 
+    // ---------------- analisi del brano: BPM, battiti, tonalità, accordatura (vedi cpp/player/TrackAnalyzer.h) ----------------
+    /** Nuova analisi alla frequenza del file (scarta quella in corso). Dal thread di decodifica. */
+    external fun nativeAnalyzerBegin(sourceRate: Int)
+    /** Lo stesso PCM 16 bit stereo della decodifica. */
+    external fun nativeAnalyzerAppend(pcm: ShortArray, frames: Int)
+    /** Risultato (indici in [AnalysisField], poi i battiti in secondi); null = nessuna analisi in corso. Mai dal thread principale. */
+    external fun nativeAnalyzerFinish(): DoubleArray?
+    /** Annulla l'analisi in corso e ne libera la memoria. */
+    external fun nativeAnalyzerCancel()
+
     // ---------------- accordatore (vedi cpp/tuner/Tuner.h) ----------------
     /** Avvia/ferma l'analisi (thread dedicato, nessun costo quando chiuso). L'audio deve essere attivo. */
     external fun nativeTunerSetEnabled(on: Boolean)
@@ -346,7 +356,27 @@ object PlayerStat {
     const val AT_END = 6
     const val BUFFERING = 7
     const val LOADED = 8
-    const val COUNT = 9
+    const val LOOP_COUNT = 9    // giri del loop A-B completati (cresce a ogni ritorno da B ad A)
+    const val COUNT = 10
+}
+
+/** Indici dell'array di [NativeEngine.nativeAnalyzerFinish] (vedi AnalysisIndex in TrackAnalyzer.h); dopo HEADER i battiti. */
+object AnalysisField {
+    const val OK = 0
+    const val SECONDS = 1
+    const val BPM = 2
+    const val BPM_CONFIDENCE = 3
+    const val DOWNBEAT4 = 4
+    const val DOWNBEAT3 = 5
+    const val KEY_TONIC = 6
+    const val KEY_MINOR = 7
+    const val KEY_CONFIDENCE = 8
+    const val ALT_TONIC = 9
+    const val ALT_MINOR = 10
+    const val TUNING_CENTS = 11
+    const val TUNING_CONFIDENCE = 12
+    const val BEAT_COUNT = 13
+    const val HEADER = 14
 }
 
 /** Indici dell'array restituito da [NativeEngine.nativeGetStats] (vedi AudioEngine.h). */

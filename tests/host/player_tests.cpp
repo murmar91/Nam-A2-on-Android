@@ -187,6 +187,17 @@ int main() {
         CHECK(diff < 2e-3, "loop: ripetizione identica ogni 1.25 s (diff max %.2e)", diff);
         const double pos = state(p, player::kPsPosition);
         CHECK(pos >= 2.0 && pos < 3.25, "posizione dentro il loop: %.3f s", pos);
+        CHECK(state(p, player::kPsLoopCount) == 4.0, "giri del loop contati: %.0f (attesi 4 in 6 s)", state(p, player::kPsLoopCount));
+        // con lo stretcher (velocità 0,8): i giri si contano sulla lettura, un po' in anticipo sull'ascolto
+        BackingPlayer q; q.prepare(kEngine, 4096);
+        q.install(makeTrack(44100, 30, [](double t) { return 0.5 * std::sin(2 * M_PI * 220 * t); }), false);
+        q.setLoop(2.0, 3.25, true);
+        q.seekSeconds(1.5);
+        q.setSpeed(0.8f);
+        q.setPlaying(true);
+        run(q, 6.0);
+        const double loops = state(q, player::kPsLoopCount);
+        CHECK(loops >= 3.0 && loops <= 4.0, "giri del loop a velocità 0,8: %.0f (3 o 4)", loops);
     }
 
     // 5) Pitch shift +12 / -5 semitoni (stretch) con file a 44.1 kHz

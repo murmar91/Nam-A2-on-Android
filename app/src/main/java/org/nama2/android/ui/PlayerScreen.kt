@@ -52,10 +52,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import org.nama2.android.playalong.MusicKeys
+import org.nama2.android.playalong.PREROLL_BAR
 import org.nama2.android.playalong.PlayerController
+import org.nama2.android.playalong.SongPrefs
+import org.nama2.android.playalong.SpeedTrainer
 import org.nama2.android.playalong.formatTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -64,7 +76,6 @@ import org.nama2.android.R
 import org.nama2.android.T
 
 internal val SkipSteps = listOf(1, 3, 5, 10)
-private val Prerolls = listOf(0, 1, 2, 4)
 
 /**
  * Finestra visibile: intera (span 0), oppure [span] secondi: centrati sulla testina (si segue il brano) oppure, con
@@ -125,17 +136,56 @@ internal fun Modifier.pinchZoomAt(onZoom: (zoom: Float, centerFraction: Float) -
     }
 }
 
+/** Ogni quante battute una linea: la più fitta che le tiene ad almeno [minPx] l'una dall'altra (1, 2, 4, 8…). */
+internal fun barLineStep(barSec: Double, span: Double, widthPx: Float, minPx: Float): Int {
+    if (barSec <= 0.0 || span <= 0.0) return Int.MAX_VALUE
+    var k = 1
+    while (k < 1024 && k * barSec / span * widthPx < minPx) k *= 2
+    return k
+}
+
+/** Battito in corso a [t]: l'ultimo a t o prima (con 30 ms di tolleranza). */
+internal fun beatAt(g: org.nama2.android.playalong.BeatGrid, t: Double): Int {
+    val i = g.nearest(t)
+    return if (g.time(i) > t + 0.03) i - 1 else i
+}
+
 /**
- * Forma d'onda con barra dello zoom. Un dito: tocco = vai lì; trascinamento = scorre la vista (a vista intera sposta la
+ * Forma d'onda con i tempi e lo zoom. Un dito: tocco = vai lì; trascinamento = scorre la vista (a vista intera sposta la
  * testina); i marker A/B e la testina si afferrano e si trascinano; tenendo premuto su un punto si sceglie «A qui»,
- * «B qui» o «vai qui». Due dita = zoom sul punto che guardi. La vista resta dove l'hai messa finché non tocchi «Segui».
+ * «B qui» o «vai qui». Due dita = zoom sul punto che guardi; − e + fanno lo stesso attorno alla testina. La vista resta
+ * dove l'hai messa finché non tocchi «Segui».
  */
 @Composable
 internal fun WaveformPanel(pc: PlayerController, span: Double, onSpan: (Double) -> Unit, height: Dp, modifier: Modifier = Modifier) {
     var free by remember(pc.fileName) { mutableStateOf<Double?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         WaveformView(pc, span, onSpan, free, { free = it }, height)
+        WaveformTimes(pc)
         WaveformZoomBar(pc, span, onSpan, free) { free = it }
+    }
+}
+
+/** Tempo trascorso, battuta e battito, tempo che manca: grandi, come un registratore. */
+@Composable
+private fun WaveformTimes(pc: PlayerController) {
+    val reserve = remember { listOf(digitsToZero(formatTime(5999.9))) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        NeuText(formatTime(pc.position), size = 20, weight = FontWeight.Medium, maxLines = 1, reserve = reserve)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            val g = pc.grid
+            if (g != null && pc.position >= g.time(0) - 0.03) {
+                val i = beatAt(g, pc.position)
+                NeuText(
+                    T.s(R.string.bar_beat, g.bar(i), Math.floorMod(i - g.downbeat, g.meter) + 1), size = 13, alpha = 0.7f,
+                    maxLines = 1, textAlign = TextAlign.Center,
+                )
+            } else if (pc.analyzing) NeuText(T.s(R.string.analyzing_track), size = 12, alpha = 0.55f, maxLines = 1, textAlign = TextAlign.Center)
+        }
+        NeuText(
+            "−" + formatTime(max(0.0, pc.totalDuration - pc.position)), size = 20, weight = FontWeight.Medium, alpha = 0.6f,
+            maxLines = 1, reserve = reserve, textAlign = TextAlign.End,
+        )
     }
 }
 
@@ -151,8 +201,8 @@ private fun WaveformZoomBar(pc: PlayerController, span: Double, onSpan: (Double)
         onFree(if (ns <= 0.0) null else if (free != null) start else null)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        NeuButton("\u2212", { zoom(0.5f) }, Modifier.weight(1f), enabled = has && span > 0.0)
-        NeuButton("+", { zoom(2f) }, Modifier.weight(1f), enabled = has && total > 4.0)
+        NeuButton("\u2212", { zoom(0.5f) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.zoom_out) }, enabled = has && span > 0.0)
+        NeuButton("+", { zoom(2f) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.zoom_in) }, enabled = has && total > 4.0)
         NeuButton(T.s(R.string.wave_all), { onSpan(0.0); onFree(null) }, Modifier.weight(1.4f), enabled = has && span > 0.0)
         NeuButton(T.s(R.string.wave_follow), { onFree(null) }, Modifier.weight(1.4f), enabled = has && free != null && span > 0.0, primary = free != null)
     }
@@ -177,12 +227,6 @@ internal fun WaveformView(
     var menuAt by remember { mutableStateOf<Offset?>(null) }
     var menuTime by remember { mutableStateOf(0.0) }
     val density = LocalDensity.current
-    // scala: il picco più alto del brano riempie l'altezza (i brani registrati piano si vedono lo stesso)
-    val gain = remember(wf) {
-        var m = 0f
-        for (i in 0 until wf.count) if (wf.peaks[i] > m) m = wf.peaks[i]
-        if (m <= 0.02f) 1f else (1f / m).coerceAtMost(8f)
-    }
     val label = remember { android.graphics.Paint().apply { isAntiAlias = true } }
     val flag = remember { android.graphics.Paint().apply { isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER; isFakeBoldText = true } }
 
@@ -283,20 +327,60 @@ internal fun WaveformView(
                 val xb = x(max(a, b)).coerceIn(0f, w)
                 drawRect(if (pc.loopOn) t.primarySoft else t.ink.copy(alpha = 0.08f), Offset(xa, 0f), Size(xb - xa, h))
             }
-            // forma d'onda: una barra ogni 3 px
-            val step = 3.dp.toPx()
-            val bar = 2.dp.toPx()
+            // battute e battiti (dietro all'onda): i battiti quando c'è posto, le battute sempre (una ogni 1, 2, 4… battute)
+            val g = pc.grid
+            if (g != null && g.period > 0) {
+                val pxBeat = (g.period / span * w).toFloat()
+                val beats = pxBeat >= 7.dp.toPx()
+                val every = barLineStep(g.period * g.meter, span, w, 22.dp.toPx())
+                val labels = (every * g.period * g.meter / span * w).toFloat() >= 26.dp.toPx()
+                label.textSize = 9.sp.toPx()
+                label.color = t.ink.copy(alpha = 0.5f).toArgb()
+                val i0 = g.nearest(w0) - 1
+                val i1 = g.nearest(w1) + 1
+                if (i1 - i0 < 20000) for (i in i0..i1) {
+                    val bar = g.isDownbeat(i)
+                    if (!bar && !beats) continue
+                    if (bar && Math.floorMod(g.bar(i) - 1, every) != 0 && !beats) continue
+                    val xb = x(g.time(i))
+                    if (xb < -1f || xb > w + 1f) continue
+                    drawLine(
+                        t.ink.copy(alpha = if (bar) 0.26f else 0.1f), Offset(xb, if (bar) 0f else wh * 0.18f), Offset(xb, if (bar) wh else wh * 0.82f),
+                        if (bar) 1.dp.toPx() else 0.75.dp.toPx(),
+                    )
+                    if (bar && labels && Math.floorMod(g.bar(i) - 1, every) == 0) {
+                        drawContext.canvas.nativeCanvas.drawText(g.bar(i).toString(), xb + 3.dp.toPx(), 10.sp.toPx(), label)
+                    }
+                }
+            }
+            // loop salvati: un filo sotto l'onda
+            for (l in pc.song.loops) {
+                val xa = x(l.a).coerceIn(0f, w)
+                val xb = x(l.b).coerceIn(0f, w)
+                if (xb - xa < 1f) continue
+                drawRoundRect(t.primary.copy(alpha = 0.45f), Offset(xa, wh - 4.dp.toPx()), Size(xb - xa, 3.dp.toPx()), CornerRadius(1.5.dp.toPx()))
+            }
+            // forma d'onda: una colonna per dp col valore efficace, in scala calcolata prima sul brano intero. I picchi (più
+            // chiari) solo da vicino (al massimo 40 ms per colonna): da lontano un brano limitato li ha tutti uguali e sembrerebbe
+            // tagliato
+            val step = 1.dp.toPx()
+            val half = wh / 2f - 2f
+            val lv = wf.levels
             val played = x(pc.position)
+            val decoded = x(wf.durationSec).coerceIn(0f, w)
+            val showPeaks = span / (w / step) <= 4 * wf.bucketSec
+            drawLine(t.ink.copy(alpha = 0.18f), Offset(0f, mid), Offset(decoded, mid), 1f)
             var px = 0f
             while (px < w) {
                 val t0 = w0 + span * (px / w)
                 val t1 = w0 + span * ((px + step) / w)
-                val inside = t0 < wf.durationSec
-                val pk = if (inside) wf.peak(t0, t1) else 0f
-                // scala "morbida": le parti piano restano visibili
-                val v = kotlin.math.sqrt((pk * gain).coerceIn(0f, 1f)).coerceIn(0.03f, 1f) * (wh / 2f - 2f)
-                val col = if (px <= played) t.primary else t.ink.copy(alpha = if (inside) 0.6f else 0.1f)
-                drawLine(col, Offset(px + bar / 2, mid - v), Offset(px + bar / 2, mid + v), bar, StrokeCap.Round)
+                if (t0 >= wf.durationSec) break
+                val pk = if (showPeaks) lv.height(wf.peak(t0, t1)) * half else 0f
+                val rm = lv.height(wf.rms(t0, t1)) * half
+                val cx = px + step / 2
+                val base = if (px <= played) t.primary else t.ink
+                if (showPeaks && pk > rm + 0.5f) drawLine(base.copy(alpha = if (px <= played) 0.35f else 0.25f), Offset(cx, mid - pk), Offset(cx, mid + pk), step)
+                if (rm > 0.3f) drawLine(base.copy(alpha = if (px <= played) 0.95f else 0.68f), Offset(cx, mid - rm), Offset(cx, mid + rm), step)
                 px += step
             }
             // righello dei tempi
@@ -345,95 +429,366 @@ internal fun WaveformView(
                 DropdownMenuItem(text = { Text(T.s(R.string.wave_set_a_here, ts)) }, onClick = { pcRef.setA(menuTime); menuAt = null })
                 DropdownMenuItem(text = { Text(T.s(R.string.wave_set_b_here, ts)) }, onClick = { pcRef.setB(menuTime); menuAt = null })
                 DropdownMenuItem(text = { Text(T.s(R.string.wave_go_here, ts)) }, onClick = { pcRef.seek(menuTime); menuAt = null })
-            }
-        }
-    }
-}
-
-@Composable
-internal fun LoopPanel(pc: PlayerController) {
-    val has = pc.fileName != null
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NeuButton("A", { pc.markA() }, Modifier.width(52.dp), enabled = has, primary = pc.loopA != null)
-            NeuButton("B", { pc.markB() }, Modifier.width(52.dp), enabled = has, primary = pc.loopB != null)
-            NeuIconButton(NavKind.LOOP, { pc.toggleLoop() }, size = 44.dp, description = "Loop A-B",
-                active = pc.loopOn, enabled = pc.loopA != null && pc.loopB != null)
-            Column(Modifier.weight(1f)) {
-                NeuLabel("Loop A-B")
-                NeuText(
-                    when {
-                        pc.loopA == null && pc.loopB == null -> T.s(R.string.press_b_while_listening)
-                        else -> "${pc.loopA?.let { formatTime(it) } ?: "—"} → ${pc.loopB?.let { formatTime(it) } ?: "—"}"
-                    },
-                    size = 13, maxLines = 1,
+                if (pcRef.grid != null) DropdownMenuItem(
+                    text = { Text(T.s(R.string.downbeat_here)) },
+                    onClick = { pcRef.seek(menuTime); pcRef.downbeatHere(); menuAt = null },
                 )
             }
         }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// Studio sul brano: schede Tempo, Tonalità, Loop (DECISIONI §7z37). Ogni scheda mostra il suo valore e apre i suoi comandi.
+// ------------------------------------------------------------------------------------------------------------------
+
+private fun semitonesText(st: Int) = if (st == 0) "0 st" else "%+d st".format(st).replace('-', '\u2212')
+private fun centsShiftText(ct: Int) = if (ct == 0) "0 ct" else "%+d ct".format(ct).replace('-', '\u2212')
+private fun centsDecimalText(c: Double) = "%+.0f ct".format(c).replace('-', '\u2212')
+private fun backingDbText(db: Float) = "%+.1f dB".format(db).replace('-', '\u2212')
+private fun speedPctText(speed: Float): String {
+    val p = speed * 100f
+    return if (abs(p - p.roundToInt()) < 0.05f) "${p.roundToInt()} %" else "%.1f %%".format(p)
+}
+private fun factorText(speed: Float) = "%.2f\u00d7".format(speed)
+private fun bpmText(v: Double) = "${v.roundToInt()} BPM"
+
+/** Nome per esteso della tonalità nella lingua dell'app: «La minore», «E♭ major». */
+private fun keyLongName(tonic: Int, minor: Boolean): String {
+    val names = T.s(if (minor) R.string.note_names_minor else R.string.note_names_major).split(',')
+    val n = names.getOrNull(MusicKeys.pc(tonic, 0)) ?: MusicKeys.symbol(tonic, false)
+    return T.s(if (minor) R.string.key_minor else R.string.key_major, n.trim())
+}
+
+/** Le tre schede (Tempo, Tonalità, Loop) con il pannello di quella scelta, e il volume della base. */
+@Composable
+internal fun PracticePanel(pc: PlayerController) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val a = pc.analysis
+    val tempoValue = if (pc.bpm > 0) bpmText(pc.targetBpm) else speedPctText(pc.speed)
+    val key = a?.takeIf { it.hasKey }
+    val keyValue = if (key != null) MusicKeys.symbol(MusicKeys.transposed(key.keyTonic, pc.semitones), key.keyMinor) else semitonesText(pc.semitones)
+    val loopValue = if (pc.loopA != null && pc.loopB != null) "A\u2013B" else "\u2014"
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PracticeTab(tempoValue, T.s(R.string.tab_tempo), tab == 0, { tab = 0 }, Modifier.weight(1f))
+            PracticeTab(keyValue, T.s(R.string.key), tab == 1, { tab = 1 }, Modifier.weight(1f))
+            PracticeTab(loopValue, "Loop", tab == 2, { tab = 2 }, Modifier.weight(1f), lit = pc.loopOn)
+        }
+        NeuWell(Modifier.fillMaxWidth()) {
+            Box(Modifier.padding(14.dp)) {
+                when (tab) {
+                    0 -> TempoTab(pc)
+                    1 -> KeyTab(pc)
+                    else -> LoopTab(pc)
+                }
+            }
+        }
+        BackingVolumeRow(pc)
+    }
+}
+
+@Composable
+private fun PracticeTab(value: String, label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier, lit: Boolean = false) {
+    val t = LocalNeu.current
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .height(66.dp)
+            .then(
+                if (selected) Modifier.background(t.bg, shape).neuSunken(16.dp, small = true)
+                else Modifier.neuSurface(16.dp, small = true, pad = true, border = true)
+            )
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        NeuText(value, size = 20, weight = FontWeight.Bold, color = if (selected || lit) t.primary else t.ink, maxLines = 1, textAlign = TextAlign.Center)
+        NeuLabel(label, alpha = if (selected) 0.9f else 0.65f, textAlign = TextAlign.Center)
+    }
+}
+
+/** Pulsante −/+ che ripete tenendolo premuto (dopo 0,45 s, ogni 90 ms). */
+@Composable
+private fun RepeatButton(text: String, onStep: () -> Unit, description: String, enabled: Boolean, modifier: Modifier = Modifier) {
+    val step by rememberUpdatedState(onStep)
+    val scope = rememberCoroutineScope()
+    Box(
+        modifier
+            .alpha(if (enabled) 1f else 0.45f)
+            .height(56.dp)
+            .neuSurface(28.dp, small = true, pad = true, border = true)
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+                if (enabled) onClick { step(); true }
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(onPress = {
+                    step()
+                    val job = scope.launch { delay(450); while (isActive) { step(); delay(90) } }
+                    tryAwaitRelease()
+                    job.cancel()
+                })
+            },
+        contentAlignment = Alignment.Center,
+    ) { NeuText(text, size = 22, weight = FontWeight.Bold, maxLines = 1) }
+}
+
+/** − valore + : il valore grande al centro, sotto una riga di dettaglio. */
+@Composable
+private fun Stepper(
+    minus: String, plus: String, onMinus: () -> Unit, onPlus: () -> Unit, minusDesc: String, plusDesc: String, enabled: Boolean,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        RepeatButton(minus, onMinus, minusDesc, enabled, Modifier.width(64.dp))
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, content = content)
+        RepeatButton(plus, onPlus, plusDesc, enabled, Modifier.width(64.dp))
+    }
+}
+
+@Composable
+private fun TempoTab(pc: PlayerController) {
+    val a = pc.analysis
+    val has = pc.fileName != null
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Stepper("\u2212", "+", { pc.stepTempo(-1) }, { pc.stepTempo(1) }, T.s(R.string.tempo_down), T.s(R.string.tempo_up), has) {
+            if (pc.bpm > 0) {
+                NeuText(bpmText(pc.targetBpm), size = 26, weight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
+                NeuText(factorText(pc.speed) + "  \u00b7  " + speedPctText(pc.speed), size = 12, alpha = 0.7f, maxLines = 1, textAlign = TextAlign.Center)
+            } else {
+                NeuText(speedPctText(pc.speed), size = 26, weight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
+                NeuText(
+                    T.s(if (pc.analyzing || pc.loading) R.string.analyzing_track else R.string.tempo_not_found), size = 12, alpha = 0.6f,
+                    maxLines = 2, textAlign = TextAlign.Center,
+                )
+            }
+        }
+        NeuSlider(
+            fraction = pc.speed - 0.5f, onPreview = { pc.chooseSpeed(0.5f + it) }, onCommit = { pc.chooseSpeed(0.5f + it) },
+            modifier = Modifier.fillMaxWidth(), enabled = has, description = T.s(R.string.speed), valueText = speedPctText(pc.speed),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NeuButton(T.s(R.string.original), { pc.chooseSpeed(1f) }, enabled = has && pc.speed != 1f)
+            if (a != null && pc.bpm > 0) NeuText(T.s(R.string.track_bpm, "%.1f".format(pc.bpm)), Modifier.weight(1f), size = 13, alpha = 0.75f, maxLines = 1, textAlign = TextAlign.End)
+        }
+        if (a != null && a.hasTempo) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeuLabel(T.s(R.string.tab_tempo), Modifier.width(80.dp))
+                val factors = listOf(0.5, 1.0, 2.0)
+                NeuMiniChoice(listOf("\u00bd\u00d7", "1\u00d7", "2\u00d7"), factors.indexOf(pc.song.bpmFactor).coerceAtLeast(1), { pc.chooseBpmFactor(factors[it]) })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeuLabel(T.s(R.string.beats_per_bar), Modifier.width(80.dp))
+                NeuMiniChoice(listOf("3/4", "4/4"), if (pc.song.meter == 3) 0 else 1, { pc.chooseMeter(if (it == 0) 3 else 4) })
+                Box(Modifier.weight(1f))
+                NeuButton(T.s(R.string.downbeat_here), { pc.downbeatHere() }, height = 36.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyTab(pc: PlayerController) {
+    val a = pc.analysis
+    val has = pc.fileName != null
+    val key = a?.takeIf { it.hasKey }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        NeuLabel(T.s(R.string.transpose))
+        Stepper("\u266d", "\u266f", { pc.chooseSemitones(pc.semitones - 1) }, { pc.chooseSemitones(pc.semitones + 1) },
+            T.s(R.string.semitone_down), T.s(R.string.semitone_up), has) {
+            if (key != null) {
+                val now = MusicKeys.transposed(key.keyTonic, pc.semitones)
+                NeuText(MusicKeys.symbol(now, key.keyMinor), size = 26, weight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
+                NeuText(keyLongName(now, key.keyMinor) + "  \u00b7  " + semitonesText(pc.semitones), size = 12, alpha = 0.7f, maxLines = 1, textAlign = TextAlign.Center)
+            } else {
+                NeuText(semitonesText(pc.semitones), size = 26, weight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
+                NeuText(
+                    T.s(if (pc.analyzing || pc.loading) R.string.analyzing_track else R.string.key_not_found), size = 12, alpha = 0.6f,
+                    maxLines = 1, textAlign = TextAlign.Center,
+                )
+            }
+        }
+        if (key != null && key.keyConfidence < 0.35 && key.altTonic in 0..11) {
+            NeuText(
+                T.s(R.string.key_uncertain, MusicKeys.symbol(MusicKeys.transposed(key.keyTonic, pc.semitones), key.keyMinor),
+                    MusicKeys.symbol(MusicKeys.transposed(key.altTonic, pc.semitones), key.altMinor)),
+                size = 12, alpha = 0.6f,
+            )
+        }
+        NeuLabel(T.s(R.string.tuning))
+        val tuning = a?.takeIf { it.hasTuning }?.tuningCents
+        Stepper("\u266d", "\u266f", { pc.chooseCents(pc.cents - 1) }, { pc.chooseCents(pc.cents + 1) },
+            T.s(R.string.cent_down), T.s(R.string.cent_up), has) {
+            NeuText(centsShiftText(pc.cents), size = 24, weight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
+            if (tuning != null) NeuText(
+                T.s(R.string.heard_reference, "%.1f".format(MusicKeys.referenceHz(tuning + pc.cents))), size = 12, alpha = 0.7f,
+                maxLines = 1, textAlign = TextAlign.Center,
+            )
+        }
+        if (tuning != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeuText(
+                    T.s(R.string.track_tuning, centsDecimalText(tuning), "%.1f".format(MusicKeys.referenceHz(tuning))),
+                    Modifier.weight(1f), size = 13, alpha = 0.8f, maxLines = 2,
+                )
+                NeuButton(T.s(R.string.tune_to_440), { pc.tuneTo440() }, primary = true, enabled = pc.cents != -tuning.roundToInt())
+            }
+        } else if (a != null) NeuText(T.s(R.string.tuning_not_found), size = 12, alpha = 0.6f)
+        NeuButton(T.s(R.string.original), { pc.chooseSemitones(0); pc.chooseCents(0) }, enabled = has && (pc.semitones != 0 || pc.cents != 0))
+    }
+}
+
+private val Prerolls = listOf(0, 1, 2, 4, PREROLL_BAR)
+private val LoopBars = listOf(1, 2, 4, 8, 16)
+
+@Composable
+private fun LoopTab(pc: PlayerController) {
+    val has = pc.fileName != null
+    val g = pc.grid
+    val a = pc.loopA
+    val b = pc.loopB
+    val both = a != null && b != null
+    var naming by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<Int?>(null) }
+    var renaming by remember { mutableStateOf<Int?>(null) }
+    if (naming) NameDialog(T.s(R.string.loop_name), pc.defaultLoopName(), { pc.saveLoop(it); naming = false }, { naming = false })
+    renaming?.let { i ->
+        pc.song.loops.getOrNull(i)?.let { l -> NameDialog(T.s(R.string.rename), l.name, { pc.renameLoop(i, it); renaming = null }, { renaming = null }) }
+    }
+    // battute del loop, se A e B stanno su due battere
+    val bars = if (g != null && a != null && b != null) {
+        val ia = g.onBeat(a)
+        val ib = g.onBeat(b)
+        if (ia != null && ib != null && ib > ia && g.isDownbeat(ia) && (ib - ia) % g.meter == 0) (ib - ia) / g.meter else null
+    } else null
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeuButton("A", { pc.markA() }, Modifier.width(52.dp), enabled = has, primary = a != null)
+            NeuButton("\u2715", { pc.clearLoop() }, Modifier.width(52.dp).semantics { contentDescription = T.s(R.string.clear) }, enabled = a != null || b != null)
+            NeuButton("B", { pc.markB() }, Modifier.width(52.dp), enabled = has, primary = b != null)
+            NeuIconButton(NavKind.LOOP, { pc.toggleLoop() }, size = 44.dp, description = "Loop A-B", active = pc.loopOn, enabled = both)
+        }
+        NeuText(
+            when {
+                a == null && b == null -> T.s(R.string.press_b_while_listening)
+                else -> "${a?.let { formatTime(it) } ?: "\u2014"} \u2192 ${b?.let { formatTime(it) } ?: "\u2014"}" +
+                    if (a != null && b != null) "  \u00b7  " + (bars?.let { if (it == 1) T.s(R.string.one_bar) else T.s(R.string.n_bars, it) }
+                        ?: "%.1f s".format(abs(b - a))) else ""
+            },
+            size = 13, maxLines = 1,
+        )
+        if (g != null) {
+            NeuLabel(T.s(R.string.loop_length_bars))
+            NeuChoiceRow(LoopBars.map { "$it" }, bars?.let { LoopBars.indexOf(it) } ?: -1, { pc.loopBars(LoopBars[it]) })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeuButton("\u2039\u2039", { pc.shiftLoop(-1) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.loop_shift_back) }, enabled = both)
+            NeuButton("\u00f72", { pc.scaleLoop(0.5) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.loop_halve) }, enabled = both)
+            NeuButton("\u00d72", { pc.scaleLoop(2.0) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.loop_double) }, enabled = both)
+            NeuButton("\u203a\u203a", { pc.shiftLoop(1) }, Modifier.weight(1f).semantics { contentDescription = T.s(R.string.loop_shift_fwd) }, enabled = both)
+        }
         // ritocco fine dei marker, 50 ms alla volta (con la vista ingrandita si trascinano; qui si aggiusta)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeuButton("A \u2039", { pc.nudgeA(-0.05) }, Modifier.weight(1f), enabled = pc.loopA != null)
-            NeuButton("A \u203A", { pc.nudgeA(0.05) }, Modifier.weight(1f), enabled = pc.loopA != null)
-            NeuButton("B \u2039", { pc.nudgeB(-0.05) }, Modifier.weight(1f), enabled = pc.loopB != null)
-            NeuButton("B \u203A", { pc.nudgeB(0.05) }, Modifier.weight(1f), enabled = pc.loopB != null)
+            NeuButton("A \u2039", { pc.nudgeA(-0.05) }, Modifier.weight(1f), enabled = a != null)
+            NeuButton("A \u203A", { pc.nudgeA(0.05) }, Modifier.weight(1f), enabled = a != null)
+            NeuButton("B \u2039", { pc.nudgeB(-0.05) }, Modifier.weight(1f), enabled = b != null)
+            NeuButton("B \u203A", { pc.nudgeB(0.05) }, Modifier.weight(1f), enabled = b != null)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NeuButton(T.s(R.string.go), { pc.goToA() }, enabled = pc.loopA != null)
-            NeuButton(T.s(R.string.clear), { pc.clearLoop() }, enabled = pc.loopA != null || pc.loopB != null)
+            NeuButton(T.s(R.string.go), { pc.goToA() }, enabled = a != null)
+            if (g != null) NeuSwitchRow(T.s(R.string.snap_to_beats), pc.snap, { pc.chooseSnap(it) }, Modifier.weight(1f))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            NeuLabel("Pre-roll", Modifier.padding(start = 4.dp, end = 10.dp))
-            NeuChoiceRow(Prerolls.map { if (it == 0) "No" else "$it s" }, Prerolls.indexOf(pc.preroll).coerceAtLeast(0), { pc.choosePreroll(Prerolls[it]) })
+        // etichetta sopra: con «1 battuta» le cinque scelte occupano tutta la larghezza di un telefono
+        NeuLabel("Pre-roll")
+        // «1 battuta» col tempo del brano; senza tempo vale 2 s
+        NeuChoiceRow(
+            Prerolls.map { if (it == 0) "No" else if (it == PREROLL_BAR) T.s(R.string.one_bar) else "$it s" },
+            Prerolls.indexOf(pc.preroll).coerceAtLeast(0), { pc.choosePreroll(Prerolls[it]) },
+        )
+
+        // loop salvati con il brano
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NeuSubTitle(T.s(R.string.saved_loops), Modifier.weight(1f))
+            NeuButton(T.s(R.string.save), { naming = true }, enabled = both && pc.song.loops.size < SongPrefs.MAX_LOOPS, height = 36.dp)
+        }
+        if (pc.song.loops.isEmpty()) NeuText(T.s(R.string.no_saved_loops), size = 12, alpha = 0.6f)
+        pc.song.loops.forEachIndexed { i, l ->
+            val current = a != null && b != null && abs(a - l.a) < 0.005 && abs(b - l.b) < 0.005
+            Row(
+                Modifier.fillMaxWidth().clickable { pc.recallLoop(i) }.padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    NeuText(l.name, size = 14, weight = if (current) FontWeight.Bold else FontWeight.Medium,
+                        color = if (current) LocalNeu.current.primary else LocalNeu.current.ink, maxLines = 1)
+                    NeuText("${formatTime(l.a)} \u2192 ${formatTime(l.b)}", size = 11, alpha = 0.6f, maxLines = 1)
+                }
+                Box {
+                    NeuButton("\u22ef", { menuFor = i }, Modifier.semantics { contentDescription = T.s(R.string.loop_menu) }, height = 36.dp)
+                    DropdownMenu(expanded = menuFor == i, onDismissRequest = { menuFor = null }) {
+                        DropdownMenuItem(text = { Text(T.s(R.string.rename)) }, onClick = { menuFor = null; renaming = i })
+                        if (both) DropdownMenuItem(text = { Text(T.s(R.string.loop_take_ab)) }, onClick = { menuFor = null; pc.overwriteLoop(i) })
+                        DropdownMenuItem(text = { Text(T.s(R.string.delete)) }, onClick = { menuFor = null; pc.deleteLoop(i) })
+                    }
+                }
+            }
+        }
+
+        TrainerSection(pc)
+    }
+}
+
+@Composable
+private fun TrainerSection(pc: PlayerController) {
+    val tr = pc.trainer
+    @Suppress("UNUSED_VARIABLE") val loops = pc.trainerLoops // ridisegna a ogni giro
+    val canStart = pc.loopA != null && pc.loopB != null
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NeuSubTitle(T.s(R.string.speed_trainer))
+        @Composable
+        fun line(label: String, options: List<Int>, value: Int, text: (Int) -> String, onPick: (Int) -> Unit) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeuLabel(label, Modifier.width(96.dp))
+                NeuMiniChoice(options.map(text), options.indexOf(value), { onPick(options[it]) })
+            }
+        }
+        line(T.s(R.string.trainer_from), SpeedTrainer.STARTS, pc.trainerStart, { "$it %" }) { pc.chooseTrainer(start = it) }
+        line(T.s(R.string.trainer_to), SpeedTrainer.ENDS, pc.trainerEnd, { "$it %" }) { pc.chooseTrainer(end = it) }
+        line(T.s(R.string.trainer_step), SpeedTrainer.STEPS, pc.trainerStep, { "+$it %" }) { pc.chooseTrainer(step = it) }
+        line(T.s(R.string.trainer_every), SpeedTrainer.EVERY, pc.trainerEvery, { "$it" }) { pc.chooseTrainer(every = it) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NeuButton(
+                T.s(if (tr == null) R.string.trainer_start else R.string.trainer_stop), { if (tr == null) pc.startTrainer() else pc.stopTrainer() },
+                enabled = canStart || tr != null, primary = tr == null,
+                reserve = listOf(T.s(R.string.trainer_start), T.s(R.string.trainer_stop)),
+            )
+            NeuText(
+                when {
+                    tr != null -> T.s(R.string.trainer_status, tr.loops + 1) + "  \u00b7  " + "${tr.speedPct} %" +
+                        (if (pc.bpm > 0) "  \u00b7  " + bpmText(pc.bpm * tr.speedPct / 100.0) else "") +
+                        (if (tr.done) "  \u00b7  " + T.s(R.string.trainer_done) else "")
+                    !canStart -> T.s(R.string.trainer_needs_loop)
+                    else -> ""
+                },
+                Modifier.weight(1f), size = 12, alpha = 0.75f, maxLines = 2,
+            )
         }
     }
 }
 
-private fun semitonesText(st: Int) = if (st == 0) "0 st" else "%+d st".format(st)
-private fun centsShiftText(ct: Int) = if (ct == 0) "0 ct" else "%+d ct".format(ct)
-private fun speedText(speed: Float) = "${(speed * 100).roundToInt()} %"
-private fun backingDbText(db: Float) = "%+.1f dB".format(db)
-
 @Composable
-internal fun PitchSpeedKnobs(pc: PlayerController, size: Dp) {
-    // spazio fisso sotto ogni manopola (la scritta più lunga che può mostrare): girandone una le altre non si spostano
-    val reserves = remember(java.util.Locale.getDefault()) {
-        listOf(
-            valueTemplates(-12f, 12f, false) { semitonesText(it.roundToInt()) },
-            valueTemplates(-50f, 50f, false) { centsShiftText(it.roundToInt()) },
-            valueTemplates(0.5f, 1.5f, false) { speedText(it) },
-            valueTemplates(-40f, 6f, false) { backingDbText(it) },
+private fun BackingVolumeRow(pc: PlayerController) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        NeuLabel(T.s(R.string.backing_volume))
+        NeuSlider(
+            fraction = (pc.volumeDb + 40f) / 46f, onPreview = { pc.chooseVolume(-40f + it * 46f) }, onCommit = { pc.chooseVolume(-40f + it * 46f) },
+            modifier = Modifier.weight(1f), description = T.s(R.string.backing_volume), valueText = backingDbText(pc.volumeDb),
         )
+        NeuText(backingDbText(pc.volumeDb), size = 13, maxLines = 1, reserve = listOf("\u221240,0 dB"))
     }
-    KnobRowFlow {
-        NeuKnob(
-            label = T.s(R.string.key), valueText = semitonesText(pc.semitones),
-            fraction = (pc.semitones + 12) / 24f, onFraction = { pc.chooseSemitones((it * 24f - 12f).roundToInt()) },
-            size = size, onReset = { pc.chooseSemitones(0) }, valueReserve = reserves[0],
-        )
-        NeuKnob(
-            label = T.s(R.string.tuning), valueText = centsShiftText(pc.cents),
-            fraction = (pc.cents + 50) / 100f, onFraction = { pc.chooseCents((it * 100f - 50f).roundToInt()) },
-            size = size, onReset = { pc.chooseCents(0) }, valueReserve = reserves[1],
-        )
-        NeuKnob(
-            label = T.s(R.string.speed), valueText = speedText(pc.speed),
-            fraction = pc.speed - 0.5f, onFraction = { pc.chooseSpeed(0.5f + it) },
-            size = size, onReset = { pc.chooseSpeed(1f) }, valueReserve = reserves[2],
-        )
-        NeuKnob(
-            label = T.s(R.string.backing_volume), valueText = backingDbText(pc.volumeDb),
-            fraction = (pc.volumeDb + 40f) / 46f, onFraction = { pc.chooseVolume(-40f + it * 46f) },
-            size = size, onReset = { pc.chooseVolume(-6f) }, valueReserve = reserves[3],
-        )
-    }
-}
-
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun KnobRowFlow(content: @Composable () -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) { content() }
 }

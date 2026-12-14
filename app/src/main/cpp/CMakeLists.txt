@@ -104,6 +104,7 @@ add_library(namplayer SHARED
     engine/PerfHint.cpp
     engine/MmapPolicy.cpp
     player/BackingPlayer.cpp
+    player/TrackAnalyzer.cpp
     rec/Recorder.cpp
     rec/Renderer.cpp
     rec/SessionPlayer.cpp

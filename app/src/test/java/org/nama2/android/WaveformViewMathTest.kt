@@ -1,5 +1,7 @@
 package org.nama2.android
 
+import org.nama2.android.playalong.WaveLevels
+import org.nama2.android.ui.barLineStep
 import org.nama2.android.ui.rulerStep
 import org.nama2.android.ui.window
 import org.nama2.android.ui.zoomAround
@@ -48,5 +50,34 @@ class WaveformViewMathTest {
         assertEquals(10.0, rulerStep(60.0, 1000f, 100f), 1e-9)
         assertEquals(1.0, rulerStep(10.0, 1000f, 100f), 1e-9)
         assertEquals(1200.0, rulerStep(100000.0, 300f, 100f), 1e-9)
+    }
+
+    @Test fun loudMasterIsNotAFlatBlock() {
+        // brano masterizzato forte: valore efficace sempre fra −14 e −8 dB (picchi a 0 dB). Prima: tutto a piena altezza.
+        val n = 30000
+        val rms = FloatArray(n) { i -> Math.pow(10.0, (-14.0 + 6.0 * ((i * 7919) % 1000) / 1000.0) / 20.0).toFloat() }
+        val lv = WaveLevels.of(rms, n)
+        val loud = lv.height(Math.pow(10.0, -8.5 / 20.0).toFloat())
+        val soft = lv.height(Math.pow(10.0, -13.5 / 20.0).toFloat())
+        assertTrue("parte forte al 75 % circa: $loud", loud in 0.65f..0.8f)
+        assertTrue("differenza visibile fra −13,5 e −8,5 dB: $soft vs $loud", loud - soft > 0.1f)
+        val top = lv.height(1f)
+        assertTrue("un picco a 0 dB arriva vicino alla cima senza schiacciare il resto: $top", top > 0.9f)
+        assertEquals(0f, lv.height(0f), 0f)
+    }
+
+    @Test fun quietRecordingStillVisible() {
+        // registrazione piano (valore efficace −40 dB): la scala si adatta, le parti forti arrivano al 75 %
+        val n = 20000
+        val lv = WaveLevels.of(FloatArray(n) { 0.01f + (it % 10) * 0.0005f }, n)
+        assertTrue(lv.height(0.0145f) > 0.6f)
+        assertEquals(WaveLevels.DEFAULT.hiDb, WaveLevels.of(FloatArray(10), 10).hiDb, 0f) // troppo poco: scala fissa
+    }
+
+    @Test fun barLinesThinOutWhenZoomedOut() {
+        // battuta di 2 s, 300 s visibili su 1000 px: una linea ogni 8 battute (16 s = 53 px) se servono 40 px
+        assertEquals(8, barLineStep(2.0, 300.0, 1000f, 40f))
+        assertEquals(1, barLineStep(2.0, 10.0, 1000f, 40f))
+        assertEquals(Int.MAX_VALUE, barLineStep(0.0, 10.0, 1000f, 40f))
     }
 }

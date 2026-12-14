@@ -33,6 +33,7 @@ enum PlayerStateIndex : int {
     kPsAtEnd,          // 1 = arrivato alla fine
     kPsBuffering,      // 1 = la riproduzione aspetta la decodifica
     kPsLoaded,         // 1 = c'è un brano
+    kPsLoopCount,      // giri del loop A-B completati (cresce a ogni ritorno da B ad A; per l'allenamento progressivo)
     kNumPlayerState
 };
 
@@ -126,6 +127,8 @@ private:
     // stato pubblicato per l'UI
     std::atomic<int64_t> mPubPos{0};
     std::atomic<bool> mPubPlaying{false}, mPubStretch{false}, mPubAtEnd{false}, mPubBuffering{false};
+    std::atomic<int64_t> mPubLoops{0};
+    int64_t mLoops = 0;                // giri del loop (thread audio)
     std::atomic<float> mPeak{0.0f};
 };
 

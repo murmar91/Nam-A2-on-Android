@@ -216,6 +216,17 @@ if pad_errors:
     sys.exit(1)
 print(f"OK: {len(cpp_cmds)} comandi, 3 modi e {len(pad_obj('PadFlag'))} bit di stato del Pad allineati")
 
+# ---- risultato dell'analisi del brano (AnalysisIndex in TrackAnalyzer.h <-> AnalysisField in NativeEngine.kt) ----
+an_h = (root / "app/src/main/cpp/player/TrackAnalyzer.h").read_text()
+an = enum_names(an_h, "AnalysisIndex", "kAnHeader")
+kt_an = kt_object("AnalysisField")
+if kt_an.get("HEADER") != len(an):
+    errors.append(f"analisi del brano: C++ {len(an)} / Kotlin AnalysisField.HEADER {kt_an.get('HEADER')}")
+for i, n in enumerate(an):
+    alias = camel_to_upper("k" + n[3:])  # kAnBpmConfidence -> BPM_CONFIDENCE
+    if kt_an.get(alias) != i:
+        errors.append(f"{n} (indice {i}) -> Kotlin AnalysisField.{alias} = {kt_an.get(alias)}")
+
 # ---- funzioni JNI: ogni "external fun" di NativeEngine deve esistere in JniBridge.cpp e viceversa ----
 jni_src = (root / "app/src/main/cpp/jni/JniBridge.cpp").read_text()
 ext = set(re.findall(r"external fun (\w+)", kt))

@@ -42,6 +42,7 @@ jobs:
           cmake --build build-host -j2
           ./build-host/dsp_tests app/src/main/cpp/third_party/NeuralAmpModelerCore/example_models/A2.nam
           ./build-host/player_tests
+          ./build-host/analyzer_tests
           ./build-host/tuner_tests
           ./build-host/rec_tests
           ./build-host/latency_tests
@@ -56,6 +57,7 @@ jobs:
           cmake --build build-asan -j2
           ./build-asan/dsp_tests app/src/main/cpp/third_party/NeuralAmpModelerCore/example_models/A2.nam
           ./build-asan/player_tests
+          ./build-asan/analyzer_tests
           ./build-asan/tuner_tests
           ./build-asan/rec_tests
           ./build-asan/latency_tests

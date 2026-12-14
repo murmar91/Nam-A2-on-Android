@@ -975,4 +975,57 @@
     <string name="wave_set_a_here">Set A at %1$s</string>
     <string name="wave_set_b_here">Set B at %1$s</string>
     <string name="wave_go_here">Go to %1$s</string>
+    <!-- Player: tempo, tonalità, loop (DECISIONI §7z37) -->
+    <string name="tab_tempo">Tempo</string>
+    <string name="analyzing_track">Analysing tempo and key…</string>
+    <string name="tempo_not_found">No steady beat found: speed in %</string>
+    <string name="track_bpm">Track: %1$s BPM</string>
+    <string name="original">Original</string>
+    <string name="beats_per_bar">Meter</string>
+    <string name="downbeat_here">Bar starts here</string>
+    <string name="bar_beat">Bar %1$s · %2$s</string>
+    <string name="transpose">Transpose</string>
+    <string name="key_major">%1$s major</string>
+    <string name="key_minor">%1$s minor</string>
+    <string name="note_names_major">C,D♭,D,E♭,E,F,F♯,G,A♭,A,B♭,B</string>
+    <string name="note_names_minor">C,C♯,D,E♭,E,F,F♯,G,G♯,A,B♭,B</string>
+    <string name="key_not_found">Key not found</string>
+    <string name="key_uncertain">Uncertain: %1$s or %2$s</string>
+    <string name="heard_reference">You hear A = %1$s Hz</string>
+    <string name="track_tuning">Track tuned %1$s (A = %2$s Hz)</string>
+    <string name="tune_to_440">Tune to 440</string>
+    <string name="tuning_not_found">Track tuning not detected</string>
+    <string name="loop_length_bars">Length in bars</string>
+    <string name="snap_to_beats">Snap A and B to beats</string>
+    <string name="one_bar">1 bar</string>
+    <string name="n_bars">%1$s bars</string>
+    <string name="saved_loops">Saved loops</string>
+    <string name="loop_name">Loop name</string>
+    <string name="loop_n_name">Loop %1$s</string>
+    <string name="loop_bars_name">Bars %1$s–%2$s</string>
+    <string name="no_saved_loops">Set A and B, then Save: the loop stays with this song.</string>
+    <string name="loop_take_ab">Use current A–B</string>
+    <string name="speed_trainer">Speed trainer</string>
+    <string name="trainer_from">From</string>
+    <string name="trainer_to">Up to</string>
+    <string name="trainer_step">Step</string>
+    <string name="trainer_every">Every (loops)</string>
+    <string name="trainer_start">Start</string>
+    <string name="trainer_stop">Stop</string>
+    <string name="trainer_status">Loop %1$s</string>
+    <string name="trainer_done">target reached</string>
+    <string name="trainer_needs_loop">Set a loop A–B first</string>
+    <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
+    <string name="loop_menu">Loop options</string>
+    <string name="tempo_down">Slower</string>
+    <string name="tempo_up">Faster</string>
+    <string name="semitone_down">Semitone down</string>
+    <string name="semitone_up">Semitone up</string>
+    <string name="cent_down">1 cent down</string>
+    <string name="cent_up">1 cent up</string>
+    <string name="loop_shift_back">Previous section</string>
+    <string name="loop_shift_fwd">Next section</string>
+    <string name="loop_halve">Halve loop</string>
+    <string name="loop_double">Double loop</string>
 </resources>

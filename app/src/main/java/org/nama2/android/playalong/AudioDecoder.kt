@@ -12,6 +12,7 @@ import kotlinx.coroutines.ensureActive
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import org.nama2.android.R
 import org.nama2.android.T
@@ -136,7 +137,7 @@ class AudioDecoder(private val context: Context) {
                             if (ch == 1) r = l
                             chunk[2 * filled] = toShort(l)
                             chunk[2 * filled + 1] = toShort(r)
-                            peaks!!.add(max(abs(l), abs(r)))
+                            peaks!!.add(l, r)
                             if (++filled == chunkFrames && !flush()) { stopped = true; break }
                         }
                         codec.releaseOutputBuffer(out, false)
@@ -190,8 +191,11 @@ class AudioDecoder(private val context: Context) {
     private fun toShort(v: Float): Short = (v * 32767f).roundToInt().coerceIn(-32768, 32767).toShort()
 }
 
-/** Forma d'onda: picco (0..1) ogni [bucketSec] secondi. */
-class Waveform(val peaks: FloatArray, val count: Int, val bucketSec: Double) {
+/**
+ * Forma d'onda: picco (0..1) e valore efficace (RMS) ogni [bucketSec] secondi. La scala del disegno ([levels]) si calcola
+ * una volta sul brano intero: livello tipico delle parti forti e delle parti piano (DECISIONI §7z37).
+ */
+class Waveform(val peaks: FloatArray, val count: Int, val bucketSec: Double, val rms: FloatArray = FloatArray(0)) {
     val durationSec: Double get() = count * bucketSec
 
     /** Picco massimo nell'intervallo di tempo [t0, t1). */
@@ -204,28 +208,92 @@ class Waveform(val peaks: FloatArray, val count: Int, val bucketSec: Double) {
         return m
     }
 
+    /** Valore efficace nell'intervallo [t0, t1) (media dell'energia dei blocchi). Senza RMS: il picco. */
+    fun rms(t0: Double, t1: Double): Float {
+        if (count == 0) return 0f
+        if (rms.size < count) return peak(t0, t1)
+        val a = (t0 / bucketSec).toInt().coerceIn(0, count - 1)
+        val b = (t1 / bucketSec).toInt().coerceIn(a + 1, count)
+        var e = 0.0
+        for (i in a until b) e += rms[i].toDouble() * rms[i]
+        return kotlin.math.sqrt(e / (b - a)).toFloat()
+    }
+
+    /** Scala del disegno, calcolata una volta per istantanea. */
+    val levels: WaveLevels by lazy { WaveLevels.of(if (rms.size >= count) rms else peaks, count) }
+
     companion object {
         val EMPTY = Waveform(FloatArray(0), 0, 0.01)
     }
 }
 
-/** Accumula i picchi a blocchi di 10 ms. */
+/**
+ * Scala in dB della forma d'onda, calcolata prima sul brano intero: il livello tipico delle parti forti ([hiDb], 95°
+ * percentile del valore efficace) arriva al 75 % dell'altezza, lasciando spazio sopra; il fondo ([loDb]) dipende dalle parti
+ * piano del brano (5° percentile, fra 24 e 48 dB sotto). Così un brano masterizzato forte non diventa una striscia piatta
+ * che sembra tagliata, e uno registrato piano si vede lo stesso.
+ */
+class WaveLevels(val loDb: Float, val hiDb: Float) {
+    /** Altezza (0..1 della mezza altezza) di un'ampiezza lineare. */
+    fun height(v: Float): Float {
+        if (v <= 1e-6f) return 0f
+        val db = 20f * kotlin.math.log10(v)
+        return ((db - loDb) / (hiDb - loDb) * TYPICAL).coerceIn(0f, 1f)
+    }
+
+    companion object {
+        const val TYPICAL = 0.75f
+        val DEFAULT = WaveLevels(-42f, -12f)
+
+        /** Dai valori efficaci dei blocchi (lineari): istogramma in dB da −100 a 0, mezzo dB per classe. */
+        fun of(values: FloatArray, count: Int): WaveLevels {
+            val hist = IntArray(200)
+            var n = 0
+            for (i in 0 until min(count, values.size)) {
+                val v = values[i]
+                if (v < 1e-5f) continue // silenzio digitale: non conta
+                val db = 20f * kotlin.math.log10(v)
+                hist[((db + 100f) * 2f).toInt().coerceIn(0, 199)]++
+                n++
+            }
+            if (n < 50) return DEFAULT
+            fun percentile(p: Float): Float {
+                val target = (n * p).toInt()
+                var acc = 0
+                for (k in 0 until 200) { acc += hist[k]; if (acc > target) return k / 2f - 100f + 0.25f }
+                return 0f
+            }
+            val hi = percentile(0.95f).coerceIn(-60f, 0f)
+            val lo = (percentile(0.05f) - 6f).coerceIn(hi - 48f, hi - 24f)
+            return WaveLevels(lo, hi)
+        }
+    }
+}
+
+/** Accumula picco ed energia a blocchi di 10 ms. */
 private class WaveformBuilder(private val rate: Int, durationSec: Double?) {
     private val bucketFrames = max(1, rate / 100)
     private var data = FloatArray(((durationSec ?: 300.0) * 100).toInt() + 16)
+    private var energy = FloatArray(data.size)
     private var count = 0
     private var inBucket = 0
     private var cur = 0f
+    private var sum = 0.0
 
-    fun add(v: Float) {
+    fun add(l: Float, r: Float) {
+        val v = max(abs(l), abs(r))
         if (v > cur) cur = v
+        sum += 0.5 * (l.toDouble() * l + r.toDouble() * r)
         if (++inBucket == bucketFrames) {
-            if (count == data.size) data = data.copyOf(data.size * 2)
-            data[count++] = cur
+            if (count == data.size) { data = data.copyOf(data.size * 2); energy = energy.copyOf(data.size) }
+            data[count] = cur
+            energy[count] = kotlin.math.sqrt(sum / bucketFrames).toFloat()
+            count++
             cur = 0f
+            sum = 0.0
             inBucket = 0
         }
     }
 
-    fun snapshot() = Waveform(data.copyOf(count), count, bucketFrames.toDouble() / rate)
+    fun snapshot() = Waveform(data.copyOf(count), count, bucketFrames.toDouble() / rate, energy.copyOf(count))
 }

@@ -59,6 +59,11 @@ target_compile_options(player_tests PRIVATE -Wall -Wextra -Wno-unused-parameter)
 find_package(Threads REQUIRED)
 target_link_libraries(player_tests PRIVATE Threads::Threads)
 
+# ---- analisi del brano del Player: BPM, battiti, battere, tonalità, accordatura (non richiede NAM) ----
+add_executable(analyzer_tests analyzer_tests.cpp "${SRC_DIR}/player/TrackAnalyzer.cpp")
+target_include_directories(analyzer_tests PRIVATE "${SRC_DIR}")
+target_compile_options(analyzer_tests PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
 # ---- accordatore (non richiede NAM) ----
 add_executable(tuner_tests tuner_tests.cpp "${SRC_DIR}/tuner/Tuner.cpp")
 target_include_directories(tuner_tests PRIVATE "${SRC_DIR}")

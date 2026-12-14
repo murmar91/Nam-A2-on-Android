@@ -10,6 +10,7 @@
 
 #include "../engine/AudioEngine.h"
 #include "../engine/DiagLog.h"
+#include "../player/TrackAnalyzer.h"
 #include "../rec/WavFile.h"
 #include "../usbaudio/AAudioHost.h"
 #include "../usbaudio/UsbfsTransport.h"
@@ -387,6 +388,60 @@ Java_org_nama2_android_NativeEngine_nativePlayerGetState(JNIEnv* env, jobject, j
     eng().player().getState(s, player::kNumPlayerState);
     const jsize n = std::min<jsize>(env->GetArrayLength(out), player::kNumPlayerState);
     env->SetDoubleArrayRegion(out, 0, n, s);
+}
+
+// ------------------------------------------------------------------ analisi del brano (BPM, battiti, tonalità)
+// Riceve lo stesso PCM della decodifica; finish da un thread di lavoro (mai dalla callback audio). Una sola analisi alla
+// volta: un brano nuovo (begin) scarta quella in corso.
+
+namespace {
+std::mutex gAnalyzerMutex;
+player::TrackAnalyzer gAnalyzer;
+bool gAnalyzing = false;
+std::vector<int16_t> gAnalyzerBuf;
+} // namespace
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeAnalyzerBegin(JNIEnv*, jobject, jint sourceRate) {
+    std::lock_guard<std::mutex> lock(gAnalyzerMutex);
+    gAnalyzer.begin(static_cast<double>(sourceRate));
+    gAnalyzing = true;
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeAnalyzerAppend(JNIEnv* env, jobject, jshortArray pcm, jint frames) {
+    if (pcm == nullptr || frames <= 0) return;
+    std::lock_guard<std::mutex> lock(gAnalyzerMutex);
+    if (!gAnalyzing) return;
+    const jsize len = env->GetArrayLength(pcm);
+    const jsize n = std::min<jsize>(frames, len / 2);
+    gAnalyzerBuf.resize(static_cast<size_t>(n) * 2);
+    env->GetShortArrayRegion(pcm, 0, n * 2, reinterpret_cast<jshort*>(gAnalyzerBuf.data())); // copia: niente sezione critica lunga
+    gAnalyzer.append(gAnalyzerBuf.data(), n);
+}
+
+/** Risultato (vedi AnalysisIndex in TrackAnalyzer.h); null se non c'era un'analisi in corso. */
+JNIEXPORT jdoubleArray JNICALL
+Java_org_nama2_android_NativeEngine_nativeAnalyzerFinish(JNIEnv* env, jobject) {
+    std::vector<double> v;
+    {
+        std::lock_guard<std::mutex> lock(gAnalyzerMutex);
+        if (!gAnalyzing) return nullptr;
+        gAnalyzing = false;
+        v = player::packAnalysis(gAnalyzer.finish());
+        std::vector<int16_t>().swap(gAnalyzerBuf);
+    }
+    jdoubleArray out = env->NewDoubleArray(static_cast<jsize>(v.size()));
+    if (out != nullptr) env->SetDoubleArrayRegion(out, 0, static_cast<jsize>(v.size()), v.data());
+    return out;
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeAnalyzerCancel(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(gAnalyzerMutex);
+    gAnalyzer.clear(); // libera la memoria di lavoro senza calcolare
+    gAnalyzing = false;
+    std::vector<int16_t>().swap(gAnalyzerBuf);
 }
 
 // ---------------------------------------------------------------- accordatore

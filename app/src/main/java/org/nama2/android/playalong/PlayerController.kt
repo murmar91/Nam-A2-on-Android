@@ -17,10 +17,12 @@ import org.nama2.android.T
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Stato e comandi del player per il play-along. Gli stati sono Compose: la UI li legge direttamente.
@@ -64,11 +66,35 @@ class PlayerController(
 
     // ----- impostazioni (salvate) -----
     var skipStep by mutableIntStateOf(prefs.getInt("pl_skip", 5)); private set
+    /** Secondi di pre-roll prima di A; [PREROLL_BAR] = una battuta (col tempo del brano). */
     var preroll by mutableIntStateOf(prefs.getInt("pl_preroll", 0)); private set
     var semitones by mutableIntStateOf(0); private set
     var cents by mutableIntStateOf(0); private set
     var speed by mutableFloatStateOf(1f); private set
     var volumeDb by mutableFloatStateOf(prefs.getFloat("pl_volume", -6f)); private set
+    /** A e B (anche trascinati) si agganciano al battito più vicino, se c'è la griglia. */
+    var snap by mutableStateOf(prefs.getBoolean("pl_snap", true)); private set
+
+    // ----- analisi del brano: tempo, battiti, tonalità, accordatura (DECISIONI §7z37) -----
+    var analysis by mutableStateOf<TrackAnalysis?>(null); private set
+    var analyzing by mutableStateOf(false); private set
+    /** Impostazioni del brano aperto, ricordate per brano (tonalità, velocità, correzioni del tempo, loop salvati). */
+    var song by mutableStateOf(SongPrefs()); private set
+    /** Battiti e battute con le correzioni dell'utente; null = tempo non trovato. */
+    var grid by mutableStateOf<BeatGrid?>(null); private set
+    private var songKey: String? = null
+    private var saveJob: Job? = null
+
+    // ----- allenamento progressivo (velocità che sale a ogni giro del loop) -----
+    var trainerStart by mutableIntStateOf(prefs.getInt("pl_tr_start", 70)); private set
+    var trainerEnd by mutableIntStateOf(prefs.getInt("pl_tr_end", 100)); private set
+    var trainerStep by mutableIntStateOf(prefs.getInt("pl_tr_step", 5)); private set
+    var trainerEvery by mutableIntStateOf(prefs.getInt("pl_tr_every", 2)); private set
+    /** Allenamento in corso; null = spento. */
+    var trainer by mutableStateOf<SpeedTrainer?>(null); private set
+    /** Giri contati dall'allenamento (per ridisegnare). */
+    var trainerLoops by mutableIntStateOf(0); private set
+    private var loopCount = -1.0
 
     private var decodeJob: Job? = null
     private val stateBuf = DoubleArray(PlayerStat.COUNT)
@@ -97,6 +123,7 @@ class PlayerController(
             NativeEngine.nativePlayerSetPlaying(false)
             loopA = null; loopB = null; loopOn = false
             waveform = Waveform.EMPTY
+            resetSong()
             videoFile = null
             fileName = "YouTube"
             formatInfo = T.s(R.string.youtube_fetching)
@@ -133,27 +160,47 @@ class PlayerController(
         wantPlay = false
         loopA = null; loopB = null; loopOn = false
         waveform = Waveform.EMPTY
-        fileName = name ?: displayName(uri)
+        resetSong()
+        val title = name ?: displayName(uri)
+        fileName = title
         formatInfo = ""
         val error = withContext(Dispatchers.IO) {
             decoder.decode(uri, object : AudioDecoder.Sink {
                 override fun onStart(info: AudioDecoder.Info) {
                     NativeEngine.nativePlayerBegin(info.sampleRate)
-                    applyPitchSpeed()
+                    NativeEngine.nativeAnalyzerBegin(info.sampleRate)
+                    // impostazioni di questo brano (tonalità, intonazione, velocità…): subito nel motore, prima di suonare
+                    val key = SongPrefs.key(title, info.durationSec ?: 0.0)
+                    val saved = SongPrefs.fromJson(prefs.getString(key, null))
+                    NativeEngine.nativePlayerSetPitch(saved.semitones + saved.cents / 100f)
+                    NativeEngine.nativePlayerSetSpeed(saved.speed)
                     val kind = info.mime.substringAfter("audio/").uppercase()
                         .replace("MPEG", "MP3").replace("MP4A-LATM", "AAC").replace("RAW", "WAV")
                     scope.launch {
+                        songKey = key
+                        song = saved
+                        semitones = saved.semitones; cents = saved.cents; speed = saved.speed
+                        analyzing = true
                         expectedDuration = info.durationSec ?: 0.0
                         formatInfo = "$kind · ${"%.1f".format(info.sampleRate / 1000.0)} kHz" +
                             (if (info.channels == 1) " · mono" else "")
                     }
                 }
-                override fun onPcm(pcm: ShortArray, frames: Int) = NativeEngine.nativePlayerAppend(pcm, frames)
+                override fun onPcm(pcm: ShortArray, frames: Int): Boolean {
+                    val ok = NativeEngine.nativePlayerAppend(pcm, frames)
+                    NativeEngine.nativeAnalyzerAppend(pcm, frames)
+                    return ok
+                }
                 override fun onPeaks(peaks: Waveform) { scope.launch { waveform = peaks } }
             })
         }
         NativeEngine.nativePlayerFinish()
         loading = false
+        // tempo, battiti, tonalità e accordatura: a decodifica finita, fuori dal thread principale (qualche decimo di secondo)
+        val result = withContext(Dispatchers.Default) { TrackAnalysis.parse(NativeEngine.nativeAnalyzerFinish()) }
+        analysis = result
+        analyzing = false
+        rebuildGrid()
         if (error.isNotEmpty()) onMessage(error)
         if (persist && error.isEmpty()) {
             runCatching {
@@ -175,11 +222,12 @@ class PlayerController(
         decodeJob = scope.launch {
             previous?.cancel()
             previous?.join()
-            withContext(Dispatchers.Default) { NativeEngine.nativePlayerClear() }
+            withContext(Dispatchers.Default) { NativeEngine.nativePlayerClear(); NativeEngine.nativeAnalyzerCancel() }
         }
         wantPlay = false
         fileName = null; formatInfo = ""; waveform = Waveform.EMPTY; videoFile = null
         loopA = null; loopB = null; loopOn = false
+        resetSong()
         prefs.edit().remove("pl_uri").remove("pl_name").remove("pl_video").apply()
     }
 
@@ -202,6 +250,16 @@ class PlayerController(
         stretchActive = stateBuf[PlayerStat.STRETCH] > 0.5
         buffering = stateBuf[PlayerStat.BUFFERING] > 0.5
         if (stateBuf[PlayerStat.AT_END] > 0.5 && wantPlay) wantPlay = false
+        // giri del loop: l'allenamento progressivo alza la velocità ogni N giri
+        val loops = stateBuf[PlayerStat.LOOP_COUNT]
+        val t = trainer
+        if (t != null && loopCount >= 0 && loops > loopCount) {
+            var next: Int? = null
+            repeat(min(8, (loops - loopCount).toInt())) { t.onLoop()?.let { next = it } }
+            next?.let { setSpeedInternal(it / 100f, save = false) }
+            trainerLoops = t.loops
+        }
+        loopCount = loops
     }
 
     /** Durata da mostrare: quella vera a decodifica finita, altrimenti la stima del file. */
@@ -229,27 +287,194 @@ class PlayerController(
 
     // ------------------------------------------------------------------ loop A-B
 
-    fun markA() { loopA = position; fixOrder(); pushLoop() }
-    fun markB() { loopB = position; fixOrder(); if (loopA != null) loopOn = true; pushLoop() }
+    private fun snapped(t: Double): Double = if (snap) grid?.snap(t) ?: t else t
 
-    fun setA(t: Double) { loopA = t.coerceIn(0.0, totalDuration); fixOrder(); pushLoop() }
-    fun setB(t: Double) { loopB = t.coerceIn(0.0, totalDuration); fixOrder(); pushLoop() }
+    fun markA() { loopA = snapped(position).coerceIn(0.0, totalDuration); fixOrder(); pushLoop() }
+    fun markB() { loopB = snapped(position).coerceIn(0.0, totalDuration); fixOrder(); if (loopA != null) loopOn = true; pushLoop() }
+
+    /** [exact] = senza aggancio ai battiti (ritocchi fini). */
+    fun setA(t: Double, exact: Boolean = false) { loopA = (if (exact) t else snapped(t)).coerceIn(0.0, totalDuration); fixOrder(); pushLoop() }
+    fun setB(t: Double, exact: Boolean = false) { loopB = (if (exact) t else snapped(t)).coerceIn(0.0, totalDuration); fixOrder(); pushLoop() }
+
+    fun chooseSnap(on: Boolean) { snap = on; prefs.edit().putBoolean("pl_snap", on).apply() }
+
+    /** Loop di [bars] battute dalla battuta di A (o di dove si è), acceso. */
+    fun loopBars(bars: Int) {
+        val g = grid ?: return
+        val (a, b) = LoopMath.bars(g, loopA ?: position, bars)
+        applyLoop(a.coerceAtLeast(0.0), b.coerceAtMost(totalDuration), on = true)
+    }
+
+    /** Sposta il loop avanti (+1) o indietro (-1) della sua lunghezza (la frase successiva o precedente). */
+    fun shiftLoop(dir: Int) {
+        val a = loopA ?: return
+        val b = loopB ?: return
+        val (na, nb) = LoopMath.shift(grid, a, b, dir)
+        if (LoopMath.valid(na, nb, totalDuration)) applyLoop(na, nb, on = loopOn, jump = true)
+    }
+
+    /** Raddoppia (2) o dimezza (0,5) il loop, A fermo. */
+    fun scaleLoop(factor: Double) {
+        val a = loopA ?: return
+        val b = loopB ?: return
+        val (na, nb) = LoopMath.scale(grid, a, b, factor)
+        if (LoopMath.valid(na, nb.coerceAtMost(totalDuration), totalDuration)) applyLoop(na, nb.coerceAtMost(totalDuration), on = loopOn)
+    }
+
+    private fun applyLoop(a: Double, b: Double, on: Boolean, jump: Boolean = false) {
+        loopA = a; loopB = b; loopOn = on
+        fixOrder()
+        pushLoop()
+        if (loopOn && (jump || position < a - prerollSeconds() - 0.05 || position >= b)) goToA()
+    }
 
     fun toggleLoop() {
         if (loopA == null || loopB == null) return
         loopOn = !loopOn
         pushLoop()
-        if (loopOn && (position < loopA!! - preroll - 0.05 || position >= loopB!!)) goToA()
+        if (loopOn && (position < loopA!! - prerollSeconds() - 0.05 || position >= loopB!!)) goToA()
+        if (!loopOn) stopTrainer()
     }
 
-    /** Ritocco fine dei marker (per esempio ±0,05 s). */
-    fun nudgeA(dt: Double) { loopA?.let { setA(it + dt) } }
-    fun nudgeB(dt: Double) { loopB?.let { setB(it + dt) } }
+    /** Ritocco fine dei marker (per esempio ±0,05 s): senza aggancio ai battiti. */
+    fun nudgeA(dt: Double) { loopA?.let { setA(it + dt, exact = true) } }
+    fun nudgeB(dt: Double) { loopB?.let { setB(it + dt, exact = true) } }
 
-    fun clearLoop() { loopA = null; loopB = null; loopOn = false; pushLoop() }
+    fun clearLoop() { loopA = null; loopB = null; loopOn = false; pushLoop(); stopTrainer() }
+
+    /** Secondi di pre-roll: quelli scelti, oppure una battuta al tempo del brano (2 s se il tempo non c'è). */
+    fun prerollSeconds(): Double = if (preroll == PREROLL_BAR) grid?.let { barSeconds(it.bpm, it.meter) } ?: 2.0 else preroll.toDouble()
 
     /** Torna all'inizio del loop, con il pre-roll scelto (per avere il tempo di entrare). */
-    fun goToA() { loopA?.let { seek(max(0.0, it - preroll)) } }
+    fun goToA() { loopA?.let { seek(max(0.0, it - prerollSeconds())) } }
+
+    // ------------------------------------------------------------------ loop salvati (per brano)
+
+    /** Salva il loop A-B con un nome. */
+    fun saveLoop(name: String) {
+        val a = loopA ?: return
+        val b = loopB ?: return
+        if (song.loops.size >= SongPrefs.MAX_LOOPS) return
+        updateSong(song.copy(loops = song.loops + SavedLoop(name.trim().ifEmpty { defaultLoopName() }, min(a, b), max(a, b))))
+    }
+
+    /** Nome proposto per un loop nuovo: le battute (con la griglia) o «Loop N». */
+    fun defaultLoopName(): String {
+        val g = grid
+        val a = loopA
+        val b = loopB
+        if (g != null && a != null && b != null) {
+            val ia = g.onBeat(a)
+            val ib = g.onBeat(b)
+            if (ia != null && ib != null && g.isDownbeat(ia) && g.isDownbeat(ib)) return T.s(R.string.loop_bars_name, g.bar(ia), g.bar(ib) - 1)
+        }
+        return T.s(R.string.loop_n_name, song.loops.size + 1)
+    }
+
+    fun recallLoop(i: Int) {
+        val l = song.loops.getOrNull(i) ?: return
+        applyLoop(l.a, min(l.b, totalDuration), on = true, jump = true)
+    }
+
+    fun renameLoop(i: Int, name: String) {
+        val l = song.loops.getOrNull(i) ?: return
+        val n = name.trim().ifEmpty { return }
+        updateSong(song.copy(loops = song.loops.toMutableList().also { it[i] = SavedLoop(n, l.a, l.b) }))
+    }
+
+    /** Il loop salvato prende gli A e B attuali. */
+    fun overwriteLoop(i: Int) {
+        val l = song.loops.getOrNull(i) ?: return
+        val a = loopA ?: return
+        val b = loopB ?: return
+        updateSong(song.copy(loops = song.loops.toMutableList().also { it[i] = SavedLoop(l.name, min(a, b), max(a, b)) }))
+    }
+
+    fun deleteLoop(i: Int) {
+        if (i !in song.loops.indices) return
+        updateSong(song.copy(loops = song.loops.toMutableList().also { it.removeAt(i) }))
+    }
+
+    // ------------------------------------------------------------------ tempo del brano
+
+    /** Tempo del brano originale (BPM) con la correzione doppio/metà; 0 = non trovato. */
+    val bpm: Double get() = analysis?.takeIf { it.hasTempo }?.let { it.bpm * song.bpmFactor } ?: 0.0
+    /** Tempo che si sente (BPM) con la velocità scelta. */
+    val targetBpm: Double get() = bpm * speed
+
+    /** Velocità per sentire il brano a [v] BPM. */
+    fun chooseTargetBpm(v: Double) { if (bpm > 0) chooseSpeed(speedForBpm(v, bpm)) }
+
+    /** −/+: un BPM (o un punto percentuale se il tempo non c'è). */
+    fun stepTempo(dir: Int) {
+        if (bpm > 0) chooseTargetBpm(stepBpm(targetBpm, dir)) else chooseSpeed(roundSpeed(speed + dir * 0.01f))
+    }
+
+    /** Tempo trovato raddoppiato (2), dimezzato (0,5) o com'era (1). */
+    fun chooseBpmFactor(f: Double) { updateSong(song.copy(bpmFactor = f)); rebuildGrid() }
+
+    /** Battiti per battuta: 3 o 4. */
+    fun chooseMeter(m: Int) { updateSong(song.copy(meter = if (m == 3) 3 else 4)); rebuildGrid() }
+
+    /** Il battito più vicino alla testina diventa il primo della battuta. */
+    fun downbeatHere() {
+        val g = grid ?: return
+        updateSong(song.copy(downbeatAt = g.time(g.nearest(position))))
+        rebuildGrid()
+    }
+
+    /** Toglie le correzioni del tempo (doppio/metà, battute, battere). */
+    fun resetTempoFixes() { updateSong(song.copy(bpmFactor = 1.0, meter = 4, downbeatAt = null)); rebuildGrid() }
+
+    private fun rebuildGrid() {
+        val a = analysis
+        grid = if (a == null) null else BeatGrid.of(a, song.bpmFactor, song.meter, song.downbeatAt)
+    }
+
+    // ------------------------------------------------------------------ allenamento progressivo
+
+    fun chooseTrainer(start: Int = trainerStart, end: Int = trainerEnd, step: Int = trainerStep, every: Int = trainerEvery) {
+        trainerStart = start; trainerEnd = max(start, end); trainerStep = step; trainerEvery = every
+        prefs.edit().putInt("pl_tr_start", trainerStart).putInt("pl_tr_end", trainerEnd)
+            .putInt("pl_tr_step", trainerStep).putInt("pl_tr_every", trainerEvery).apply()
+    }
+
+    /** Parte dal loop A-B a [trainerStart] %, accende il loop e suona. */
+    fun startTrainer() {
+        if (loopA == null || loopB == null) return
+        val t = SpeedTrainer(trainerStart, trainerEnd, trainerStep, trainerEvery)
+        trainer = t
+        trainerLoops = 0
+        loopCount = -1.0
+        setSpeedInternal(t.speedPct / 100f, save = false)
+        loopOn = true
+        pushLoop()
+        goToA()
+        setPlaying(true)
+    }
+
+    fun stopTrainer() { trainer = null; trainerLoops = 0 }
+
+    // ------------------------------------------------------------------ impostazioni del brano
+
+    /** Nuovo brano o brano chiuso: via analisi, impostazioni e allenamento (l'analisi nativa la azzera il brano nuovo). */
+    private fun resetSong() {
+        analysis = null; analyzing = false; grid = null
+        song = SongPrefs(); songKey = null
+        stopTrainer()
+    }
+
+    private fun updateSong(next: SongPrefs) {
+        song = next
+        val key = songKey ?: return
+        // salvataggio raggruppato: girando una manopola non si scrive a ogni passo
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            delay(400)
+            val json = next.takeUnless { it.isDefault }?.toJson()
+            prefs.edit().apply { if (json == null) remove(key) else putString(key, json) }.apply()
+        }
+    }
 
     private fun fixOrder() {
         val a = loopA; val b = loopB
@@ -265,9 +490,23 @@ class PlayerController(
 
     // ------------------------------------------------------------------ pitch, velocità, volume
 
-    fun chooseSemitones(s: Int) { semitones = s.coerceIn(-12, 12); applyPitchSpeed() }
-    fun chooseCents(c: Int) { cents = c.coerceIn(-50, 50); applyPitchSpeed() }
-    fun chooseSpeed(v: Float) { speed = ((v * 100f).toInt() / 100f).coerceIn(0.5f, 1.5f); applyPitchSpeed() }
+    fun chooseSemitones(s: Int) { semitones = s.coerceIn(-12, 12); applyPitchSpeed(); updateSong(song.copy(semitones = semitones)) }
+    fun chooseCents(c: Int) { cents = c.coerceIn(-50, 50); applyPitchSpeed(); updateSong(song.copy(cents = cents)) }
+    /** Velocità scelta a mano: ferma l'allenamento progressivo. */
+    fun chooseSpeed(v: Float) { stopTrainer(); setSpeedInternal(v) }
+
+    /** [save] false: velocità dell'allenamento, che non diventa quella ricordata per il brano. */
+    private fun setSpeedInternal(v: Float, save: Boolean = true) {
+        speed = roundSpeed(v).coerceIn(0.5f, 1.5f)
+        applyPitchSpeed()
+        if (save) updateSong(song.copy(speed = speed))
+    }
+
+    /** Porta il brano a La 440: intonazione opposta allo scarto trovato dall'analisi. */
+    fun tuneTo440() {
+        val a = analysis?.takeIf { it.hasTuning } ?: return
+        chooseCents(-a.tuningCents.roundToInt())
+    }
     fun chooseVolume(db: Float) {
         volumeDb = db.coerceIn(-40f, 6f)
         NativeEngine.nativePlayerSetVolume(volumeDb)
@@ -279,6 +518,9 @@ class PlayerController(
         NativeEngine.nativePlayerSetSpeed(speed)
     }
 }
+
+/** Valore di [PlayerController.preroll] per «una battuta». */
+const val PREROLL_BAR = -1
 
 /** 83.4 -> "1:23.4" */
 fun formatTime(t: Double, tenths: Boolean = true): String {

@@ -176,11 +176,10 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
         }
         // tempo a sinistra in uno spazio fisso, stato a destra nello spazio che resta: il tempo che scorre non sposta lo
         // stato, e uno stato lungo non schiaccia il tempo (prima poteva mandarlo a capo e far saltare la pagina)
+        // con la sola base (nessuna take) il tempo sta già, grande, sotto la forma d'onda
+        val baseOnly = !rc.recording && (s == null || s.isEmpty) && host.player.fileName != null
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NeuText(
-                formatTime(if (!rc.recording && (s == null || s.isEmpty) && host.player.fileName != null) host.player.position else rc.position),
-                size = 13, weight = FontWeight.Medium, maxLines = 1, reserve = listOf(TIME_RESERVE),
-            )
+            if (!baseOnly) NeuText(formatTime(rc.position), size = 13, weight = FontWeight.Medium, maxLines = 1, reserve = listOf(TIME_RESERVE))
             NeuText(
                 text, Modifier.weight(1f), size = 12, maxLines = 1, textAlign = TextAlign.End,
                 color = if (rc.recording) RecRed else t.ink, alpha = if (rc.recording) 1f else 0.7f,
@@ -359,11 +358,9 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
             }
         }
     }
-    val loop: @Composable () -> Unit = {
-        if (pc.fileName != null) NeuWell(Modifier.fillMaxWidth()) { Box(Modifier.padding(14.dp)) { LoopPanel(pc) } }
-    }
-    val knobs: @Composable () -> Unit = {
-        if (pc.fileName != null) PitchSpeedKnobs(pc, if (landscape) 64.dp else 72.dp)
+    // studio sul brano: schede Tempo, Tonalità e Loop (§7z37)
+    val practice: @Composable () -> Unit = {
+        if (pc.fileName != null) PracticePanel(pc)
     }
     val options: @Composable () -> Unit = {
         NeuButton(T.s(R.string.new_label), { rc.newSession() }, Modifier.fillMaxWidth(), enabled = !rc.recording && s?.isEmpty != true)
@@ -387,7 +384,7 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
     if (landscape) {
         Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.weight(1.2f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                header(); ytVideo(); timeline(130.dp); status(); transport(); meters(); loop(); knobs(); offer()
+                header(); ytVideo(); timeline(130.dp); status(); transport(); meters(); practice(); offer()
             }
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 tracks(); videoPanel(); options(); export(); latency()
@@ -395,7 +392,7 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
         }
     } else {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            header(); ytVideo(); timeline(150.dp); status(); transport(); meters(); loop(); knobs(); offer(); tracks(); videoPanel(); options(); export(); latency()
+            header(); ytVideo(); timeline(150.dp); status(); transport(); meters(); practice(); offer(); tracks(); videoPanel(); options(); export(); latency()
         }
     }
 }
@@ -816,7 +813,7 @@ private fun ProbeDialog(rc: RecordingController, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun NameDialog(title: String, initial: String, onOk: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun NameDialog(title: String, initial: String, onOk: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
