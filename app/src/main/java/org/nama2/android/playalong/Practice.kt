@@ -125,13 +125,6 @@ class BeatGrid(val beats: DoubleArray, val meter: Int, downbeat: Int) {
         return j - Math.floorMod(j - downbeat, meter)
     }
 
-    /** [t] sul battito più vicino, se ci è entro un terzo di battito; altrimenti t. */
-    fun snap(t: Double): Double {
-        if (beats.isEmpty()) return t
-        val b = time(nearest(t))
-        return if (abs(b - t) <= period / 3) b else t
-    }
-
     /** Durata di [beatsCount] battiti a partire da t (segue il tempo del brano). */
     fun spanFrom(t: Double, beatsCount: Int): Double {
         val i = nearest(t)
@@ -217,6 +210,81 @@ object LoopMath {
 
     /** Il loop sta nel brano: niente prima di 0, niente dopo la fine, almeno 50 ms. */
     fun valid(a: Double, b: Double, total: Double): Boolean = a >= -1e-6 && b <= total + 1e-6 && b - a >= 0.05
+}
+
+/**
+ * Snap alla griglia (DECISIONI §7z44): testina, A e B si fermano solo sulle linee della nota scelta, e − + saltano da una
+ * linea all'altra. [div] 1 = la battuta intera (1/1), 2 = 1/2, 4 = 1/4 (il battito), 8 = 1/8, 16 = 1/16. Le linee ripartono
+ * da ogni battere (in 3/4 la metà cade sul primo e sul terzo battito) e fra due battiti dividono lo spazio in parti uguali,
+ * così seguono anche un tempo che si muove.
+ */
+object GridSnap {
+    /** Le note che si scelgono, come denominatori (0 = snap spento). */
+    val DIVISIONS = listOf(1, 2, 4, 8, 16)
+
+    private const val EPS = 1e-4
+
+    fun label(div: Int): String = "1/$div"
+
+    /** Passo in battiti: 1/1 = la battuta di [meter] battiti, poi 4/div (il battito è la semiminima). */
+    fun stepBeats(div: Int, meter: Int): Double = if (div <= 1) meter.toDouble() else 4.0 / div
+
+    private fun usable(g: BeatGrid): Boolean = g.beats.isNotEmpty() && g.period > 0 && g.meter > 0
+
+    /** Istante della posizione [beat] in battiti, anche fra due battiti. */
+    fun timeAtBeat(g: BeatGrid, beat: Double): Double {
+        val i = floor(beat).toInt()
+        val f = beat - i
+        val t0 = g.time(i)
+        return if (f < 1e-9) t0 else t0 + f * (g.time(i + 1) - t0)
+    }
+
+    /** Le linee della battuta di [t], di quella prima e di quella dopo, più il battere che segue: in ordine. */
+    private fun lines(g: BeatGrid, div: Int, t: Double): DoubleArray {
+        var i = g.nearest(t)
+        if (g.time(i) > t) i--
+        val d = i - Math.floorMod(i - g.downbeat, g.meter)
+        val s = stepBeats(div, g.meter)
+        val per = kotlin.math.ceil(g.meter / s - 1e-9).toInt().coerceAtLeast(1) // linee in una battuta
+        val out = DoubleArray(3 * per + 1)
+        var n = 0
+        for (bar in -1..1) {
+            val d0 = d + bar * g.meter
+            for (k in 0 until per) out[n++] = timeAtBeat(g, d0 + k * s)
+        }
+        out[n] = g.time(d + 2 * g.meter)
+        return out
+    }
+
+    /** La linea più vicina a [t]. */
+    fun nearest(g: BeatGrid, div: Int, t: Double): Double {
+        if (!usable(g)) return t
+        var best = t
+        var bd = Double.MAX_VALUE
+        for (x in lines(g, div, t)) { val d = abs(x - t); if (d < bd) { bd = d; best = x } }
+        return best
+    }
+
+    /**
+     * La prima linea dopo [t] (+). [tolerance]: mentre suona, una linea a meno di tanto si salta (ci arriverebbe da sola un
+     * attimo dopo e il tasto sembrerebbe non fare niente).
+     */
+    fun next(g: BeatGrid, div: Int, t: Double, tolerance: Double = 0.0): Double {
+        if (!usable(g)) return t
+        for (x in lines(g, div, t)) if (x > t + tolerance + EPS) return x
+        return t
+    }
+
+    /** L'ultima linea prima di [t] (−); con [tolerance], mentre suona, una linea appena passata non conta. */
+    fun previous(g: BeatGrid, div: Int, t: Double, tolerance: Double = 0.0): Double {
+        if (!usable(g)) return t
+        val l = lines(g, div, t)
+        for (k in l.indices.reversed()) if (l[k] < t - tolerance - EPS) return l[k]
+        return t
+    }
+
+    /** Tolleranza di − e + mentre suona: un po' meno di metà passo, al massimo 0,15 s. */
+    fun playingTolerance(g: BeatGrid, div: Int): Double = min(0.15, 0.4 * stepBeats(div, g.meter) * g.period)
 }
 
 /** Allenamento progressivo: la velocità parte da [startPct] e sale di [stepPct] ogni [every] giri del loop fino a [endPct]. */

@@ -23,6 +23,7 @@
 
 #include <oboe/Oboe.h>
 
+#include "LoopStation.h"
 #include "Metronome.h"
 #include "EffectChain.h"
 #include "Params.h"
@@ -248,6 +249,12 @@ public:
     /// prende il suo posto alla fine del giro). tailFrames = ritardo della chitarra da registrare dopo B.
     std::string recStartLoop(const std::string& diPath, const std::string& wetPath, const std::string& basePath, int source,
                              int64_t passFrames, int64_t tailFrames, bool continuous);
+    // ---- loop station (§7z43) ----
+    engine::LoopStation& loopStation() noexcept { return mStation; }
+    /// Clic della loop station: volume, suono e accento del metronomo dell'app.
+    void setLoopClick(float volume, int sound, bool accent) noexcept { mLoopMetro.set(true, 120.0, 4, accent, volume, sound, true); }
+    bool running() const noexcept { return mRunning.load(); }
+
     /// Metronomo (§7z39): acceso, tempo libero, battiti per battuta, accento, volume 0..1, suono, sui battiti del lettore.
     void setMetronome(bool on, double bpm, int meter, bool accent, float volume, int sound, bool follow) noexcept {
         mMetro.set(on, bpm, meter, accent, volume, sound, follow);
@@ -297,7 +304,7 @@ private:
     void forwardUsbLog();             // registro del driver USB nel registro del motore (thread di controllo)
     void onUsbAudio(const float* in, int inCh, float* out, int outCh, int frames) noexcept; // thread USB
     /// Thread USB: il driver può togliere l'audio per qualche decina di ms (riallineare la scheda)? Non mentre si registra.
-    bool usbMayInterrupt() const noexcept { return !mRecorder.armed() && !mProbe.active(); }
+    bool usbMayInterrupt() const noexcept { return !mRecorder.armed() && !mStation.capturing() && !mProbe.active(); }
     void processMono(int32_t n) noexcept; // thread audio: la chitarra in mMono attraverso la catena, in mLeft/mRight
     void maintenance(oboe::AudioStream* out, oboe::AudioStream* in) noexcept; // thread audio, ogni 16 callback
     bool setOutputBursts(oboe::AudioStream* out, int32_t bursts) noexcept;     // thread audio
@@ -353,6 +360,8 @@ private:
     rec::Recorder mRecorder;
     rec::SessionPlayer mSession;
     engine::Metronome mMetro;
+    engine::LoopStation mStation;   // loop station (§7z43): il loop in uscita, sopra la chitarra
+    engine::Metronome mLoopMetro;   // il suo clic: segue la griglia del loop (il metronomo dell'app intanto tace)
     std::atomic<bool> mRecMetroValid{false};
     std::atomic<double> mRecMetroNext{0.0};
     std::atomic<int64_t> mRecMetroBeat{0};
@@ -377,6 +386,7 @@ private:
     // Buffer pre-allocati per la callback
     std::vector<float> mInInterleaved, mMono, mLeft, mRight;
     std::vector<float> mSessL, mSessR, mReampDi, mDiRec, mWetL, mWetR, mBaseL, mBaseR; // registrazione e sessione
+    std::vector<float> mLoopL, mLoopR; // uscita della loop station
     int32_t mMaxFrames = 0;
     int32_t mInChannels = 1, mOutChannels = 2, mInputChannel = 0;
     int32_t mInputBurst = 0;

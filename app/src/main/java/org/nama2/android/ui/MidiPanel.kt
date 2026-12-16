@@ -92,6 +92,7 @@ private fun outcomeText(o: MidiOutcome?): String = when (o) {
     is MidiOutcome.Slot -> " → " + if (o.scene) T.s(R.string.scene_0, o.index + 1) else T.s(R.string.midi_global_preset_0, o.index + 1)
     MidiOutcome.ProgramOff -> " → " + T.s(R.string.midi_outcome_pc_off)
     MidiOutcome.Unassigned -> " → " + T.s(R.string.midi_outcome_unassigned)
+    is MidiOutcome.LoopSwitch -> " → " + T.s(if (o.stop) R.string.loop_stop_switch_outcome else R.string.loop_switch_outcome)
 }
 
 @Composable
@@ -237,6 +238,10 @@ private fun LearnDialog(host: PlayerHost, onDismiss: () -> Unit) {
                     }
                     // il tasto fa da footswitch del Pad: il comportamento lo decide il modo del Pad, non l'assegnazione
                     MidiActionKind.PAD_FREEZE -> NeuText(T.s(R.string.midi_pad_freeze_hint), size = 11, alpha = 0.6f)
+                    // loop station (§7z43): i tocchi del tasto li decide la loop station
+                    MidiActionKind.LOOP_STATION -> NeuText(T.s(R.string.midi_loop_station_hint), size = 11, alpha = 0.6f)
+                    // looper a 1 switch (§7z47): non apre la pagina, ne usa le impostazioni salvate
+                    MidiActionKind.LOOP_ONE -> NeuText(T.s(R.string.midi_loop_one_hint), size = 11, alpha = 0.6f)
                     MidiActionKind.DELAY_HOLD -> {
                         NeuSubTitle(T.s(R.string.hold_behavior))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -216,6 +216,26 @@ object NativeEngine {
      * 2 charleston), [follow] = sui battiti del brano o della sessione che suonano.
      */
     external fun nativeMetronome(on: Boolean, bpm: Double, meter: Int, accent: Boolean, volume: Float, sound: Int, follow: Boolean)
+
+    // ---- loop station (§7z43) ----
+    /** Pagina della loop station aperta: la storia dell'ingresso gira e i primi 10 s del giro sono pronti. */
+    external fun nativeLoopStationOpen(open: Boolean)
+    /**
+     * Impostazioni: [mode] 0 overdub, 1 un giro, 2 sostituisci; metronomo, BPM, battiti per battuta, battuta di conteggio,
+     * clic anche sul loop, latenza andata e ritorno (frame), volume del loop; clic con volume, suono e accento del metronomo.
+     */
+    external fun nativeLoopStationSettings(
+        mode: Int, metronome: Boolean, bpm: Double, meter: Int, countIn: Boolean, clickOnLoop: Boolean, latency: Long, level: Float,
+        clickVolume: Float, clickSound: Int, clickAccent: Boolean,
+    )
+    /** Comando [LoopCmd] con l'istante dell'evento ([System.nanoTime], 0 = adesso). */
+    external fun nativeLoopStationCommand(cmd: Int, eventNanos: Long)
+    /** Stato: indici in [LoopStat]. */
+    external fun nativeLoopStationState(out: DoubleArray)
+    /** Il loop come si sente in un WAV float stereo; "" se salvato. */
+    external fun nativeLoopStationSave(path: String): String
+    /** Pagina chiusa e loop vuoto: libera la memoria. */
+    external fun nativeLoopStationRelease()
     /** Il metronomo libero alla partenza dell'ultima registrazione libera: valido, prossimo battito (frame), numero, periodo, battiti per battuta. */
     external fun nativeRecMetronome(out: DoubleArray)
     /** Battiti del brano nel Player (secondi del brano) per il metronomo; vuoto = nessuno. */
@@ -262,6 +282,43 @@ object RecStat {
     const val HANDOFF = 15
     const val BASE_FRAMES = 16
     const val COUNT = 17
+}
+
+/** Indici di [NativeEngine.nativeLoopStationState] (vedi LoopStationStateIndex in engine/LoopStation.h). */
+object LoopStat {
+    const val STATE = 0
+    const val LENGTH = 1
+    const val POSITION = 2
+    const val RATE = 3
+    const val LAYERS = 4
+    const val UNDO = 5
+    const val RECORDING = 6
+    const val COUNT_IN = 7
+    const val CLOSING = 8
+    const val BARS = 9
+    const val BPM = 10
+    const val METER = 11
+    const val BEAT = 12
+    const val MEMORY_MB = 13
+    const val FLAGS = 14
+    const val IN_PEAK = 15
+    const val OUT_PEAK = 16
+    const val MAX_FRAMES = 17
+    const val LAYER_FRAMES = 18
+    const val CLICKING = 19
+    const val COUNT = 20
+}
+
+/** Comandi della loop station: DEVONO coincidere con engine::LoopStation::Cmd. */
+object LoopCmd {
+    const val REC_PLAY = 1
+    const val STOP = 2
+    const val CLEAR = 3
+    const val UNDO = 4
+    const val UNDO_HOLD = 5
+    const val FINISH = 6
+    /** Looper a 1 switch, doppio tocco (§7z47): scarta l'overdub aperto dal primo tocco, poi ferma. */
+    const val STOP_DISCARD = 7
 }
 
 /** Indici di [NativeEngine.nativeSessionGetState] (vedi SessionStateIndex in rec/SessionPlayer.h). */

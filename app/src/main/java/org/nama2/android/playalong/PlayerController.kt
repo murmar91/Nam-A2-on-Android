@@ -72,8 +72,11 @@ class PlayerController(
     var cents by mutableIntStateOf(0); private set
     var speed by mutableFloatStateOf(1f); private set
     var volumeDb by mutableFloatStateOf(prefs.getFloat("pl_volume", -6f)); private set
-    /** A e B (anche trascinati) si agganciano al battito più vicino, se c'è la griglia. */
-    var snap by mutableStateOf(prefs.getBoolean("pl_snap", true)); private set
+    /**
+     * Snap alla griglia (§7z44): 0 = spento, altrimenti la nota (1 = la battuta, 2, 4, 8, 16). Testina, A e B si fermano solo
+     * sulle sue linee e − + saltano da una linea all'altra; vale anche per la sessione di Studio. Serve il tempo del brano.
+     */
+    var snapDiv by mutableIntStateOf(prefs.getInt("pl_snap_div", 0).takeIf { it in GridSnap.DIVISIONS } ?: 0); private set
 
     // ----- analisi del brano: tempo, battiti, tonalità, accordatura (DECISIONI §7z37) -----
     var analysis by mutableStateOf<TrackAnalysis?>(null); private set
@@ -280,14 +283,28 @@ class PlayerController(
         NativeEngine.nativePlayerSeek(t)
     }
 
-    fun skip(direction: Int) = seek(position + direction * skipStep)
+    /** − e +: con lo snap di linea in linea della griglia, altrimenti dei secondi scelti. */
+    fun skip(direction: Int) {
+        val g = grid
+        if (snapDiv > 0 && g != null) {
+            val tol = if (playingNative) GridSnap.playingTolerance(g, snapDiv) else 0.0
+            seek(if (direction < 0) GridSnap.previous(g, snapDiv, position, tol) else GridSnap.next(g, snapDiv, position, tol))
+        } else seek(position + direction * skipStep)
+    }
 
     fun chooseSkipStep(s: Int) { skipStep = s; prefs.edit().putInt("pl_skip", s).apply() }
     fun choosePreroll(s: Int) { preroll = s; prefs.edit().putInt("pl_preroll", s).apply() }
 
     // ------------------------------------------------------------------ loop A-B
 
-    private fun snapped(t: Double): Double = if (snap) grid?.snap(t) ?: t else t
+    /** [t] sulla linea più vicina della griglia, se lo snap è acceso e c'è il tempo. */
+    fun snapped(t: Double): Double {
+        val g = grid
+        return if (snapDiv > 0 && g != null) GridSnap.nearest(g, snapDiv, t) else t
+    }
+
+    /** La testina portata col dito (tocco, trascinamento, «Vai qui»): con lo snap si ferma sulle linee. */
+    fun seekSnapped(t: Double) = seek(snapped(t))
 
     fun markA() { loopA = snapped(position).coerceIn(0.0, totalDuration); fixOrder(); pushLoop() }
     fun markB() { loopB = snapped(position).coerceIn(0.0, totalDuration); fixOrder(); if (loopA != null) loopOn = true; pushLoop() }
@@ -296,7 +313,10 @@ class PlayerController(
     fun setA(t: Double, exact: Boolean = false) { loopA = (if (exact) t else snapped(t)).coerceIn(0.0, totalDuration); fixOrder(); pushLoop() }
     fun setB(t: Double, exact: Boolean = false) { loopB = (if (exact) t else snapped(t)).coerceIn(0.0, totalDuration); fixOrder(); pushLoop() }
 
-    fun chooseSnap(on: Boolean) { snap = on; prefs.edit().putBoolean("pl_snap", on).apply() }
+    fun chooseSnapDiv(div: Int) {
+        snapDiv = if (div in GridSnap.DIVISIONS) div else 0
+        prefs.edit().putInt("pl_snap_div", snapDiv).remove("pl_snap").apply()
+    }
 
     /** Loop di [bars] battute dalla battuta di A (o di dove si è), acceso. */
     fun loopBars(bars: Int) {
@@ -328,7 +348,7 @@ class PlayerController(
         if (!loopOn) stopTrainer()
     }
 
-    /** Ritocco fine dei marker (per esempio ±0,05 s): senza aggancio ai battiti. */
+    /** Ritocco fine dei marker (per esempio ±0,05 s): senza snap. */
     fun nudgeA(dt: Double) { loopA?.let { setA(it + dt, exact = true) } }
     fun nudgeB(dt: Double) { loopB?.let { setB(it + dt, exact = true) } }
 

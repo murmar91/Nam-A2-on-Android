@@ -174,8 +174,10 @@ if "kTfDiagBase = kTfCount" not in tuner_h or "kNumTunerFields = kTfDiagBase + k
 # ---- registrazione ----
 rec_h = (root / "app/src/main/cpp/rec/Recorder.h").read_text()
 ses_h = (root / "app/src/main/cpp/rec/SessionPlayer.h").read_text()
+ls_h = (root / "app/src/main/cpp/engine/LoopStation.h").read_text()
 for src, enum, last, obj, prefix in [(rec_h, "RecorderStateIndex", "kNumRecorderState", "RecStat", 3),
-                                     (ses_h, "SessionStateIndex", "kNumSessionState", "SessionStat", 3)]:
+                                     (ses_h, "SessionStateIndex", "kNumSessionState", "SessionStat", 3),
+                                     (ls_h, "LoopStationStateIndex", "kNumLoopStationState", "LoopStat", 3)]:
     names = enum_names(src, enum, last)
     ko = kt_object(obj)
     if ko.get("COUNT") != len(names):
@@ -184,6 +186,17 @@ for src, enum, last, obj, prefix in [(rec_h, "RecorderStateIndex", "kNumRecorder
         kn = camel_to_upper("k" + n[prefix:])  # kRsStartFrame -> START_FRAME
         if ko.get(kn) != i:
             errors.append(f"{n} (indice {i}) -> Kotlin {obj}.{kn} = {ko.get(kn)}")
+
+# comandi della loop station (LoopStation::Cmd <-> LoopCmd): un numero sbagliato fa un'altra cosa
+ls_cmd = re.search(r"enum Cmd : int \{(.*?)\};", ls_h, re.S).group(1)
+ls_cpp = dict((n, int(v)) for n, v in re.findall(r"\b(kCmd\w+) = (\d+)", ls_cmd))
+ls_kt = kt_object("LoopCmd")
+if len(ls_cpp) != len(ls_kt):
+    errors.append(f"comandi della loop station: C++ {sorted(ls_cpp)} / LoopCmd {sorted(ls_kt)}")
+for kn, v in ls_kt.items():
+    cn = "kCmd" + "".join(w.capitalize() for w in kn.split("_"))  # REC_PLAY -> kCmdRecPlay
+    if ls_cpp.get(cn) != v:
+        errors.append(f"LoopCmd.{kn} = {v} / LoopStation.h {cn} = {ls_cpp.get(cn)}")
 
 if errors:
     print("ERRORE parametri non allineati:\n  " + "\n  ".join(errors))

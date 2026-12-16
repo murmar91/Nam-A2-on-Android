@@ -349,6 +349,16 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         override fun tapTempoAt(inst: Int) = asMidi { this@MainActivity.tapTempoAt(inst) }
         override fun toggleRotarySpeedAt(inst: Int) = asMidi { this@MainActivity.toggleRotarySpeedAt(inst) }
         override fun setRotaryFastAt(inst: Int, fast: Boolean) = asMidi { this@MainActivity.setRotaryFastAt(inst, fast) }
+        // loop station (§7z43): l'istante d'arrivo del messaggio misura il giro, non il thread principale
+        override fun loopKeyPress(nowMs: Long, hasRelease: Boolean) = asMidi { loopStation.midiLoopPress(nowMs, hasRelease, midi.eventNanos) }
+        override fun loopKeyRelease(nowMs: Long) = asMidi { loopStation.midiLoopRelease(nowMs) }
+        override fun loopRecPress(nowMs: Long, hasRelease: Boolean) = asMidi { loopStation.midiRecPress(nowMs, hasRelease, midi.eventNanos) }
+        override fun loopRecRelease(nowMs: Long) = asMidi { loopStation.midiRecRelease(nowMs) }
+        // §7z47: switch di STOP della pagina e looper a 1 switch (senza pagina)
+        override fun loopStopPress(nowMs: Long, hasRelease: Boolean) = asMidi { loopStation.midiStopPress(nowMs, hasRelease, midi.eventNanos) }
+        override fun loopStopRelease(nowMs: Long) = asMidi { loopStation.midiStopRelease(nowMs) }
+        override fun loopOnePress(nowMs: Long, hasRelease: Boolean) = asMidi { loopStation.midiOnePress(nowMs, hasRelease, midi.eventNanos) }
+        override fun loopOneRelease(nowMs: Long) = asMidi { loopStation.midiOneRelease(nowMs) }
     }
 
     override val player: PlayerController by lazy {
@@ -358,6 +368,25 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             isEngineRunning = { running },
             onMessage = { message = it },
         )
+    }
+
+    /** Loop station (§7z43): il loop è nel motore; qui impostazioni, tasti MIDI e pagina. */
+    override val loopStation: org.nama2.android.loop.LoopStation by lazy {
+        org.nama2.android.loop.LoopStation(
+            prefs, recorder, holdMs = { midi.holdMs }, engineRunning = { running },
+            ensureEngine = { if (!running && !busy) startEngine() }, message = { message = it },
+            pedalKeys = { perf.keys },
+            // i tasti LOOP e del looper a 1 switch (§7z47): mai REC/PLAY né STOP
+            loopTriggers = {
+                (midi.mapper.mappings + perf.modes.flatMap { it.mappings })
+                    .filter { it.action == org.nama2.android.midi.MidiActionKind.LOOP_STATION || it.action == org.nama2.android.midi.MidiActionKind.LOOP_ONE }
+                    .map { it.trigger }
+            },
+            onOpenChange = { midi.loopStationOpenChanged(it) },
+        ).also { ls ->
+            midi.loopRecSwitch = { if (ls.isOpen) ls.recSwitch() else null }
+            midi.loopStopSwitch = { if (ls.isOpen) ls.stopSwitch() else null }
+        }
     }
 
     /** Pagina Rec: sessioni, take, ri-amplificazione, esportazione. */

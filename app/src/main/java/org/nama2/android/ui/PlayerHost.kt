@@ -59,6 +59,8 @@ interface PlayerHost {
     val player: PlayerController
     /** Registrazione (pagina Rec e tasto Rec del Player). */
     val recorder: org.nama2.android.rec.RecordingController
+    /** Loop station (§7z43): pagina sopra le altre, tasti MIDI LOOP e REC/PLAY. */
+    val loopStation: org.nama2.android.loop.LoopStation
     val tuner: TunerController
     /** Accordatore aperto (anche da un tasto MIDI). */
     var tunerOpen: Boolean

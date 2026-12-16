@@ -1,6 +1,7 @@
 package org.nama2.android
 
 import org.nama2.android.playalong.BeatGrid
+import org.nama2.android.playalong.GridSnap
 import org.nama2.android.playalong.LoopMath
 import org.nama2.android.playalong.MusicKeys
 import org.nama2.android.playalong.SavedLoop
@@ -54,7 +55,7 @@ class PracticeTest {
         assertEquals(442.0, MusicKeys.referenceHz(7.85), 0.01)
     }
 
-    @Test fun gridBeatsBarsAndSnap() {
+    @Test fun gridBeatsAndBars() {
         val g = BeatGrid.of(analysis(), 1.0, 4, null)!!
         assertEquals(0.5, g.period, 1e-9)
         assertEquals(120.0, g.bpm, 1e-9)
@@ -63,13 +64,56 @@ class PracticeTest {
         assertEquals(0.0, g.time(-1), 1e-9)
         assertEquals(20.5, g.time(40), 1e-9)
         assertEquals(6, g.nearest(3.26))
-        assertEquals(3.26, g.snap(3.26), 1e-9) // a metà strada: resta dov'è
-        assertEquals(3.5, g.snap(3.4), 1e-9)
         assertEquals(-2, g.nearest(-0.6))
         assertEquals(5, g.barStart(3.3))   // battuta che inizia a 3,0 s
         assertEquals(5, g.barStart(2.9))   // un quarto di battito prima del battere: già la sua
         assertEquals(1, g.barStart(2.6))
         assertEquals(4.0, g.spanFrom(3.0, 8), 1e-9)
+    }
+
+    /** Snap alla griglia (§7z44): 120 BPM, battere a 1,0 s, battute da 2 s. */
+    @Test fun gridSnapToNoteValues() {
+        val g = BeatGrid.of(analysis(), 1.0, 4, null)!!
+        // 1/1 = la battuta
+        assertEquals(3.0, GridSnap.nearest(g, 1, 3.9), 1e-9)
+        assertEquals(5.0, GridSnap.nearest(g, 1, 4.1), 1e-9)
+        assertEquals(5.0, GridSnap.next(g, 1, 3.0), 1e-9)
+        assertEquals(1.0, GridSnap.previous(g, 1, 3.0), 1e-9)
+        assertEquals(3.0, GridSnap.previous(g, 1, 3.2), 1e-9)
+        // 1/2: ogni due battiti
+        assertEquals(2.0, GridSnap.nearest(g, 2, 2.4), 1e-9)
+        assertEquals(3.0, GridSnap.next(g, 2, 2.0), 1e-9)
+        // 1/4 = il battito, sempre agganciato (anche a metà strada)
+        assertEquals(3.5, GridSnap.nearest(g, 4, 3.26), 1e-9)
+        assertEquals(3.0, GridSnap.nearest(g, 4, 3.24), 1e-9)
+        // 1/8 e 1/16
+        assertEquals(3.0, GridSnap.nearest(g, 8, 3.1), 1e-9)
+        assertEquals(3.25, GridSnap.nearest(g, 8, 3.2), 1e-9)
+        assertEquals(3.125, GridSnap.nearest(g, 16, 3.07), 1e-9)
+        assertEquals(3.375, GridSnap.next(g, 16, 3.25), 1e-9)
+        assertEquals(3.125, GridSnap.previous(g, 16, 3.25), 1e-9)
+        // prima del primo battito la griglia continua all'indietro
+        assertEquals(0.0, GridSnap.nearest(g, 4, 0.2), 1e-9)
+        assertEquals(1.0, GridSnap.next(g, 1, 0.2), 1e-9)
+        // mentre suona: la linea appena passata o quella a un passo non contano
+        assertEquals(3.0, GridSnap.next(g, 4, 2.98), 1e-9)
+        assertEquals(3.5, GridSnap.next(g, 4, 2.98, 0.15), 1e-9)
+        assertEquals(3.0, GridSnap.previous(g, 4, 3.2), 1e-9)
+        assertEquals(2.5, GridSnap.previous(g, 4, 3.05, 0.15), 1e-9)
+        assertEquals(0.15, GridSnap.playingTolerance(g, 1), 1e-9)
+        assertEquals(0.05, GridSnap.playingTolerance(g, 16), 1e-9)
+        // 3/4: battuta di 3 battiti dal battito 2 (1,5 s); la metà cade sul primo e sul terzo battito
+        val three = BeatGrid.of(analysis(), 1.0, 3, null)!!
+        assertEquals(3.0, GridSnap.next(three, 2, 2.5), 1e-9)
+        assertEquals(2.5, GridSnap.previous(three, 2, 3.0), 1e-9)
+        assertEquals(4.0, GridSnap.next(three, 2, 3.0), 1e-9)
+        assertEquals(3.0, GridSnap.nearest(three, 1, 3.6), 1e-9)
+        // tempo che si muove: le linee dividono lo spazio fra due battiti
+        val loose = BeatGrid(doubleArrayOf(0.0, 0.5, 1.0, 1.6, 2.2, 2.8, 3.4), 4, 0)
+        assertEquals(1.3, GridSnap.nearest(loose, 8, 1.28), 1e-9)
+        assertEquals(1.6, GridSnap.next(loose, 4, 1.3), 1e-9)
+        assertEquals(2.2, GridSnap.nearest(loose, 1, 2.0), 1e-9)
+        assertEquals("1/16", GridSnap.label(16))
     }
 
     @Test fun gridCorrections() {

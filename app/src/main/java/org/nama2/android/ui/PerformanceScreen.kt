@@ -482,6 +482,11 @@ private fun isLit(host: PlayerHost, m: MidiMapping?): Boolean {
         MidiActionKind.ROTARY_SPEED, MidiActionKind.ROTARY_HOLD ->
             host.params[Param.fx(Param.ROTARY_SPEED, if (m.target == Block.secondOf(Block.ROTARY)) 1 else 0)].roundToInt() == 2
         MidiActionKind.PAD_FREEZE -> padSounding(if (m.target == Block.secondOf(Block.PAD)) InstanceHost(host, 1) else host)
+        // loop station: LOOP acceso con la pagina aperta; il looper a 1 switch (§7z47) mentre registra o suona
+        MidiActionKind.LOOP_STATION -> host.loopStation.isOpen
+        MidiActionKind.LOOP_ONE -> host.loopStation.state.let {
+            it == org.nama2.android.loop.LoopStation.COUNT_IN || it == org.nama2.android.loop.LoopStation.REC || it == org.nama2.android.loop.LoopStation.PLAY
+        }
         else -> false
     }
 }
@@ -501,6 +506,8 @@ private fun perfActionLabelBase(host: PlayerHost, m: MidiMapping): String = when
     MidiActionKind.PRESET_PREV -> T.s(R.string.perf_preset_minus)
     MidiActionKind.ROTARY_HOLD -> T.s(R.string.perf_leslie_fast)
     MidiActionKind.DELAY_HOLD -> T.s(R.string.perf_dly_hold_0, holdModeShort(m.holdMode))
+    MidiActionKind.LOOP_STATION -> "LOOP"
+    MidiActionKind.LOOP_ONE -> "LOOPER"
     else -> m.action.label
 }
 
@@ -693,6 +700,11 @@ private fun perfChoices(host: PlayerHost, gesture: PerfGesture, key: PedalKey): 
         // il footswitch FREEZE del Pad: pressione, tenuta e doppio tocco seguono il modo del Pad
         out.add(PerfChoice("Pad" + Blocks.suffix(Block.PAD, host.topology), MidiActionKind.PAD_FREEZE.label, MidiActionKind.PAD_FREEZE))
         if (pad2 in pedals) out.add(PerfChoice("Pad" + Blocks.suffix(pad2, host.topology), MidiActionKind.PAD_FREEZE.label, MidiActionKind.PAD_FREEZE, pad2))
+        // loop station (§7z43): il tasto LOOP, con tocchi e tenute suoi (anche senza rilascio, con meno gesti). Lo switch di
+        // REC/PLAY non si assegna qui: si sceglie nella loop station e fa REC/PLAY solo mentre è aperta
+        out.add(PerfChoice(T.s(R.string.loop_station), "LOOP", MidiActionKind.LOOP_STATION))
+        // looper a 1 switch (§7z47): lavora senza aprire la loop station, così gli altri tasti restano quello che sono
+        out.add(PerfChoice(T.s(R.string.midi_loop_one), "LOOPER", MidiActionKind.LOOP_ONE))
         return out
     }
     val scenes = T.s(R.string.perf_group_scenes)
@@ -766,7 +778,7 @@ private fun ActionPickerDialog(host: PlayerHost, key: Int, gesture: PerfGesture,
                         }
                     }
                 }
-                if (gesture == PerfGesture.OWN) NeuText(T.s(R.string.perf_own_hint), size = 12, alpha = 0.7f, maxLines = 4)
+                if (gesture == PerfGesture.OWN) NeuText(T.s(R.string.perf_own_hint), size = 12, alpha = 0.7f, maxLines = 7)
                 else NeuText(T.s(R.string.perf_tap_mode_hint), size = 12, alpha = 0.7f, maxLines = 3)
             }
         },

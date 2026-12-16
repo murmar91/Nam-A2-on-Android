@@ -65,6 +65,7 @@ import android.widget.VideoView
 import org.nama2.android.rec.VideoQuality
 import org.nama2.android.rec.VideoTurn
 import org.nama2.android.rec.VideoRecorder
+import org.nama2.android.playalong.GridSnap
 import org.nama2.android.playalong.formatTime
 import org.nama2.android.playalong.PlayerLoop
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -193,6 +194,8 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
             }
             NeuButton(T.s(R.string.load), { showLoad = true }, enabled = !rc.recording)
             NeuButton(T.s(R.string.sessions), { showSessions = true }, enabled = !rc.recording)
+            // loop station (§7z43): si apre anche da qui, oltre che dal tasto LOOP
+            NeuIconButton(NavKind.LOOP, { host.loopStation.open() }, size = 44.dp, description = T.s(R.string.loop_station))
         }
     }
     val status: @Composable () -> Unit = {
@@ -234,10 +237,13 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
             // senza take registrate trasporto e salti agiscono sulla base caricata (come nel vecchio Player)
             val playing = if (sessionMode) rc.playing && !rc.recording else pc.playing && !rc.recording
             // − ■ Rec Play + (§7z42): solo − e + (i secondi del salto non ci stavano e finivano in puntini), il salto lo dice
-            // TalkBack; il quadrato (ricomincia) fra − e Rec
+            // TalkBack; il quadrato (ricomincia) fra − e Rec. Con lo snap acceso (§7z44) − e + vanno di linea in linea
+            val snapName = if (pc.snapDiv > 0 && (if (sessionMode) rc.sessionGrid else pc.grid) != null) GridSnap.label(pc.snapDiv) else null
             NeuButton(
-                "\u2212", { if (sessionMode) rc.skip(-pc.skipStep.toDouble()) else pc.skip(-1) },
-                Modifier.width(if (compact) 56.dp else 64.dp).semantics { contentDescription = T.s(R.string.skip_back_0_s, pc.skipStep) },
+                "\u2212", { if (sessionMode) rc.sessionLoop.skip(-1) else pc.skip(-1) },
+                Modifier.width(if (compact) 56.dp else 64.dp).semantics {
+                    contentDescription = snapName?.let { T.s(R.string.skip_back_grid_0, it) } ?: T.s(R.string.skip_back_0_s, pc.skipStep)
+                },
                 enabled = canMove, textSize = 22, height = if (compact) 40.dp else 44.dp,
             )
             NeuIconButton(
@@ -255,8 +261,10 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
                 enabled = !rc.recording && (if (sessionMode) host.running else hasBase),
             )
             NeuButton(
-                "+", { if (sessionMode) rc.skip(pc.skipStep.toDouble()) else pc.skip(1) },
-                Modifier.width(if (compact) 56.dp else 64.dp).semantics { contentDescription = T.s(R.string.skip_forward_0_s, pc.skipStep) },
+                "+", { if (sessionMode) rc.sessionLoop.skip(1) else pc.skip(1) },
+                Modifier.width(if (compact) 56.dp else 64.dp).semantics {
+                    contentDescription = snapName?.let { T.s(R.string.skip_forward_grid_0, it) } ?: T.s(R.string.skip_forward_0_s, pc.skipStep)
+                },
                 enabled = canMove, textSize = 22, height = if (compact) 40.dp else 44.dp,
             )
         }
@@ -487,7 +495,10 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
             val fs = LocalDensity.current.fontScale.coerceAtLeast(1f)
             // su un telefono stretto (o coi caratteri grandi) la seconda riga della barra va a capo: 40 dp in più
             val wraps = maxWidth < 360.dp || fs > 1.05f
-            val fixedBase = ((if (!hasLoopBar) 220 else if (!loopShown) 184 else if (wraps) 352 else 312) * fs).dp
+            // con il tempo del brano o della sessione la barra ha anche la riga dello snap (§7z44): 40 dp
+            val snapRow = (if (sessionView) rc.sessionGrid else pc.grid) != null
+            val loopRows = (if (wraps) 352 else 312) + (if (snapRow) 40 else 0)
+            val fixedBase = ((if (!hasLoopBar) 220 else if (!loopShown) 184 else loopRows) * fs).dp
             val wave = (maxHeight - fixedBase - 180.dp).coerceIn(100.dp, 150.dp)
             val fixed = maxHeight - fixedBase - wave >= 140.dp
             if (fixed) {
@@ -557,7 +568,7 @@ private fun Timeline(
                     if (recRef) return@detectTapGestures
                     val (a, b) = winRef
                     if (b - a < totalRef - 0.001 && freeRef == null) onFreeRef(a) // ingrandita: la vista resta dov'è
-                    rc.seek(a + (b - a) * (o.x / size.width).coerceIn(0f, 1f))
+                    lc.seekSnapped(a + (b - a) * (o.x / size.width).coerceIn(0f, 1f)) // con lo snap sulle linee (§7z44)
                 }
             }
             .pointerInput(Unit) {
@@ -587,7 +598,7 @@ private fun Timeline(
                         when (dragging) {
                             1 -> lc.setA(timeAt(c.position.x))
                             2 -> lc.setB(timeAt(c.position.x))
-                            3 -> rc.seek(timeAt(c.position.x))
+                            3 -> lc.seekSnapped(timeAt(c.position.x))
                             4 -> {
                                 val (a, b) = winRef
                                 val vis = b - a

@@ -55,7 +55,7 @@ object Backup {
         // pedaliera della vista Performance (2/12): tasti, modalità, assegnazioni
         "perf_setup" to Type.STRING,
         "display_style" to Type.INT, "tuner_a4" to Type.FLOAT, "tuner_mute" to Type.BOOL,
-        "pl_skip" to Type.INT, "pl_preroll" to Type.INT, "pl_volume" to Type.FLOAT,
+        "pl_skip" to Type.INT, "pl_preroll" to Type.INT, "pl_volume" to Type.FLOAT, "pl_snap_div" to Type.INT,
         "model_uri_0" to Type.URI, "model_uri_1" to Type.URI,
         "ir_uri_0" to Type.URI, "ir_uri_1" to Type.URI, "ir_uri_2" to Type.URI, "ir_uri_3" to Type.URI,
     )

@@ -912,7 +912,7 @@
     <string name="perf_dly_hold_0">DLY hold · %1$s</string>
     <string name="perf_leslie_fast">Leslie fast</string>
     <string name="perf_own_excludes">Un\'azione da tasto dedicato prende il posto di breve, lunga e molto lunga su questo tasto.</string>
-    <string name="perf_own_hint">Il tasto fa solo questo. Acceso finché premuto: il pedale (o il Leslie veloce) resta acceso solo finché tieni il tasto. DLY hold: Auto = tocco resta, tenuto = solo finché tieni; Momentaneo = finché tieni; Fisso = ogni pressione accende o spegne. SUSTAIN del Pad: pressione, tenuta e doppio tocco seguono il modo del Pad.</string>
+    <string name="perf_own_hint">Il tasto fa solo questo. Acceso finché premuto: il pedale (o il Leslie veloce) resta acceso solo finché tieni il tasto. DLY hold: Auto = tocco resta, tenuto = solo finché tieni; Momentaneo = finché tieni; Fisso = ogni pressione accende o spegne. SUSTAIN del Pad: pressione, tenuta e doppio tocco seguono il modo del Pad. Loop station: LOOP la apre (tocco stop, doppio tocco cancella, tenuto esci); lo switch di REC/PLAY si sceglie nella loop station.</string>
     <string name="perf_touch_to_edit">Tocca un tasto per scegliere che cosa fa in questa modalità.</string>
     <string name="perf_very_long_0">Molto lunga: %1$s</string>
     <string name="perf_very_long_time">Assegnazione con pressione molto prolungata</string>
@@ -996,7 +996,6 @@
     <string name="track_tuning">Brano accordato %1$s (La = %2$s Hz)</string>
     <string name="tune_to_440">Porta a 440</string>
     <string name="tuning_not_found">Accordatura del brano non rilevata</string>
-    <string name="snap_to_beats">Aggancia A e B ai battiti</string>
     <string name="one_bar">1 battuta</string>
     <string name="n_bars">%1$s battute</string>
     <string name="saved_loops">Loop salvati</string>
@@ -1084,4 +1083,80 @@
     <string name="loop_bar_overdub">Overdub</string>
     <string name="close_backing">Chiudi il brano</string>
     <string name="loop_bars_label">Bars</string>
+    <!-- §7z44 snap alla griglia, sotto Bars: «Snap» e «Off» in inglese anche in italiano, come «Bars» -->
+    <string name="loop_snap_label">Snap</string>
+    <string name="loop_snap_off">Off</string>
+    <string name="loop_snap_off_desc">Snap alla griglia spento</string>
+    <string name="loop_snap_to_0">Snap alla griglia: %1$s</string>
+    <string name="skip_back_grid_0">Indietro di %1$s sulla griglia</string>
+    <string name="skip_forward_grid_0">Avanti di %1$s sulla griglia</string>
+    <!-- §7z43 loop station -->
+    <string name="loop_station">Loop station</string>
+    <string name="loop_station_gestures">LOOP: tocco stop · doppio tocco cancella · tenuto esci</string>
+    <string name="loop_exit">Esci dalla loop station</string>
+    <string name="loop_state_rec">REC</string>
+    <string name="loop_state_overdub">Overdub</string>
+    <string name="loop_state_one_pass">Un giro</string>
+    <string name="loop_state_replace">Sostituisci</string>
+    <string name="loop_state_play">PLAY</string>
+    <string name="loop_state_stopped">STOP</string>
+    <string name="loop_state_empty">Vuoto</string>
+    <string name="loop_btn_rec">Rec</string>
+    <string name="loop_btn_cancel">Annulla</string>
+    <string name="loop_btn_play">Play</string>
+    <string name="loop_btn_stop">Stop</string>
+    <string name="loop_count_in">conteggio</string>
+    <string name="loop_one_bar">1 battuta</string>
+    <string name="loop_bars_0">%1$s battute</string>
+    <string name="loop_one_layer">1 layer</string>
+    <string name="loop_layers_0">%1$s layer</string>
+    <string name="loop_closing">chiude a fine battuta</string>
+    <string name="loop_undo">Annulla</string>
+    <string name="loop_redo">Ripristina</string>
+    <string name="loop_clear">Cancella</string>
+    <string name="loop_clear_hint">Tieni premuto per cancellare</string>
+    <string name="loop_volume">Volume</string>
+    <string name="loop_overdub_waiting">Preparo la memoria per l\'overdub…</string>
+    <string name="loop_save_session">Salva come sessione di Studio</string>
+    <string name="loop_saving">Salvataggio…</string>
+    <string name="loop_key_press_now">Premi il tasto del controller…</string>
+    <string name="loop_key_none">non assegnato</string>
+    <string name="loop_key_learn">Impara</string>
+    <string name="loop_switches">Switch</string>
+    <string name="loop_key_in_performance"> (nella Performance)</string>
+    <string name="loop_switch_default"> · predefinito</string>
+    <string name="loop_switch_keys">Switch della pedaliera</string>
+    <string name="loop_switches_no_pedalboard">Pedaliera non configurata: premi Impara e poi lo switch.</string>
+    <string name="loop_switch_outcome">Loop station · REC/PLAY</string>
+    <string name="loop_settings">Impostazioni</string>
+    <string name="loop_free">Libero</string>
+    <string name="loop_metronome">Metronomo</string>
+    <string name="loop_count_in_bar">Una battuta di conteggio</string>
+    <string name="loop_click_on_loop">Click durante il loop</string>
+    <string name="loop_metronome_next">Questo loop è libero: il clic vale dal prossimo.</string>
+    <string name="loop_new_press">Pressione dopo il primo giro</string>
+    <string name="loop_exit_label">LOOP tenuto per uscire</string>
+    <string name="loop_exit_stop">Ferma il loop</string>
+    <string name="loop_exit_keep">Loop continuo</string>
+    <string name="loop_exit_stop_hint">Un tocco su LOOP ferma subito, alla pressione.</string>
+    <string name="loop_exit_keep_hint">Uscendo il loop continua; un tocco su LOOP ferma quando alzi il piede.</string>
+    <string name="loop_undo_hold">REC/PLAY hold 1 s cancella l\'ultimo overdub</string>
+    <string name="loop_engine_off">Audio spento: lo accendo, ripremi fra un attimo.</string>
+    <string name="loop_save_busy">Chiudi la registrazione prima di salvare il loop.</string>
+    <string name="loop_saved_0">Loop salvato come sessione «%1$s» (si apre in Studio).</string>
+    <string name="loop_save_failed_0">Loop non salvato: %1$s</string>
+    <string name="loop_max_length">Primo giro alla lunghezza massima: il loop si è chiuso e suona.</string>
+    <string name="loop_no_memory">Memoria esaurita: il loop si è chiuso dov\'era.</string>
+    <string name="loop_rate_cleared">La frequenza è cambiata: il loop della loop station è stato cancellato.</string>
+    <string name="loop_session_name_0">Loop %1$s</string>
+    <string name="loop_take_name">Loop</string>
+    <string name="midi_loop_station">Loop station · LOOP</string>
+    <string name="midi_loop_station_hint">Apre la loop station; aperta: tocco stop, doppio tocco cancella, tenuto esci. Il tasto ha la sua pressione lunga.</string>
+    <!-- §7z47 looper a 1 switch e switch di STOP -->
+    <string name="midi_loop_one">Looper 1 switch</string>
+    <string name="midi_loop_one_hint">Looper che non apre la pagina della loop station e ne usa le impostazioni: tocco rec, play, overdub; doppio tocco stop; tenuto cancella l\'ultimo overdub (a loop fermo, il loop).</string>
+    <string name="loop_stop_switch_outcome">Loop station · STOP</string>
+    <string name="loop_switch_role_0">Switch %1$s: REC/PLAY o STOP</string>
+    <string name="loop_stop_none">nessuno</string>
+    <string name="loop_stop_remove">Nessuno switch di STOP</string>
 </resources>

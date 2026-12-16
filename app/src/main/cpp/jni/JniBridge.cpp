@@ -595,6 +595,54 @@ Java_org_nama2_android_NativeEngine_nativeMetronome(JNIEnv*, jobject, jboolean o
     eng().setMetronome(on == JNI_TRUE, bpm, meter, accent == JNI_TRUE, volume, sound, follow == JNI_TRUE);
 }
 
+// ---- loop station (§7z43) ----
+
+/** Pagina della loop station aperta: la storia dell'ingresso gira e i primi 10 s del giro sono pronti. */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeLoopStationOpen(JNIEnv*, jobject, jboolean open) {
+    eng().loopStation().setOpen(open == JNI_TRUE);
+}
+
+/**
+ * Impostazioni salvate: modo (0 overdub, 1 un giro, 2 sostituisci), metronomo, BPM, battiti per battuta, battuta di
+ * conteggio, clic anche sul loop, latenza andata e ritorno (frame), volume del loop; clic: volume, suono, accento.
+ */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeLoopStationSettings(JNIEnv*, jobject, jint mode, jboolean metronome, jdouble bpm, jint meter,
+                                                             jboolean countIn, jboolean clickOnLoop, jlong latency, jfloat level,
+                                                             jfloat clickVolume, jint clickSound, jboolean clickAccent) {
+    engine::LoopStation& st = eng().loopStation();
+    st.setSettings(mode, metronome == JNI_TRUE, bpm, meter, countIn == JNI_TRUE, clickOnLoop == JNI_TRUE, latency);
+    st.setLevel(level);
+    eng().setLoopClick(clickVolume, clickSound, clickAccent == JNI_TRUE);
+}
+
+/** Un comando (LoopStation::Cmd) con l'istante dell'evento (System.nanoTime, 0 = adesso). */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeLoopStationCommand(JNIEnv*, jobject, jint cmd, jlong eventNanos) {
+    eng().loopStation().command(cmd, eventNanos);
+}
+
+/** Stato (LoopStationStateIndex) in out. */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeLoopStationState(JNIEnv* env, jobject, jdoubleArray out) {
+    double v[engine::kNumLoopStationState];
+    eng().loopStation().getState(v, engine::kNumLoopStationState);
+    putDoubles(env, out, v, engine::kNumLoopStationState);
+}
+
+/** Il loop come si sente in un WAV float stereo. "" se salvato. */
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeLoopStationSave(JNIEnv* env, jobject, jstring path) {
+    return toJ(env, eng().loopStation().save(fromJ(env, path), eng().running()));
+}
+
+/** Pagina chiusa e loop vuoto: libera la memoria. */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeLoopStationRelease(JNIEnv*, jobject) {
+    eng().loopStation().release(eng().running());
+}
+
 static std::vector<double> doublesOf(JNIEnv* env, jdoubleArray a) {
     std::vector<double> v;
     if (a == nullptr) return v;

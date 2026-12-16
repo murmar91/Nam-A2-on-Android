@@ -97,6 +97,7 @@ endif()
 
 add_library(namplayer SHARED
     engine/AudioEngine.cpp
+    engine/LoopStation.cpp
     engine/Metronome.cpp
     engine/BlackBox.cpp
     engine/DiagLog.cpp

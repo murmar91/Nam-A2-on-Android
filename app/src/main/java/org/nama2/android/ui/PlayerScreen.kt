@@ -208,7 +208,7 @@ internal fun WaveformView(
                     onTap = { o ->
                         val (a, b) = winRef
                         if (b - a < totalRef - 0.001 && freeRef == null) onFreeRef(a) // ingrandita: la vista resta dov'è
-                        pcRef.seek(timeAt(o.x))
+                        pcRef.seekSnapped(timeAt(o.x)) // con lo snap sulle linee della griglia (§7z44)
                     },
                     onLongPress = { o ->
                         val (a, b) = winRef
@@ -245,7 +245,7 @@ internal fun WaveformView(
                         when (dragging) {
                             1 -> pcRef.setA(timeAt(c.position.x))
                             2 -> pcRef.setB(timeAt(c.position.x))
-                            3 -> pcRef.seek(timeAt(c.position.x))
+                            3 -> pcRef.seekSnapped(timeAt(c.position.x))
                             4 -> {
                                 val (a, b) = winRef
                                 val vis = b - a
@@ -365,10 +365,12 @@ internal fun WaveformView(
                 expanded = true, onDismissRequest = { menuAt = null },
                 offset = with(density) { DpOffset(at.x.toDp(), at.y.toDp() - height) },
             ) {
-                val ts = formatTime(menuTime)
+                // A, B e «Vai» con lo snap finiscono sulla linea più vicina (§7z44): il menu dice quella; il battere invece va
+                // proprio dove si è premuto
+                val ts = formatTime(pcRef.snapped(menuTime))
                 DropdownMenuItem(text = { Text(T.s(R.string.wave_set_a_here, ts)) }, onClick = { pcRef.setA(menuTime); menuAt = null })
                 DropdownMenuItem(text = { Text(T.s(R.string.wave_set_b_here, ts)) }, onClick = { pcRef.setB(menuTime); menuAt = null })
-                DropdownMenuItem(text = { Text(T.s(R.string.wave_go_here, ts)) }, onClick = { pcRef.seek(menuTime); menuAt = null })
+                DropdownMenuItem(text = { Text(T.s(R.string.wave_go_here, ts)) }, onClick = { pcRef.seekSnapped(menuTime); menuAt = null })
                 if (pcRef.grid != null) DropdownMenuItem(
                     text = { Text(T.s(R.string.downbeat_here)) },
                     onClick = { pcRef.seek(menuTime); pcRef.downbeatHere(); menuAt = null },
@@ -624,7 +626,6 @@ private val Prerolls = listOf(0, 1, 2, 4, PREROLL_BAR)
 @Composable
 private fun LoopTab(lc: LoopControl, rc: RecordingController?, trainer: PlayerController?, editable: Boolean) {
     val has = lc.hasContent && editable
-    val g = lc.grid
     val a = lc.loopA
     val b = lc.loopB
     val both = a != null && b != null && editable
@@ -657,10 +658,8 @@ private fun LoopTab(lc: LoopControl, rc: RecordingController?, trainer: PlayerCo
             NeuButton("B \u2039", { lc.nudgeB(-0.05) }, Modifier.weight(1f), enabled = editable && b != null)
             NeuButton("B \u203A", { lc.nudgeB(0.05) }, Modifier.weight(1f), enabled = editable && b != null)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NeuButton(T.s(R.string.go), { lc.goToA() }, enabled = editable && a != null)
-            if (g != null) NeuSwitchRow(T.s(R.string.snap_to_beats), lc.snap, { lc.chooseSnap(it) }, Modifier.weight(1f))
-        }
+        // lo snap alla griglia sta nella barra del loop, sotto Bars (§7z44): qui resta «Vai» ad A
+        NeuButton(T.s(R.string.go), { lc.goToA() }, enabled = editable && a != null)
         // etichetta sopra: con «1 battuta» le cinque scelte occupano tutta la larghezza di un telefono
         NeuLabel("Pre-roll")
         // «1 battuta» col tempo del brano; senza tempo vale 2 s

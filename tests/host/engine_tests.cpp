@@ -1152,7 +1152,7 @@ int main() {
 
 
     // Interruzioni del flusso USB (§7z45) col motore vero: coda che si allunga da sola e si vede nelle statistiche, niente
-    // riallineamenti mentre si registra, coda ricordata ai riavvii, riepilogo per il registro dell'app
+    // riallineamenti mentre si registra (take o loop station), coda ricordata ai riavvii, riepilogo per il registro dell'app
     {
         auto eng = std::make_unique<AudioEngine>();
         quietChain(*eng);
@@ -1204,19 +1204,29 @@ int main() {
         s = stats(*eng);
         CHECK(s[engine::kStatUsbRealigns] == 2.0f && s[engine::kStatUsbQueueMs] > queue, "finita la registrazione si riallinea (%.0f), coda %.0f ms", s[engine::kStatUsbRealigns],
               s[engine::kStatUsbQueueMs]);
-        // seconda take, con la coda già allungata: ancora niente buchi in più finché si registra
-        err = eng->recStart("", wav, "", false);
-        CHECK(err.empty(), "seconda registrazione: %s", err.c_str());
-        CHECK(dev->runTo(36), "durante la seconda take");
+        // loop station: mentre registra il giro niente buchi in più
+        auto& ls = eng->loopStation();
+        ls.setSettings(0, false, 100, 4, false, false, 0);
+        ls.setOpen(true);
+        double st[engine::kNumLoopStationState] = {};
+        const double recState = static_cast<double>(static_cast<int>(engine::LoopStation::kRec));
+        for (int i = 0; i < 200 && st[engine::kLsState] != recState; ++i) { // i blocchi di memoria li prepara un altro thread
+            if (i % 20 == 0) ls.command(engine::LoopStation::kCmdRecPlay, 0);
+            dev->runTo(24.1 + i * 0.02);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ls.getState(st, engine::kNumLoopStationState);
+        }
+        CHECK(st[engine::kLsState] == recState, "loop station in registrazione (stato %.0f)", st[engine::kLsState]);
+        CHECK(dev->runTo(36), "durante il giro");
         s = stats(*eng);
         const float full = s[engine::kStatUsbQueueMs];
-        CHECK(s[engine::kStatUsbRealigns] == 2.0f, "niente riallineamenti durante la take (%.0f)", s[engine::kStatUsbRealigns]);
-        eng->recStop();
-        std::remove(wav.c_str());
-        CHECK(dev->runTo(41), "take chiusa");
+        CHECK(s[engine::kStatUsbRealigns] == 2.0f, "niente riallineamenti durante il giro (%.0f)", s[engine::kStatUsbRealigns]);
+        ls.command(engine::LoopStation::kCmdFinish, 0);
+        CHECK(dev->runTo(41), "giro chiuso");
         s = stats(*eng);
         CHECK(s[engine::kStatUsbRealigns] == (s[engine::kStatUsbInterruptions] >= 3.0f ? 3.0f : 2.0f), "poi sì: %.0f riallineamenti, %.0f interruzioni, coda %.0f", s[engine::kStatUsbRealigns],
               s[engine::kStatUsbInterruptions], full);
+        ls.command(engine::LoopStation::kCmdClear, 0);
         const float last = s[engine::kStatUsbQueueMs];
         eng->stop();
         const std::string told = eng->takeUsbSession();

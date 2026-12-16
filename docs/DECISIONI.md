@@ -2783,6 +2783,138 @@ Mockup aggiornato: scheda Loop aperta e chiusa, overdub col loop della sessione 
 
 **Verifiche.** Kotlin compilato in locale, `check_strings.py` senza errori, in tutte e due le repo. Mai provato sul telefono.
 
+## 7z43. Loop station a pedale — FATTO (15/12), da provare sul telefono
+
+**Richiesta.** «Ora cominciamo a programmare una loop station. Si attiva via MIDI con pulsante dedicato. Si apre una
+schermata dedicata dalla quale si possono dedicare delle impostazioni che poi restano fisse e possono essere cambiate solo da
+telefono. Attivato il loop con un pulsante si fa partire la registrazione e con lo stesso la si interrompe mandando il loop.
+Col pulsante col quale si attiva il loop lo si blocca. Due tap lo cancella. Tap prolungato si torna indietro. Dalle
+impostazioni: attivare e disattivare il metronomo, così si può avere la quantizzazione precisa della fine e dell'inizio del
+loop; decidere se una nuova pressione fa overdub o sovraincide; se la chiusura con tasto prolungato taglia il playback o lo
+lascia suonare; eventuali altre impostazioni.» Risposte alle domande: due pulsanti (LOOP e REC/PLAY); la scelta della nuova
+pressione sta nel pannello e resta salvata; chiusura «smart»: se il clic avviene poco dopo la battuta si aggancia a
+quest'ultima, altrimenti a fine battuta; in più conteggio di una battuta, annulla l'ultimo overdub, salva il loop come
+sessione.
+
+**Cosa fa.**
+- **Due switch**: LOOP (azione MIDI «Loop station · LOOP», da MIDI learn, dalla pagina stessa con «Impara» o nella
+  Performance come «Tasto dedicato») e REC/PLAY (scelto nella pagina, vedi sotto).
+  - LOOP a pagina chiusa apre la loop station sopra qualsiasi pagina. Aperta: tocco = stop, doppio tocco (entro 0,4 s) =
+    cancella, tenuto (la pressione lunga del MIDI) = esci. Con «LOOP tenuto: ferma il loop» lo stop è alla pressione; con
+    «lascia suonare» al rilascio (la tenuta non deve fermare niente). Tasto senza rilascio (Program Change): tocco = stop, a
+    loop fermo o vuoto esci, doppio tocco cancella.
+  - REC/PLAY agisce alla pressione: registra → chiude il giro e lo suona → apre un layer → lo chiude → … Da fermo suona
+    dall'inizio. Tenuto 1 s (impostazione): cancella l'ultimo overdub; il layer aperto da quella stessa pressione si scarta
+    (come sui looper a pedale che agiscono alla pressione). Una seconda tenuta non fa niente (16/12: «La seconda tenuta
+    non fa nulla»); il ripristino resta solo al pulsante Annulla/Ripristina della pagina.
+  - **Switch di REC/PLAY** (richiesta del 15/12: «in modalità loop l'altro switch smette di avere la sua funzione regolare e
+    risponde solo alle modalità di looper. Quale switch viene scelto nella schermata looper. Di default è il primo. Se il
+    primo è occupato allora è il secondo»). Non è un'assegnazione MIDI: si sceglie nella pagina fra i tasti della pedaliera
+    (A, B, C…, dalla configurazione della Performance) o con «Impara» (il prossimo tasto premuto, col suo rilascio se lo
+    manda). Senza scelta è il primo tasto, il secondo se il primo è il tasto LOOP; mai il tasto LOOP. Mentre la loop station
+    è aperta i suoi messaggi vanno solo alla loop station, prima delle assegnazioni generali e della Performance; aprendola i
+    tasti tenuti si rilasciano (niente momentanei rimasti accesi). Uscendo torna alla sua funzione normale.
+  - Il tasto LOOP assegnato col MIDI learn vale anche con la vista Performance aperta (tasto dedicato).
+  - Dopo il mockup (16/12): tolti i testi di spiegazione dello switch, del metronomo, del click e del salvataggio (con la
+    riga della memoria); «Clic anche mentre il loop suona» diventa «Click durante il loop». I tasti della pedaliera
+    hanno l'etichetta «Switch della pedaliera» e dicono il loro ruolo: «A = LOOP» (non selezionabile), «B = REC/PLAY»
+    (quello scelto), le altre lettere libere. Il click non entra mai nel loop (la loop station registra l'uscita della
+    catena, prima del metronomo), quindi nemmeno nella sessione salvata né nell'esportazione (il Renderer non ha
+    metronomo: i battiti della sessione servono solo al click dal vivo in Studio).
+  - Ancora dopo il mockup (16/12): tolta la riga sotto «Pressione dopo il primo giro» (Overdub, Un giro, Sostituisci);
+    «Lascia suonare» diventa «Loop continuo»; «REC/PLAY tenuto annulla» diventa «REC/PLAY hold 1 s cancella l'ultimo
+    overdub», senza descrizione sotto; la seconda tenuta non fa niente. Resta solo la riga sotto «LOOP tenuto per uscire»
+    (quando arriva lo stop).
+- **Primo giro.** Senza metronomo dura il tempo fra le due pressioni, misurato sugli istanti d'arrivo dei messaggi MIDI (il
+  ritardo del thread principale non cambia il giro): il giro comincia dove si è premuto (preso dalla storia dell'ingresso)
+  e alla chiusura il loop suona già dal punto in cui sarebbe. Col metronomo parte sul battere (dopo una battuta di conteggio,
+  se accesa) e finisce alla battuta più vicina: entro mezza battuta dopo una battuta si torna a quella e il loop suona dal
+  punto giusto, altrimenti si registra fino a fine battuta. La chitarra è spostata della latenza andata e ritorno: si
+  allinea al clic che si sente.
+- **Nuova pressione** (impostazione salvata): Overdub (si somma giro dopo giro finché si ripreme), Un giro (overdub di un
+  giro esatto), Sostituisci (il loop tace e quello che si suona prende il suo posto dove si è suonato, al massimo un giro).
+  «Sovraincide» poteva voler dire tutte e due le cose: ci sono entrambe.
+- **Altre impostazioni**: metronomo (tempo, Tap e battiti per battuta sono quelli del metronomo dell'app, anche suono e
+  volume del clic), conteggio di una battuta, click durante il loop, LOOP tenuto per uscire «Ferma il loop» o «Loop continuo»,
+  «REC/PLAY hold 1 s cancella l'ultimo overdub». Volume del loop.
+- **Pagina**: anello col giro (battute segnate), stato grande (REC, PLAY, Overdub, Un giro, Sostituisci, STOP, il numero del
+  conteggio), tempo, battute, BPM, layer e battiti; REC/PLAY grande, Stop, Annulla/Ripristina, Cancella (tenuto premuto).
+  Si apre anche dal ⟳ in Studio e dal ⟳ della barra in alto, che compare quando c'è un loop e la pagina è chiusa. Il ✕, il
+  tasto indietro e la barra di navigazione escono come LOOP tenuto. Aprendola si chiudono accordatore e pagina del Pad.
+- **Salva come sessione di Studio**: il loop come si sente diventa una sessione (una take con la sola chitarra elaborata,
+  loop A–B acceso su tutto il giro, battiti del metronomo se era sul clic): la si apre in Studio e si può continuare col
+  looper della sessione.
+
+**Come.**
+- Motore: `engine/LoopStation` (in memoria, niente disco). Registra l'uscita della catena e suona il loop sopra base e
+  sessione: si cambiano preset e scene col loop che gira. Il clic della loop station è un secondo `Metronome` che segue la
+  griglia del loop (quello dell'app tace mentre suona). Tre buffer: giro di base (con i layer già sommati) e due per i layer;
+  l'ultimo layer resta separato (annulla/ripristina con 10 ms di dissolvenza) finché non se ne chiude un altro, poi si somma
+  al giro poco alla volta nel thread audio. I layer entrano ed escono in 5 ms (l'uscita scrive ancora 5 ms che si sommano
+  all'inizio sfumato: giunzione continua); il giro di base sfuma verso ciò che precedeva il suo inizio. Memoria a blocchi da
+  16384 frame allocati da un thread di servizio (i primi 10 s subito all'apertura), mai nel thread audio; primo giro al
+  massimo 3 minuti a 48 kHz; liberata a pagina chiusa e loop vuoto. Salvataggio in WAV col loop congelato. Un loop
+  registrato a un'altra frequenza si cancella.
+- JNI: `nativeLoopStationOpen/Settings/Command/State/Save/Release`; `LoopStat` e `LoopCmd` controllati da
+  `check_params.py`. `MidiController.eventNanos`: istante d'arrivo del messaggio (timestamp del sistema se recente).
+- Kotlin: `loop/LoopKeys` (tocchi dei due tasti, scelta dello switch di REC/PLAY `LoopSwitches`, suoi messaggi
+  `LoopSwitchRouter`: puri), `loop/LoopStation` (impostazioni salvate, stato, comandi, salvataggio),
+  `ui/LoopStationScreen`; `MidiActionKind.LOOP_STATION` (`ownsKey`); `MidiController`: switch di REC/PLAY prima delle
+  assegnazioni, «Impara» dello switch, LOOP generale anche nella Performance; `Sessions.loopSession`.
+
+**Verifiche.** `station_tests` (anche in CI, Release e ASan/UBSan; in locale anche TSan): primo giro libero (lunghezza,
+contenuto, giunzione senza click), istanti degli eventi, metronomo con conteggio e ritorno alla battuta, senza conteggio con
+fine battuta e latenza, clic su ogni battito senza buchi al passaggio, overdub su più giri, annulla e ripristina sfumati,
+somma del layer nel thread audio, REC/PLAY tenuto (cancella; la seconda tenuta niente; Ripristina dalla pagina), Un giro, Sostituisci, stop e ripartenza,
+cancella, memoria liberata, frequenza cambiata, uscita col loop continuo, salvataggio WAV, nessuna allocazione nel thread
+audio. JUnit: `LoopKeysTest` (gesti, tasto LOOP dal MIDI, switch di REC/PLAY predefinito e scelto, suoi messaggi,
+sessione). `engine_tests`, `loop_tests`, `rec_tests` ancora verdi.
+Mai provato sul telefono.
+
+**Da provare sul telefono.** Lunghezza del primo giro col tasto Bluetooth e USB; aggancio alla battuta premendo un po' in
+ritardo; overdub allineato (latenza misurata!); Sostituisci su un pezzo di loop; REC/PLAY tenuto; uscita che lascia
+suonare e ⟳ in alto; salvataggio come sessione e riapertura in Studio; memoria con un loop lungo.
+
+## 7z44. Snap alla griglia nella barra del loop — FATTO (16/12), da provare sul telefono
+
+**Richiesta.** «Si aggiunge nuova funzione al Loop snap to the grid e si seleziona valore 1/1 1/2 quarto ottavo o
+sedicesimo. Scegli tu se mettere i simboli delle frazioni o le note. Quello che fitta meglio nella riga. Quando si preme il
+tasto Loop nella sezione audio appare questa funzione. Subito sotto la riga bars/overdub. Consente di spostare la barra
+agganciandola solo a multipli della nota selezionata. Così è più semplice gestirla. I tasti più e meno rispondono a questa
+funzione quando è attiva.»
+
+**Cosa fa.**
+- In Studio, con la scheda Loop aperta (o il loop della sessione), sotto la riga Bars / Un giro · Overdub c'è la riga
+  **Snap**: Off, 1/1, 1/2, 1/4, 1/8, 1/16. Frazioni e non figure musicali: «1/16» sta in un chip stretto, si legge anche
+  senza conoscere le note e non dipende dai caratteri del telefono (le figure da 1/1 e 1/16 non ci sono in tutti). «Snap» e
+  «Off» restano in inglese anche in italiano, come «Bars». La riga c'è solo col tempo del brano o della sessione (come
+  Bars); mentre si registra resta ferma.
+- Con lo snap acceso testina, A e B si fermano **solo** sulle linee della nota scelta: tocco e trascinamento sull'onda e
+  sulle tracce, A e B premuti mentre suona (vanno sulla linea più vicina, anche se si preme un attimo dopo), A e B
+  trascinati, «Imposta A/B qui» e «Vai qui» della pressione lunga (il menu scrive il tempo della linea). «Il battere è qui»
+  resta dove si è premuto. I ritocchi ±50 ms della scheda Loop restano fini.
+- **− e +** del trasporto vanno alla linea prima o dopo; mentre suona, una linea appena passata o a meno di un attimo
+  (al massimo 0,15 s, meno di metà passo) si salta, altrimenti il tasto sembrerebbe non fare niente. Snap spento: i
+  secondi scelti, come prima. TalkBack dice «Indietro di 1/4 sulla griglia».
+- **1/1 = la battuta** (in 4/4 è la semibreve; in 3/4 la battuta intera, più utile di quattro battiti). Le linee ripartono
+  da ogni battere: in 3/4 la metà cade sul primo e sul terzo battito. Fra due battiti le linee dividono lo spazio in parti
+  uguali, così seguono anche un tempo che si muove (battiti trovati dall'analisi).
+- Sostituisce «Aggancia A e B ai battiti» della scheda Loop (era acceso di serie e agganciava solo A e B, solo se vicini a
+  un battito): lo snap parte **spento** e la scelta si salva (`pl_snap_div`, anche nel backup); vale per il brano e per la
+  sessione.
+
+**Come.** `GridSnap` in `Practice.kt` (puro, JUnit): `nearest`, `next`, `previous` sulle linee di tre battute attorno al
+punto. `PlayerController.snapDiv`/`chooseSnapDiv`/`snapped`/`seekSnapped`, `skip` con la griglia; `SessionLoop.snapped`/
+`seekSnapped`/`skip`; `LoopControl.snapDiv`/`chooseSnapDiv` al posto di `snap`/`chooseSnap`; tolto `BeatGrid.snap`.
+`LoopBar`: la riga Snap; `RecScreen`: − e + e la stima dell'altezza della parte fissa (40 dp in più con la riga).
+
+**Verifiche.** Kotlin compilato in locale con i test (306 JUnit, nuovo `gridSnapToNoteValues`: 1/1–1/16, prima del primo
+battito, tolleranza mentre suona, 3/4, tempo che si muove), `check_strings.py` senza errori e `check_params.py`, in tutte e
+due le repo. Mai provato sul telefono.
+
+**Da provare sul telefono.** − e + a 1/1 e a 1/16 mentre suona e da fermo; A e B premuti un po' in ritardo; trascinare la
+testina e i marker con lo snap; spazio sotto la parte fissa su un telefono basso.
+
 ## 7z45. Latenza che cresce dopo un'interruzione del flusso USB (16/12)
 
 **Cosa è successo.** 15/12, sala prove, S24 + Zoom H4 col driver USB dell'app: a un certo punto la latenza sentita cresce,
@@ -2926,3 +3058,46 @@ build (r28c), senza avvisi. **Mai provato sul telefono.**
 
 **Da vedere nel prossimo rapporto.** La riga «Prova della scheda» per H4 e Tascam; se le pause lunghe sono «senza un core» o «URB
 consegnati in ritardo»; se stanno vicino ai messaggi MIDI.
+
+## 7z47. Loop station: looper a 1 switch e switch di STOP — FATTO (16/12), da provare sul telefono
+
+**Richiesta.** «Loop. È necessario un modo per fermarlo via midi.» Dopo il confronto coi looper in commercio (Boss RC-1,
+RC-500, TC Ditto, Line 6, Kemper, Sheeran): «1 switch mode. Si può assegnare via midi dalla pagina impostazioni e non apre
+la schermata loop. Quel tasto funzionerà da looper in modalità 1 switch restando nella pagina in cui si trova. Le
+impostazioni sono quelle già salvate. Vanno modificate manualmente prima, ma è più comodo se si vogliono usare gli altri 3
+pedali. 2. Loop station mode: come è ora ma con un tasto in più per lo stop, o comunque assegnabile ad un terzo switch.»
+
+**Looper a 1 switch.**
+- Nuova azione MIDI **«Looper 1 switch»** (MIDI learn nelle impostazioni, «Impara» nella pagina della loop station o un tasto
+  della Performance, etichetta LOOPER, acceso mentre registra o suona). Il tasto lavora restando nella pagina in cui si è e
+  usa le impostazioni salvate della loop station (metronomo e conteggio, Overdub / Un giro / Sostituisci, clic, volume,
+  tenuta che cancella). Come i tasti LOOP, vale anche con la vista Performance aperta: gli altri tasti restano quello che
+  sono.
+- Gesti come Ditto e Boss RC-1, tutto alla pressione: **tocco** = rec, chiude il giro, apre o chiude l'overdub, dal fermo
+  suona; **doppio tocco** (≤ 0,4 s fra le pressioni) = stop, e l'overdub aperto dal primo tocco si scarta (se il primo tocco
+  aveva fatto partire il primo giro o il conteggio, si cancella: una pressione doppia per sbaglio non lascia niente);
+  **tenuto 1 s** dopo un tocco che ha aperto un overdub = cancella l'ultimo overdub (se la tenuta è accesa nelle
+  impostazioni); dopo un tocco a loop fermo = cancella il loop (suona finché si tiene, come sul Ditto); doppio tocco e tenuto
+  = ferma e cancella. Program Change e tasti «a ogni messaggio»: solo tocco e doppio tocco.
+- A pagina chiusa il motore della loop station si prepara al primo tocco (i primi 10 s di memoria subito) e torna a riposo,
+  con la memoria liberata, quando il loop è vuoto da 1,5 s. Lo stato si vede dal ⟳ in alto (rosso, ambra, acceso, spento),
+  che apre la pagina; una pagina aperta così non ferma il loop uscendo.
+- Motore: `kCmdStopDiscard` (7) scarta l'overdub ancora in registrazione (uno già chiuso dal primo tocco resta, nella sua
+  coda) e poi ferma come `kCmdStop`.
+
+**Switch di STOP (loop station).** Terzo switch facoltativo, come REC/PLAY: si sceglie fra i tasti della pedaliera o con
+«Impara», vale solo a pagina aperta. Predefinito: il primo tasto libero (né LOOP, né 1 switch, né REC/PLAY; con due soli
+tasti nessuno); ✕ = nessuno (`ls_stop_key` = "none"). **Tocco** = stop subito, **tenuto 1 s** = cancella (come il pedale
+STOP dei Boss). I tasti A, B, C… della scheda Switch dicono il ruolo («A = LOOP», «B = REC/PLAY», «C = STOP», «D = 1
+SWITCH») e un tocco apre la scelta REC/PLAY o STOP (scegliere su un tasto il ruolo dell'altro sposta l'altro al predefinito).
+
+**Come.** `OneSwitchKeys` e lo STOP in `LoopKeys` (puri, JUnit), `LoopSwitches.stopSwitch`; `LoopStation.midiOnePress`
+(stato letto al tocco, motore pronto senza pagina), `midiStopPress`; `MidiActionKind.LOOP_ONE`; `MidiController`: secondo
+router per lo STOP, i tasti 1 switch valgono nella Performance; pagina: righe STOP e 1 SWITCH, scelta del ruolo sui tasti.
+
+**Verifiche.** `station_tests`: doppio tocco su un overdub appena aperto (scartato, si riparte col solo giro di base), su
+uno appena chiuso (resta) e sul primo giro. JUnit 312 (gesti del 1 switch e dello STOP, scelta dello STOP, azione MIDI);
+`check_strings`, `check_params`. Mai provato sul telefono.
+
+**Da provare sul telefono.** Doppio tocco col tasto Bluetooth (0,4 s bastano?); tenuta a loop fermo; il ⟳ in alto come
+spia; STOP tenuto; looper a 1 switch con la Performance aperta e gli altri tre tasti.

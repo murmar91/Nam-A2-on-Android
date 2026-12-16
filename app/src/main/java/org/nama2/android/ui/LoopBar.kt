@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import org.nama2.android.R
 import org.nama2.android.T
 import org.nama2.android.playalong.BeatGrid
+import org.nama2.android.playalong.GridSnap
 import org.nama2.android.playalong.LoopControl
 import org.nama2.android.playalong.PlayerController
 import org.nama2.android.playalong.formatTime
@@ -124,7 +125,7 @@ private fun MarkerButton(start: Boolean, lit: Boolean, onClick: () -> Unit, enab
 
 /** Scelta piccola e bassa (battute, Un giro / Overdub): incavata se scelta, come i chip. */
 @Composable
-private fun MiniChip(text: String, selected: Boolean, onClick: () -> Unit, height: Dp, modifier: Modifier = Modifier, enabled: Boolean = true, hPadding: Dp = 0.dp, description: String? = null) {
+internal fun MiniChip(text: String, selected: Boolean, onClick: () -> Unit, height: Dp, modifier: Modifier = Modifier, enabled: Boolean = true, hPadding: Dp = 0.dp, description: String? = null) {
     val t = LocalNeu.current
     val shape = RoundedCornerShape(height / 2)
     Box(
@@ -147,7 +148,8 @@ private fun MiniChip(text: String, selected: Boolean, onClick: () -> Unit, heigh
 /**
  * La barra del loop nella parte fissa di Studio, subito sotto l'onda (§7z41): A e B mentre suona, loop acceso o spento,
  * ‹‹ ›› per spostarlo; sotto, loop di 1–16 battute da dove sei e che cosa fa Rec (un giro o overdub continuo). Mentre si
- * registra sul loop il loop resta fermo e la seconda riga dice il giro e i layer, con «Togli l'ultimo layer».
+ * registra sul loop il loop resta fermo e la seconda riga dice il giro e i layer, con «Togli l'ultimo layer». Con il tempo
+ * del brano o della sessione, l'ultima riga è lo snap alla griglia (§7z44).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -212,6 +214,25 @@ internal fun LoopBar(lc: LoopControl, rc: RecordingController, editable: Boolean
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { recMode() }
+            }
+        }
+        // snap alla griglia (§7z44), subito sotto Bars / Overdub: Off o la nota. Testina, A e B si fermano solo sulle sue
+        // linee e − + saltano da una linea all'altra. Frazioni e non figure: «1/16» sta in un chip stretto e si legge anche
+        // senza conoscere le note
+        if (lc.grid != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                NeuLabel(T.s(R.string.loop_snap_label), Modifier.padding(end = 2.dp))
+                MiniChip(
+                    T.s(R.string.loop_snap_off), lc.snapDiv == 0, { lc.chooseSnapDiv(0) }, h2, Modifier.width(38.dp),
+                    enabled = editable, description = T.s(R.string.loop_snap_off_desc),
+                )
+                GridSnap.DIVISIONS.forEach { d ->
+                    val name = GridSnap.label(d)
+                    MiniChip(
+                        name, lc.snapDiv == d, { lc.chooseSnapDiv(d) }, h2, Modifier.width(38.dp),
+                        enabled = editable, description = T.s(R.string.loop_snap_to_0, name),
+                    )
+                }
             }
         }
     }

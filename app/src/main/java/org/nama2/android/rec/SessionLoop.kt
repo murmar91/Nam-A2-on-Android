@@ -3,6 +3,7 @@ package org.nama2.android.rec
 import org.nama2.android.R
 import org.nama2.android.T
 import org.nama2.android.playalong.BeatGrid
+import org.nama2.android.playalong.GridSnap
 import org.nama2.android.playalong.LoopControl
 import org.nama2.android.playalong.LoopMath
 import org.nama2.android.playalong.PREROLL_BAR
@@ -28,11 +29,28 @@ class SessionLoop(private val rc: RecordingController, private val pc: PlayerCon
     override val loopA: Double? get() = ses?.loopA?.takeIf { it >= 0 }?.let { it / rate }
     override val loopB: Double? get() = ses?.loopB?.takeIf { it >= 0 }?.let { it / rate }
     override val loopOn: Boolean get() = ses?.let { it.loopOn && it.hasLoop } ?: false
-    override val snap: Boolean get() = pc.snap
+    override val snapDiv: Int get() = pc.snapDiv
     override val preroll: Int get() = pc.preroll
     override val savedLoops: List<SavedLoop> get() = ses?.loops ?: emptyList()
 
-    private fun snapped(t: Double): Double = if (snap) grid?.snap(t) ?: t else t
+    /** [t] sulla linea più vicina della griglia della sessione, se lo snap è acceso (§7z44). */
+    fun snapped(t: Double): Double {
+        val g = grid
+        return if (snapDiv > 0 && g != null) GridSnap.nearest(g, snapDiv, t) else t
+    }
+
+    /** La testina portata col dito sulle tracce: con lo snap si ferma sulle linee. */
+    fun seekSnapped(t: Double) = rc.seek(snapped(t))
+
+    /** − e + sulla sessione: con lo snap di linea in linea, altrimenti dei secondi scelti per il Player. */
+    fun skip(direction: Int) {
+        val g = grid
+        if (snapDiv > 0 && g != null) {
+            val tol = if (rc.playing) GridSnap.playingTolerance(g, snapDiv) else 0.0
+            val p = rc.position
+            rc.seek(if (direction < 0) GridSnap.previous(g, snapDiv, p, tol) else GridSnap.next(g, snapDiv, p, tol))
+        } else rc.skip(direction * pc.skipStep.toDouble())
+    }
 
     /**
      * A e B in ordine, dentro la sessione; acceso solo se il loop è valido. [follow] = se la testina è fuori dal loop (o
@@ -83,7 +101,7 @@ class SessionLoop(private val rc: RecordingController, private val pc: PlayerCon
         if (preroll == PREROLL_BAR) grid?.let { barSeconds(it.bpm, it.meter) }?.takeIf { it > 0 } ?: 2.0 else preroll.toDouble()
 
     override fun goToA() { loopA?.let { rc.seek(max(0.0, it - prerollSeconds())) } }
-    override fun chooseSnap(on: Boolean) = pc.chooseSnap(on)
+    override fun chooseSnapDiv(div: Int) = pc.chooseSnapDiv(div)
     override fun choosePreroll(s: Int) = pc.choosePreroll(s)
 
     override fun defaultLoopName(): String {

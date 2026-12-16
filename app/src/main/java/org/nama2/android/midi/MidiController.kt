@@ -60,7 +60,7 @@ data class ActiveMidi(val name: String, val kind: Kind, val address: String? = n
 class MidiController(
     private val context: Context,
     private val prefs: SharedPreferences,
-    target: MidiTarget,
+    private val target: MidiTarget,
     private val onMessage: (String) -> Unit,
 ) {
     val mapper = MidiMapper(target)
@@ -119,6 +119,21 @@ class MidiController(
     var performance by mutableStateOf(false); private set
     /** Configurazione della pedaliera in corso: i messaggi riconoscono i tasti e non fanno niente. */
     var pedalScan by mutableStateOf<PedalScan?>(null); private set
+
+    // ------------------------------------------------------------------ loop station (§7z43)
+    /**
+     * Lo switch di REC/PLAY se la loop station è aperta (null = chiusa o nessuno switch): i suoi messaggi vanno solo alla
+     * loop station, prima di qualsiasi assegnazione (generale o della Performance). Lo imposta l'attività.
+     */
+    var loopRecSwitch: () -> PedalKey? = { null }
+    private val loopRouter = org.nama2.android.loop.LoopSwitchRouter()
+    /** Lo switch di STOP se la loop station è aperta (§7z47), come [loopRecSwitch]. */
+    var loopStopSwitch: () -> PedalKey? = { null }
+    private val loopStopRouter = org.nama2.android.loop.LoopSwitchRouter()
+    /** «Impara» dello switch di REC/PLAY in corso: il prossimo tasto premuto, col suo rilascio se lo manda. */
+    var switchCapture by mutableStateOf(false); private set
+    private var captureScan: PedalScan? = null
+    private var captureDone: ((PedalKey) -> Unit)? = null
     /** Cambia a ogni messaggio della configurazione (per ricomporre l'elenco dei tasti). */
     var pedalScanVersion by mutableIntStateOf(0); private set
     /** Tasti della Performance premuti adesso, per illuminarli. */
@@ -324,19 +339,86 @@ class MidiController(
         override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
             val events = ArrayList<MidiEvent>(2)
             parser.feed(msg, offset, count) { events.add(it) }
+            // istante d'arrivo (orologio di System.nanoTime): la loop station misura i giri sugli eventi, non sul thread
+            // principale. Il timestamp del sistema vale se è recente e non nel futuro
+            val nowNs = System.nanoTime()
+            val rx = if (timestamp in (nowNs - RX_TRUST_NS)..nowNs) timestamp else nowNs
             if (events.isNotEmpty()) main.post {
                 if (!heard) {
                     heard = true
                     AppLog.log("MIDI: primo messaggio da $name: ${events.first().describe()}")
                 }
-                events.forEach { dispatch(it, name) }
+                events.forEach { dispatch(it, name, rx) }
             }
         }
     }
 
-    private fun dispatch(e: MidiEvent, source: String) {
+    /**
+     * Istante d'arrivo (System.nanoTime) del messaggio che si sta eseguendo, 0 fuori da un messaggio: le azioni che
+     * misurano il tempo (loop station, §7z43) lo leggono durante l'azione.
+     */
+    var eventNanos: Long = 0L; private set
+
+    private fun dispatch(e: MidiEvent, source: String, rxNanos: Long = 0L) {
+        eventNanos = rxNanos
+        try { dispatchNow(e, source) } finally { eventNanos = 0L }
+    }
+
+    private fun dispatchNow(e: MidiEvent, source: String) {
         val text = e.describe()
         val now = SystemClock.uptimeMillis()
+        // «Impara» dello switch di REC/PLAY della loop station: il messaggio sceglie il tasto, non fa niente
+        captureScan?.let { cs ->
+            cs.feed(e, now)
+            lastEvent = text
+            lastOutcome = MidiOutcome.Learn
+            noteRecent(source, text, MidiOutcome.Learn)
+            val k = cs.keys.firstOrNull()
+            if (k != null && (k.release || k.trigger.isProgram)) finishCapture()
+            else if (k != null) main.postDelayed({ if (captureScan === cs) finishCapture() }, PedalScan.RELEASE_MS + 50)
+            return
+        }
+        // loop station aperta: lo switch di REC/PLAY fa solo REC/PLAY (la sua funzione normale torna uscendo)
+        loopRecSwitch()?.let { k ->
+            val out = loopRouter.route(e, k, now)
+            if (out != null) {
+                when (out) {
+                    is org.nama2.android.loop.LoopSwitchRouter.Out.Press -> target.loopRecPress(now, out.hasRelease)
+                    org.nama2.android.loop.LoopSwitchRouter.Out.Release -> target.loopRecRelease(now)
+                    org.nama2.android.loop.LoopSwitchRouter.Out.Ignored -> {}
+                }
+                val o = MidiOutcome.LoopSwitch(k.trigger)
+                lastEvent = text
+                lastOutcome = o
+                noteRecent(source, text, o)
+                return
+            }
+        }
+        // e lo switch di STOP (§7z47) fa solo STOP
+        loopStopSwitch()?.let { k ->
+            val out = loopStopRouter.route(e, k, now)
+            if (out != null) {
+                when (out) {
+                    is org.nama2.android.loop.LoopSwitchRouter.Out.Press -> target.loopStopPress(now, out.hasRelease)
+                    org.nama2.android.loop.LoopSwitchRouter.Out.Release -> target.loopStopRelease(now)
+                    org.nama2.android.loop.LoopSwitchRouter.Out.Ignored -> {}
+                }
+                val o = MidiOutcome.LoopSwitch(k.trigger, stop = true)
+                lastEvent = text
+                lastOutcome = o
+                noteRecent(source, text, o)
+                return
+            }
+        }
+        // i tasti LOOP e del looper a 1 switch assegnati fuori dalla Performance valgono anche nella Performance: sono dedicati
+        if (performance && pedalScan == null && mapper.learning == null &&
+            mapper.mappings.any { (it.action == MidiActionKind.LOOP_STATION || it.action == MidiActionKind.LOOP_ONE) && it.trigger.matches(e) }) {
+            val outcome = mapper.handle(e, now)
+            lastEvent = text
+            lastOutcome = outcome
+            noteRecent(source, text, outcome)
+            return
+        }
         val sc = pedalScan
         if (sc != null) {
             // configurazione della pedaliera: il messaggio serve a riconoscere il tasto, non fa niente
@@ -421,6 +503,42 @@ class MidiController(
             return
         }
         perfDown = if (down) perfDown + t else perfDown - t
+    }
+
+    // ------------------------------------------------------------------ loop station (§7z43)
+
+    /**
+     * La loop station si apre o si chiude: i tasti tenuti delle assegnazioni si rilasciano (lo switch di REC/PLAY non deve
+     * lasciare acceso un momentaneo della sua funzione normale) e lo switch riparte da capo.
+     */
+    fun loopStationOpenChanged(open: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        val m = if (performance) perfMapper else mapper
+        if (open) { m.releaseAll(now); m.releaseHeld(now) }
+        loopRouter.reset()
+        loopStopRouter.reset()
+        if (!open) cancelSwitchCapture()
+    }
+
+    /** «Impara» dello switch di REC/PLAY: il prossimo tasto premuto (con il suo rilascio, se lo manda) va a [onDone]. */
+    fun startSwitchCapture(onDone: (PedalKey) -> Unit) {
+        mapper.cancelLearn()
+        captureScan = PedalScan()
+        captureDone = onDone
+        switchCapture = true
+    }
+
+    fun cancelSwitchCapture() {
+        captureScan = null
+        captureDone = null
+        switchCapture = false
+    }
+
+    private fun finishCapture() {
+        val k = captureScan?.result()?.firstOrNull()
+        val done = captureDone
+        cancelSwitchCapture()
+        if (k != null) done?.invoke(k)
     }
 
     // ------------------------------------------------------------------ vista Performance
@@ -555,6 +673,7 @@ class MidiController(
         is MidiOutcome.Slot -> if (o.scene) "scena ${o.index + 1}" else "preset globale ${o.index + 1}"
         MidiOutcome.ProgramOff -> "niente (Program Change → preset spento)"
         MidiOutcome.Unassigned -> "niente (non assegnato)"
+        is MidiOutcome.LoopSwitch -> if (o.stop) "loop station: STOP" else "loop station: REC/PLAY"
     }
 
     private fun actionForLog(m: MidiMapping): String = m.action.key + when (m.action) {
@@ -1019,6 +1138,8 @@ class MidiController(
         /** Tasto senza rilascio nella Performance: illuminato per un attimo. */
         private const val FLASH_MS = 250L
         private const val SCAN_MS = 12_000L
+        /** Timestamp del sistema su un messaggio ricevuto: buono se non più vecchio di così (BLE ricostruisce gli istanti). */
+        private const val RX_TRUST_NS = 200_000_000L
         /** Avvistamenti tenuti per ricerca (un posto affollato ne ha centinaia). */
         private const val MAX_SEEN = 200
         /** Quanto resta aperto il nostro client GATT dopo l'apertura del MIDI. */

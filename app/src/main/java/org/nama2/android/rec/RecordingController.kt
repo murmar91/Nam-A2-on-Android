@@ -569,6 +569,30 @@ class RecordingController(
     private fun latencyFrames(rate: Int): Long =
         Sessions.latencyFrames(measuredLatency(rate), host.estimatedLatencyMs, rate)
 
+    /** Latenza andata e ritorno in frame alla frequenza del motore (misurata o stimata): la usa anche la loop station. */
+    fun roundTripFrames(): Long = latencyFrames(engineRate())
+
+    // ================================================================================ loop station (§7z43)
+
+    /** Il WAV di una sessione nuova col loop della loop station ([now] = istante della sessione, anche il suo id). */
+    fun loopSessionFile(now: Long): File = File(File(root, "s$now").apply { mkdirs() }, Sessions.LOOP_FILE)
+
+    /**
+     * Il loop è scritto in [loopSessionFile]: una sessione nuova con il loop come take (solo la chitarra elaborata, già
+     * allineata), loop A-B acceso su tutto il giro e, se era sul metronomo, i suoi battiti (il clic li segue). Non diventa la
+     * sessione corrente: si apre da Studio.
+     */
+    fun addLoopSession(now: Long, frames: Long, rate: Int, bpm: Double, meter: Int): Session {
+        val s = Sessions.loopSession(now, T.s(R.string.loop_session_name_0, SimpleDateFormat("d MMM HH:mm", Locale.ITALIAN).format(Date(now))),
+            T.s(R.string.loop_take_name), frames, rate, bpm, meter)
+        write(s)
+        sessions = (listOf(s) + sessions.filter { it.id != s.id }).sortedByDescending { it.created }
+        return s
+    }
+
+    /** Salvataggio del loop non riuscito: via la cartella. */
+    fun discardLoopSession(now: Long) { File(root, "s$now").deleteRecursively() }
+
     // ================================================================================ riproduzione
 
     fun togglePlay() {

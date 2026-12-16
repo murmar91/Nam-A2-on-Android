@@ -78,6 +78,9 @@ AudioEngine::AudioEngine() : mCallbacks(std::make_shared<Callbacks>(this)), mUsb
     mChain.prepare(mPreparedRate, mParams);
     mPlayer.prepare(mPreparedRate, 4096);
     mMetro.prepare(mPreparedRate);
+    mLoopMetro.prepare(mPreparedRate);
+    mLoopMetro.set(true, 120.0, 4, true, 0.6f, engine::Metronome::kClick, true);
+    mStation.prepare(mPreparedRate);
 }
 
 void AudioEngine::playerBegin(double sourceRate) {
@@ -400,7 +403,7 @@ std::string AudioEngine::startAttempt(const EngineConfig& cfg, const Attempt& at
     mMono.assign(mMaxFrames, 0.0f);
     mLeft.assign(mMaxFrames, 0.0f);
     mRight.assign(mMaxFrames, 0.0f);
-    for (auto* v : {&mSessL, &mSessR, &mReampDi, &mDiRec, &mWetL, &mWetR, &mBaseL, &mBaseR}) v->assign(mMaxFrames, 0.0f);
+    for (auto* v : {&mSessL, &mSessR, &mReampDi, &mDiRec, &mWetL, &mWetR, &mBaseL, &mBaseR, &mLoopL, &mLoopR}) v->assign(mMaxFrames, 0.0f);
     // conversione fra la frequenza degli stream e quella del motore (spenta se coincidono)
     mInConv.prepare(inRate, sr, 1, mMaxFrames);
     mOutConv.prepare(sr, outRate, 2, mMaxFrames);
@@ -493,6 +496,8 @@ void AudioEngine::preparePipeline(double sr) {
     mChain.prepare(sr, mParams);
     mPlayer.prepare(sr, mMaxFrames);
     mMetro.prepare(sr);
+    mLoopMetro.prepare(sr);
+    mStation.prepare(sr); // un loop registrato a un'altra frequenza si cancella
     mTuner.setSampleRate(sr);
     mSession.setEngineRate(sr);
     mMuteStep = 1.0f / (0.010f * static_cast<float>(sr)); // dissolvenza del mute: 10 ms
@@ -824,7 +829,7 @@ std::string AudioEngine::startUsb(const EngineConfig& cfg) {
         mMono.assign(mMaxFrames, 0.0f);
         mLeft.assign(mMaxFrames, 0.0f);
         mRight.assign(mMaxFrames, 0.0f);
-        for (auto* v : {&mSessL, &mSessR, &mReampDi, &mDiRec, &mWetL, &mWetR, &mBaseL, &mBaseR}) v->assign(mMaxFrames, 0.0f);
+        for (auto* v : {&mSessL, &mSessR, &mReampDi, &mDiRec, &mWetL, &mWetR, &mBaseL, &mBaseR, &mLoopL, &mLoopR}) v->assign(mMaxFrames, 0.0f);
         mInConv.prepare(rate, rate, 1, mMaxFrames); // spenti: la scheda lavora alla frequenza del motore
         mOutConv.prepare(rate, rate, 2, mMaxFrames);
         preparePipeline(rate);
@@ -1541,12 +1546,22 @@ void AudioEngine::processMono(int32_t n) noexcept {
             std::memcpy(mWetL.data(), mLeft.data(), sizeof(float) * n);
             std::memcpy(mWetR.data(), mRight.data(), sizeof(float) * n);
         }
+        // loop station (§7z43): registra la chitarra elaborata, il loop si somma dopo (sopra base e sessione)
+        engine::Clicks loopClicks;
+        const int64_t nowNs = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const bool loopOut = mStation.process(mLeft.data(), mRight.data(), mLoopL.data(), mLoopR.data(), n, nowNs, loopClicks);
+        const bool loopClick = mStation.clicking();
         // base del play-along, dopo la catena chitarra
         mPlayer.process(mLeft.data(), mRight.data(), n, recording ? mBaseL.data() : nullptr, recording ? mBaseR.data() : nullptr);
         if (advanced) {
             float* l = mLeft.data();
             float* r = mRight.data();
             for (int32_t i = 0; i < n; ++i) { l[i] = dsp::safetyClip(l[i] + mSessL[i]); r[i] = dsp::safetyClip(r[i] + mSessR[i]); }
+        }
+        if (loopOut) {
+            float* l = mLeft.data();
+            float* r = mRight.data();
+            for (int32_t i = 0; i < n; ++i) { l[i] = dsp::safetyClip(l[i] + mLoopL[i]); r[i] = dsp::safetyClip(r[i] + mLoopR[i]); }
         }
         // battiti che il metronomo segue in questo blocco: della sessione o del brano che suonano (§7z39)
         const engine::Clicks* followed = si.following ? &si.clicks : mPlayer.following() ? &mPlayer.clicks() : nullptr;
@@ -1583,10 +1598,12 @@ void AudioEngine::processMono(int32_t n) noexcept {
                 mPlayer.setPlaying(false);
             }
         }
-        // metronomo (§7z39): sui battiti della sessione o del brano che suonano, altrimenti al suo tempo; solo in uscita
+        // metronomo (§7z39): sui battiti della sessione o del brano che suonano, altrimenti al suo tempo; solo in uscita.
+        // Mentre la loop station batte il suo clic (sulla griglia del loop) quello dell'app tace
         {
-            mMetro.process(mLeft.data(), mRight.data(), n, followed);
-            if (mMetro.on()) {
+            if (!loopClick) mMetro.process(mLeft.data(), mRight.data(), n, followed);
+            mLoopMetro.process(mLeft.data(), mRight.data(), n, &loopClicks);
+            if (mMetro.on() || loopClick) {
                 float* l = mLeft.data();
                 float* r = mRight.data();
                 for (int32_t i = 0; i < n; ++i) { l[i] = dsp::safetyClip(l[i]); r[i] = dsp::safetyClip(r[i]); }

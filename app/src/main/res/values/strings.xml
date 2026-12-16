@@ -913,7 +913,7 @@
     <string name="perf_dly_hold_0">DLY hold · %1$s</string>
     <string name="perf_leslie_fast">Leslie fast</string>
     <string name="perf_own_excludes">A dedicated-key action replaces short, long and very long on this key.</string>
-    <string name="perf_own_hint">The key does only this. On while held: the pedal (or the fast Leslie) stays on only while you hold the key. DLY hold: Auto = tap stays on, hold = only while held; Momentary = while held; Latch = every press on/off. Pad SUSTAIN: press, hold and double tap follow the mode of the Pad.</string>
+    <string name="perf_own_hint">The key does only this. On while held: the pedal (or the fast Leslie) stays on only while you hold the key. DLY hold: Auto = tap stays on, hold = only while held; Momentary = while held; Latch = every press on/off. Pad SUSTAIN: press, hold and double tap follow the mode of the Pad. Loop station: LOOP opens it (tap stop, double tap clear, hold exit); the REC/PLAY switch is chosen in the loop station.</string>
     <string name="perf_touch_to_edit">Tap a key to choose what it does in this mode.</string>
     <string name="perf_very_long_0">Very long: %1$s</string>
     <string name="perf_very_long_time">Assignment with very long press</string>
@@ -997,7 +997,6 @@
     <string name="track_tuning">Track tuned %1$s (A = %2$s Hz)</string>
     <string name="tune_to_440">Tune to 440</string>
     <string name="tuning_not_found">Track tuning not detected</string>
-    <string name="snap_to_beats">Snap A and B to beats</string>
     <string name="one_bar">1 bar</string>
     <string name="n_bars">%1$s bars</string>
     <string name="saved_loops">Saved loops</string>
@@ -1085,4 +1084,80 @@
     <string name="loop_bar_overdub">Overdub</string>
     <string name="close_backing">Close the track</string>
     <string name="loop_bars_label">Bars</string>
+    <!-- §7z44 snap alla griglia, sotto Bars: «Snap» e «Off» in inglese anche in italiano, come «Bars» -->
+    <string name="loop_snap_label">Snap</string>
+    <string name="loop_snap_off">Off</string>
+    <string name="loop_snap_off_desc">Snap to the grid off</string>
+    <string name="loop_snap_to_0">Snap to the grid: %1$s</string>
+    <string name="skip_back_grid_0">Back %1$s on the grid</string>
+    <string name="skip_forward_grid_0">Forward %1$s on the grid</string>
+    <!-- §7z43 loop station -->
+    <string name="loop_station">Loop station</string>
+    <string name="loop_station_gestures">LOOP: tap stop · double tap clear · hold exit</string>
+    <string name="loop_exit">Exit the loop station</string>
+    <string name="loop_state_rec">REC</string>
+    <string name="loop_state_overdub">Overdub</string>
+    <string name="loop_state_one_pass">One pass</string>
+    <string name="loop_state_replace">Replace</string>
+    <string name="loop_state_play">PLAY</string>
+    <string name="loop_state_stopped">STOP</string>
+    <string name="loop_state_empty">Empty</string>
+    <string name="loop_btn_rec">Rec</string>
+    <string name="loop_btn_cancel">Cancel</string>
+    <string name="loop_btn_play">Play</string>
+    <string name="loop_btn_stop">Stop</string>
+    <string name="loop_count_in">count-in</string>
+    <string name="loop_one_bar">1 bar</string>
+    <string name="loop_bars_0">%1$s bars</string>
+    <string name="loop_one_layer">1 layer</string>
+    <string name="loop_layers_0">%1$s layers</string>
+    <string name="loop_closing">closing at the bar</string>
+    <string name="loop_undo">Undo</string>
+    <string name="loop_redo">Redo</string>
+    <string name="loop_clear">Clear</string>
+    <string name="loop_clear_hint">Hold to clear</string>
+    <string name="loop_volume">Volume</string>
+    <string name="loop_overdub_waiting">Preparing memory for the overdub…</string>
+    <string name="loop_save_session">Save as Studio session</string>
+    <string name="loop_saving">Saving…</string>
+    <string name="loop_key_press_now">Press the controller key…</string>
+    <string name="loop_key_none">not assigned</string>
+    <string name="loop_key_learn">Learn</string>
+    <string name="loop_switches">Switches</string>
+    <string name="loop_key_in_performance"> (in Performance)</string>
+    <string name="loop_switch_default"> · default</string>
+    <string name="loop_switch_keys">Pedalboard switches</string>
+    <string name="loop_switches_no_pedalboard">Pedalboard not set up: press Learn, then the switch.</string>
+    <string name="loop_switch_outcome">Loop station · REC/PLAY</string>
+    <string name="loop_settings">Settings</string>
+    <string name="loop_free">Free</string>
+    <string name="loop_metronome">Metronome</string>
+    <string name="loop_count_in_bar">One bar of count-in</string>
+    <string name="loop_click_on_loop">Click during the loop</string>
+    <string name="loop_metronome_next">This loop was recorded free: the click applies from the next one.</string>
+    <string name="loop_new_press">Next press after the first pass</string>
+    <string name="loop_exit_label">Hold LOOP to exit</string>
+    <string name="loop_exit_stop">Stops the loop</string>
+    <string name="loop_exit_keep">Keep looping</string>
+    <string name="loop_exit_stop_hint">A tap on LOOP stops right away, as you press.</string>
+    <string name="loop_exit_keep_hint">The loop keeps playing when you exit; a tap on LOOP stops when you lift your foot.</string>
+    <string name="loop_undo_hold">REC/PLAY hold 1 s deletes the last overdub</string>
+    <string name="loop_engine_off">Audio is off: turning it on, press again in a moment.</string>
+    <string name="loop_save_busy">Finish recording before saving the loop.</string>
+    <string name="loop_saved_0">Loop saved as session «%1$s» (open it in Studio).</string>
+    <string name="loop_save_failed_0">Loop not saved: %1$s</string>
+    <string name="loop_max_length">Longest first pass reached: the loop closed and plays.</string>
+    <string name="loop_no_memory">Out of memory: the loop closed where it was.</string>
+    <string name="loop_rate_cleared">The sample rate changed: the loop station loop was cleared.</string>
+    <string name="loop_session_name_0">Loop %1$s</string>
+    <string name="loop_take_name">Loop</string>
+    <string name="midi_loop_station">Loop station · LOOP</string>
+    <string name="midi_loop_station_hint">Opens the loop station; once open: tap stop, double tap clear, hold exit. The key handles its own long press.</string>
+    <!-- §7z47 looper a 1 switch e switch di STOP -->
+    <string name="midi_loop_one">1-switch looper</string>
+    <string name="midi_loop_one_hint">Looper that doesn\'t open the loop station page and uses its settings: tap rec, play, overdub; double tap stop; hold deletes the last overdub (when stopped, the loop).</string>
+    <string name="loop_stop_switch_outcome">Loop station · STOP</string>
+    <string name="loop_switch_role_0">Switch %1$s: REC/PLAY or STOP</string>
+    <string name="loop_stop_none">none</string>
+    <string name="loop_stop_remove">No STOP switch</string>
 </resources>

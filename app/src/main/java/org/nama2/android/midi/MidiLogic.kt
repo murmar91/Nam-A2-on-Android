@@ -152,6 +152,18 @@ enum class MidiActionKind(
      * rilascio a modo suo: sullo stesso tasto niente pressione lunga.
      */
     DELAY_HOLD("delayhold", T.s(R.string.dly_hold_midi_hold), ownsKey = true),
+    /**
+     * Loop station (§7z43), tasto LOOP: a pagina chiusa la apre; aperta, tocco = stop, doppio tocco = cancella, tenuto =
+     * esci (il loop si ferma o continua secondo l'impostazione). La logica dei tocchi è LoopKeys; segue il tasto a modo suo:
+     * sullo stesso tasto niente pressione lunga.
+     */
+    LOOP_STATION("loopstation", T.s(R.string.midi_loop_station), ownsKey = true),
+    /**
+     * Looper a 1 switch (§7z47): il tasto fa da looper senza aprire la pagina della loop station, con le sue impostazioni
+     * salvate. Tocco = rec, play, overdub; doppio tocco = stop; tenuto = cancella l'ultimo overdub (a loop fermo, il loop).
+     * La logica è OneSwitchKeys; come LOOP segue il tasto a modo suo: sullo stesso tasto niente pressione lunga.
+     */
+    LOOP_ONE("loopone", T.s(R.string.midi_loop_one), ownsKey = true),
     /** Shimmer solo finché il tasto è premuto: da implementare (presente nel menu, non attivo). */
     SHIMMER_HOLD("shimmerhold", T.s(R.string.shimmer_midi_hold), momentary = true, ready = false),
     /**
@@ -269,6 +281,9 @@ sealed class MidiOutcome {
     data object ProgramOff : MidiOutcome()
     /** Tasto senza assegnazione. */
     data object Unassigned : MidiOutcome()
+    /** Switch di REC/PLAY della loop station aperta (§7z43): la sua funzione normale è sospesa. */
+    /** Lo switch di REC/PLAY o, con [stop], quello di STOP della loop station aperta (§7z43, §7z47). */
+    data class LoopSwitch(val trigger: MidiTrigger, val stop: Boolean = false) : MidiOutcome()
 }
 
 /** Le azioni che il MIDI può comandare nell'app. */
@@ -301,6 +316,21 @@ interface MidiTarget {
     fun padRelease(nowMs: Long) {}
     fun padClear() {}
     fun padUndo() {}
+    /** Loop station (§7z43): tasto LOOP giù e su; [hasRelease] = arriverà anche il rilascio. La logica dei tocchi è LoopKeys. */
+    fun loopKeyPress(nowMs: Long, hasRelease: Boolean) {}
+    fun loopKeyRelease(nowMs: Long) {}
+    /**
+     * Loop station: switch di REC/PLAY giù e su. Non è un'assegnazione: è lo switch scelto nella pagina della loop station,
+     * che mentre è aperta fa solo questo (lo instrada [MidiController], prima delle assegnazioni).
+     */
+    fun loopRecPress(nowMs: Long, hasRelease: Boolean) {}
+    fun loopRecRelease(nowMs: Long) {}
+    /** Loop station: switch di STOP giù e su (§7z47), come quello di REC/PLAY: scelto nella pagina, vale mentre è aperta. */
+    fun loopStopPress(nowMs: Long, hasRelease: Boolean) {}
+    fun loopStopRelease(nowMs: Long) {}
+    /** Looper a 1 switch (§7z47): tasto giù e su; [hasRelease] = arriverà anche il rilascio. La logica è OneSwitchKeys. */
+    fun loopOnePress(nowMs: Long, hasRelease: Boolean) {}
+    fun loopOneRelease(nowMs: Long) {}
 
     // split (7z31): le stesse azioni per il secondo esemplare (inst 1). Di serie vale solo il primo
     fun padPressAt(inst: Int, nowMs: Long, hasRelease: Boolean) { if (inst == 0) padPress(nowMs, hasRelease) }
@@ -365,6 +395,10 @@ class MidiMapper(private val target: MidiTarget) {
     /** Tasti di «PAD freeze» premuti e non ancora rilasciati. */
     /** Tasti FREEZE premuti, con l'esemplare del Pad a cui vanno (split, 7z31). */
     private val padHeld = HashMap<MidiTrigger, Int>()
+    /** Tasti LOOP della loop station giù (per il rilascio). */
+    private val loopHeld = HashSet<MidiTrigger>()
+    /** Tasti del looper a 1 switch giù (per il rilascio). */
+    private val loopOneHeld = HashSet<MidiTrigger>()
     /** Esemplare del Delay a cui va il tap tempo a tasto ([MidiActionKind.TAP_MODE]). */
     private var tapInst = 0
     /** Tasti dell'hold del delay: la pressione in corso di ognuno (vedi [HoldKey]). */
@@ -437,6 +471,14 @@ class MidiMapper(private val target: MidiTarget) {
         val down = momentaryDown.values.toList()
         momentaryDown.clear()
         down.forEach { applyMomentary(it, false) }
+        if (loopHeld.isNotEmpty()) {
+            loopHeld.clear()
+            target.loopKeyRelease(nowMs)
+        }
+        if (loopOneHeld.isNotEmpty()) {
+            loopOneHeld.clear()
+            target.loopOneRelease(nowMs)
+        }
         if (padHeld.isEmpty()) return
         val insts = padHeld.values.toSet()
         padHeld.clear()
@@ -714,6 +756,8 @@ class MidiMapper(private val target: MidiTarget) {
             return
         }
         if (m.action == MidiActionKind.PAD_FREEZE) { runPadFreeze(m, value >= 64, nowMs); return }
+        if (m.action == MidiActionKind.LOOP_STATION) { runLoopKey(m, value >= 64, nowMs); return }
+        if (m.action == MidiActionKind.LOOP_ONE) { runLoopOne(m, value >= 64, nowMs); return }
         if (m.action == MidiActionKind.DELAY_HOLD) { runHold(m, value, nowMs); return }
         val pressed = value >= 64
         if (m.action.momentary) {
@@ -770,7 +814,7 @@ class MidiMapper(private val target: MidiTarget) {
                 swallow.remove(m.trigger)
             }
             MidiActionKind.EXPRESSION, MidiActionKind.PAD_FREEZE, MidiActionKind.BLOCK_HOLD, MidiActionKind.ROTARY_HOLD,
-            MidiActionKind.DELAY_HOLD, MidiActionKind.SHIMMER_HOLD -> {}
+            MidiActionKind.DELAY_HOLD, MidiActionKind.SHIMMER_HOLD, MidiActionKind.LOOP_STATION, MidiActionKind.LOOP_ONE -> {}
         }
     }
 
@@ -791,6 +835,40 @@ class MidiMapper(private val target: MidiTarget) {
             return
         }
         padHeld.remove(m.trigger)?.let { target.padReleaseAt(it, nowMs) }
+    }
+
+    /**
+     * Tasto LOOP della loop station: come «PAD freeze», pressione e rilascio vanno alla logica dei tocchi (LoopKeys, nell'app);
+     * un doppione della pressione (Bluetooth) e un rilascio senza pressione si ignorano. Program Change e tasti «a ogni
+     * messaggio»: ogni messaggio è una pressione senza rilascio.
+     */
+    private fun runLoopKey(m: MidiMapping, high: Boolean, nowMs: Long) {
+        val noRelease = m.trigger.isProgram || m.mode == SwitchMode.EVERY
+        if (noRelease || high) {
+            if (!noRelease && m.trigger in loopHeld) return // la stessa pressione ripetuta
+            val last = lastPress[m.trigger]
+            if (last != null && nowMs - last < DEBOUNCE_MS) return
+            lastPress[m.trigger] = nowMs
+            if (!noRelease) loopHeld += m.trigger
+            target.loopKeyPress(nowMs, hasRelease = !noRelease)
+            return
+        }
+        if (loopHeld.remove(m.trigger)) target.loopKeyRelease(nowMs)
+    }
+
+    /** Tasto del looper a 1 switch (§7z47): come il tasto LOOP, pressione e rilascio vanno alla logica dei tocchi. */
+    private fun runLoopOne(m: MidiMapping, high: Boolean, nowMs: Long) {
+        val noRelease = m.trigger.isProgram || m.mode == SwitchMode.EVERY
+        if (noRelease || high) {
+            if (!noRelease && m.trigger in loopOneHeld) return // la stessa pressione ripetuta
+            val last = lastPress[m.trigger]
+            if (last != null && nowMs - last < DEBOUNCE_MS) return
+            lastPress[m.trigger] = nowMs
+            if (!noRelease) loopOneHeld += m.trigger
+            target.loopOnePress(nowMs, hasRelease = !noRelease)
+            return
+        }
+        if (loopOneHeld.remove(m.trigger)) target.loopOneRelease(nowMs)
     }
 
     /**

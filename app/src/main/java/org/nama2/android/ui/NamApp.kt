@@ -204,6 +204,7 @@ private fun TopBar(host: PlayerHost, landscape: Boolean, tunerOpen: Boolean, com
                 tunerButton()
                 // il posto del ❄ resta anche vuoto: quando il Pad comincia a suonare titolo e meter non si spostano
                 PadTopButton(host, keepPlace = true)
+                LoopTopButton(host)
                 titleBlock(if (compact) Modifier.weight(1f) else Modifier.width(176.dp))
                 if (!compact) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -220,8 +221,8 @@ private fun TopBar(host: PlayerHost, landscape: Boolean, tunerOpen: Boolean, com
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     power()
                     titleBlock(Modifier.weight(1f))
-                    // il ❄ compare a sinistra dell'accordatore: prende posto al titolo, accordatore e CPU restano fermi
-                    PadTopButton(host); tunerButton(); cpuBlock(Modifier)
+                    // il ❄ e il ⟳ del loop compaiono a sinistra dell'accordatore: prendono posto al titolo, accordatore e CPU restano fermi
+                    PadTopButton(host); LoopTopButton(host); tunerButton(); cpuBlock(Modifier)
                 }
             }
             if (!compact) {
@@ -293,7 +294,10 @@ fun NamApp(host: PlayerHost) {
         // Accordatore: analisi e mute attivi solo mentre la pagina è aperta
         LaunchedEffect(tunerOpen) { if (tunerOpen) host.tuner.open() else host.tuner.close() }
         DisposableEffect(Unit) { onDispose { host.tuner.close() } }
-        val selectTab: (Int) -> Unit = { host.tunerOpen = false; host.padOpen = false; tab = it }
+        // loop station aperta (anche dal tasto LOOP): via la pagina del Pad e l'accordatore, che tace l'uscita e coprirebbe il loop
+        LaunchedEffect(host.loopStation.isOpen) { if (host.loopStation.isOpen) { host.padOpen = false; host.tunerOpen = false } }
+        // cambiare pagina esce anche dalla loop station (come LOOP tenuto: il loop si ferma o continua secondo l'impostazione)
+        val selectTab: (Int) -> Unit = { host.tunerOpen = false; host.padOpen = false; host.loopStation.exit(); tab = it }
         // Program Change e tasti «scena/preset»: scelgono la scena solo con la pagina Scene aperta
         LaunchedEffect(host.easy) { if (!host.easy && (tab == Tab.SCENE || tab == Tab.PERFORMANCE)) tab = Tab.RIG }
         // vista Performance aperta (anche con l'accordatore aperto da lì): i tasti fanno solo quello che mostra
@@ -314,6 +318,8 @@ fun NamApp(host: PlayerHost) {
             // pagina del Pad aperta dal ❄ della barra in alto (il Pad suona fuori dalla Board)
             if (host.padOpen) PadOverlay(host, landscape, onClose = { host.padOpen = false }, modifier = m)
             else if (tunerOpen) TunerScreen(host, landscape, onClose = { host.tunerOpen = false }, modifier = m)
+            // loop station (§7z43): sopra le pagine, aperta dal tasto LOOP, dal ⟳ della barra in alto o da Studio
+            else if (host.loopStation.isOpen) LoopStationScreen(host, landscape, m)
             else if (host.easy) {
                 when (tab) {
                     Tab.STUDIO -> RecScreen(host, landscape, m)

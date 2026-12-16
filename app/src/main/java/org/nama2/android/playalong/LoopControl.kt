@@ -11,7 +11,8 @@ interface LoopControl {
     val loopA: Double?
     val loopB: Double?
     val loopOn: Boolean
-    val snap: Boolean
+    /** Snap alla griglia (§7z44): 0 = spento, altrimenti 1, 2, 4, 8, 16 (1/1 = la battuta). */
+    val snapDiv: Int
     val preroll: Int
     val savedLoops: List<SavedLoop>
     val maxSavedLoops: Int get() = SongPrefs.MAX_LOOPS
@@ -25,7 +26,7 @@ interface LoopControl {
     fun nudgeA(dt: Double)
     fun nudgeB(dt: Double)
     fun goToA()
-    fun chooseSnap(on: Boolean)
+    fun chooseSnapDiv(div: Int)
     fun choosePreroll(s: Int)
     fun defaultLoopName(): String
     fun saveLoop(name: String)
@@ -42,7 +43,7 @@ class PlayerLoop(private val pc: PlayerController) : LoopControl {
     override val loopA: Double? get() = pc.loopA
     override val loopB: Double? get() = pc.loopB
     override val loopOn: Boolean get() = pc.loopOn
-    override val snap: Boolean get() = pc.snap
+    override val snapDiv: Int get() = pc.snapDiv
     override val preroll: Int get() = pc.preroll
     override val savedLoops: List<SavedLoop> get() = pc.song.loops
     override fun markA() = pc.markA()
@@ -54,7 +55,7 @@ class PlayerLoop(private val pc: PlayerController) : LoopControl {
     override fun nudgeA(dt: Double) = pc.nudgeA(dt)
     override fun nudgeB(dt: Double) = pc.nudgeB(dt)
     override fun goToA() = pc.goToA()
-    override fun chooseSnap(on: Boolean) = pc.chooseSnap(on)
+    override fun chooseSnapDiv(div: Int) = pc.chooseSnapDiv(div)
     override fun choosePreroll(s: Int) = pc.choosePreroll(s)
     override fun defaultLoopName(): String = pc.defaultLoopName()
     override fun saveLoop(name: String) = pc.saveLoop(name)

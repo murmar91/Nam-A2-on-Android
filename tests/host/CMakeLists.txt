@@ -88,6 +88,12 @@ target_include_directories(loop_tests SYSTEM PRIVATE "${SS_STRETCH_DIR}" "${SS_L
 target_compile_options(loop_tests PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(loop_tests PRIVATE Threads::Threads)
 
+# ---- loop station in memoria (§7z43; non richiede NAM) ----
+add_executable(station_tests station_tests.cpp "${SRC_DIR}/engine/LoopStation.cpp" "${SRC_DIR}/rec/WavFile.cpp")
+target_include_directories(station_tests PRIVATE "${SRC_DIR}")
+target_compile_options(station_tests PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_link_libraries(station_tests PRIVATE Threads::Threads)
+
 # ---- ponte d'ingresso con schede simulate (solo header) ----
 add_executable(bridge_tests bridge_tests.cpp)
 target_include_directories(bridge_tests PRIVATE "${SRC_DIR}")
@@ -112,7 +118,7 @@ target_link_libraries(usb_replay PRIVATE Threads::Threads)
 set(OBOE_DIR "${SRC_DIR}/third_party/oboe" CACHE PATH "Oboe (sorgente)")
 if(EXISTS "${OBOE_DIR}/include/oboe/Oboe.h")
     add_executable(engine_tests engine_tests.cpp
-        "${SRC_DIR}/engine/AudioEngine.cpp" "${SRC_DIR}/engine/BlackBox.cpp" "${SRC_DIR}/engine/DiagLog.cpp" "${SRC_DIR}/engine/EffectChain.cpp" "${SRC_DIR}/engine/Metronome.cpp"
+        "${SRC_DIR}/engine/AudioEngine.cpp" "${SRC_DIR}/engine/BlackBox.cpp" "${SRC_DIR}/engine/DiagLog.cpp" "${SRC_DIR}/engine/EffectChain.cpp" "${SRC_DIR}/engine/LoopStation.cpp" "${SRC_DIR}/engine/Metronome.cpp"
         "${SRC_DIR}/engine/NamSlot.cpp" "${SRC_DIR}/engine/PnamVoice.cpp" "${SRC_DIR}/engine/PerfHint.cpp" "${SRC_DIR}/engine/MmapPolicy.cpp"
         "${SRC_DIR}/player/BackingPlayer.cpp" "${SRC_DIR}/rec/Recorder.cpp" "${SRC_DIR}/rec/Renderer.cpp"
         "${SRC_DIR}/rec/SessionPlayer.cpp" "${SRC_DIR}/rec/WavFile.cpp" "${SRC_DIR}/tuner/Tuner.cpp"
@@ -130,13 +136,13 @@ else()
 endif()
 
 if(NAM_TESTS_SANITIZE)
-    foreach(t nam_core dsp_tests pnam_tests player_tests tuner_tests rec_tests loop_tests bridge_tests usb_latency_tests usb_replay ${NAM_ENGINE_TARGET})
+    foreach(t nam_core dsp_tests pnam_tests player_tests tuner_tests rec_tests loop_tests station_tests bridge_tests usb_latency_tests usb_replay ${NAM_ENGINE_TARGET})
         target_compile_options(${t} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g)
         target_link_options(${t} PRIVATE -fsanitize=address,undefined)
     endforeach()
 else()
     # stessi flag di ottimizzazione dell'APK
-    foreach(t nam_core dsp_tests pnam_tests player_tests tuner_tests rec_tests loop_tests bridge_tests usb_latency_tests usb_replay ${NAM_ENGINE_TARGET})
+    foreach(t nam_core dsp_tests pnam_tests player_tests tuner_tests rec_tests loop_tests station_tests bridge_tests usb_latency_tests usb_replay ${NAM_ENGINE_TARGET})
         target_compile_options(${t} PRIVATE -O3 -ffast-math -fno-finite-math-only -fno-math-errno)
     endforeach()
 endif()

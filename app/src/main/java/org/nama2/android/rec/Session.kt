@@ -119,6 +119,8 @@ data class LayoutTrack(
 
 object Sessions {
     const val FILE = "session.json"
+    /** Il loop della loop station salvato come sessione (§7z43). */
+    const val LOOP_FILE = "loop_wet.wav"
     /** Frame prima di A registrati all'inizio di ogni giro (rec::Recorder::kPreFrames): la dissolvenza del loop ne usa 10 ms. */
     const val PRE_FRAMES = 1024L
     /** Margine dopo la fine di un giro (oltre la latenza): la coda della chitarra. */
@@ -305,6 +307,16 @@ object Sessions {
         val beats = List(n.toInt()) { (first + it * period) / rate }
         val downbeat = Math.floorMod(-(beat - back), m.toLong()).toInt()
         return SessionGrid(beats, m, downbeat, metronome = true)
+    }
+
+    /**
+     * Il loop della loop station come sessione (§7z43): una take con la sola chitarra elaborata ([LOOP_FILE], già allineata:
+     * latenza 0), il loop A-B acceso su tutto il giro e, se era sul metronomo ([bpm] > 0), i suoi battiti dal primo frame.
+     */
+    fun loopSession(now: Long, name: String, takeName: String, frames: Long, rate: Int, bpm: Double, meter: Int): Session {
+        val take = Take(id = "t$now", name = takeName, di = null, wet = LOOP_FILE, start = 0L, frames = frames, latency = 0L, created = now)
+        val grid = if (bpm > 0.0) metronomeGrid(0.0, 0L, rate * 60.0 / bpm, meter, frames, rate) else null
+        return Session(id = "s$now", name = name, created = now, rate = rate, takes = listOf(take), loopA = 0L, loopB = frames, loopOn = true, grid = grid)
     }
 
     fun nextTakeName(s: Session): String {
