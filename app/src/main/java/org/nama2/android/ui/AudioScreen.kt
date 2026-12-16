@@ -168,12 +168,14 @@ fun AudioScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modif
                         )
                         val rate = max(1f, s[Stat.SAMPLE_RATE])
                         if (usbDirect) {
-                            // scheda col driver dell'app: niente ponte (stesso clock), conta se il thread USB resta al passo
+                            // scheda col driver dell'app: niente ponte (stesso clock). Contano le interruzioni del flusso (il telefono ha
+                            // tenuto fermo il thread USB più a lungo della coda) e la coda, che dopo un'interruzione il driver allunga da solo
                             val thread = T.s(if (s[Stat.USB_REALTIME] > 0.5f) R.string.usb_thread_realtime else R.string.usb_thread_normal)
                             NeuText(
-                                T.s(R.string.usb_driver_engine_0_1_2, thread, s[Stat.USB_PAUSES].toInt(), "%.1f".format(s[Stat.USB_MAX_PAUSE_MS])),
+                                T.s(R.string.usb_driver_engine_0_1_2_3, thread, s[Stat.USB_INTERRUPTIONS].toInt(), "%.1f".format(s[Stat.USB_LONGEST_GAP_MS]),
+                                    s[Stat.USB_QUEUE_MS].roundToInt()),
                                 size = 12, alpha = 0.7f, reserveAlign = Alignment.TopStart,
-                                reserve = listOf(T.s(R.string.usb_driver_engine_0_1_2, thread, "000000", digitsToZero("%.1f".format(999.9f)))),
+                                reserve = listOf(T.s(R.string.usb_driver_engine_0_1_2_3, thread, "000000", digitsToZero("%.1f".format(999.9f)), "00")),
                             )
                         } else NeuText(
                             T.s(

@@ -93,11 +93,26 @@ add_executable(bridge_tests bridge_tests.cpp)
 target_include_directories(bridge_tests PRIVATE "${SRC_DIR}")
 target_compile_options(bridge_tests PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
+# ---- latenza vera del driver USB dell'app dopo un'interruzione del flusso: driver vero, scheda simulata coi suoi buffer
+#      interni (FakeCard.h, §7z45; non richiede NAM né Oboe) ----
+add_executable(usb_latency_tests usb_latency_tests.cpp
+    "${SRC_DIR}/usbaudio/UacDescriptors.cpp" "${SRC_DIR}/usbaudio/UsbAudioDevice.cpp" "${SRC_DIR}/usbaudio/UsbLog.cpp")
+target_include_directories(usb_latency_tests PRIVATE "${SRC_DIR}")
+target_compile_options(usb_latency_tests PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_link_libraries(usb_latency_tests PRIVATE Threads::Threads)
+
+# ---- una sessione della scatola nera di un rapporto, ripetuta contro la scheda simulata (strumento di diagnosi, §7z46) ----
+add_executable(usb_replay usb_replay.cpp
+    "${SRC_DIR}/usbaudio/UacDescriptors.cpp" "${SRC_DIR}/usbaudio/UsbAudioDevice.cpp" "${SRC_DIR}/usbaudio/UsbLog.cpp")
+target_include_directories(usb_replay PRIVATE "${SRC_DIR}")
+target_compile_options(usb_replay PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_link_libraries(usb_replay PRIVATE Threads::Threads)
+
 # ---- motore completo con una scheda simulata al posto di Oboe/AAudio (serve il sorgente di Oboe: setup_deps.sh) ----
 set(OBOE_DIR "${SRC_DIR}/third_party/oboe" CACHE PATH "Oboe (sorgente)")
 if(EXISTS "${OBOE_DIR}/include/oboe/Oboe.h")
     add_executable(engine_tests engine_tests.cpp
-        "${SRC_DIR}/engine/AudioEngine.cpp" "${SRC_DIR}/engine/DiagLog.cpp" "${SRC_DIR}/engine/EffectChain.cpp" "${SRC_DIR}/engine/Metronome.cpp"
+        "${SRC_DIR}/engine/AudioEngine.cpp" "${SRC_DIR}/engine/BlackBox.cpp" "${SRC_DIR}/engine/DiagLog.cpp" "${SRC_DIR}/engine/EffectChain.cpp" "${SRC_DIR}/engine/Metronome.cpp"
         "${SRC_DIR}/engine/NamSlot.cpp" "${SRC_DIR}/engine/PnamVoice.cpp" "${SRC_DIR}/engine/PerfHint.cpp" "${SRC_DIR}/engine/MmapPolicy.cpp"
         "${SRC_DIR}/player/BackingPlayer.cpp" "${SRC_DIR}/rec/Recorder.cpp" "${SRC_DIR}/rec/Renderer.cpp"
         "${SRC_DIR}/rec/SessionPlayer.cpp" "${SRC_DIR}/rec/WavFile.cpp" "${SRC_DIR}/tuner/Tuner.cpp"
@@ -115,13 +130,13 @@ else()
 endif()
 
 if(NAM_TESTS_SANITIZE)
-    foreach(t nam_core dsp_tests pnam_tests player_tests tuner_tests rec_tests loop_tests bridge_tests ${NAM_ENGINE_TARGET})
+    foreach(t nam_core dsp_tests pnam_tests player_tests tuner_tests rec_tests loop_tests bridge_tests usb_latency_tests usb_replay ${NAM_ENGINE_TARGET})
         target_compile_options(${t} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g)
         target_link_options(${t} PRIVATE -fsanitize=address,undefined)
     endforeach()
 else()
     # stessi flag di ottimizzazione dell'APK
-    foreach(t nam_core dsp_tests pnam_tests player_tests tuner_tests rec_tests loop_tests bridge_tests ${NAM_ENGINE_TARGET})
+    foreach(t nam_core dsp_tests pnam_tests player_tests tuner_tests rec_tests loop_tests bridge_tests usb_latency_tests usb_replay ${NAM_ENGINE_TARGET})
         target_compile_options(${t} PRIVATE -O3 -ffast-math -fno-finite-math-only -fno-math-errno)
     endforeach()
 endif()

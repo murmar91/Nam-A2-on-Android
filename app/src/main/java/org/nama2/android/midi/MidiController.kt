@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import org.nama2.android.R
 import org.nama2.android.T
 import org.nama2.android.diag.AppLog
+import org.nama2.android.diag.BlackBox
 import org.nama2.android.rig.HoldMode
 import java.util.Locale
 
@@ -520,10 +521,26 @@ class MidiController(
 
     private fun noteRecent(source: String, text: String, o: MidiOutcome) {
         val line = "%1\$tH:%1\$tM:%1\$tS.%1\$tL %2\$s: %3\$s → %4\$s".format(Locale.ROOT, System.currentTimeMillis(), source, text, outcomeForLog(o))
+        noteInBox(text, o)
         synchronized(recent) {
             recent.addLast(line)
             while (recent.size > RECENT_MAX) recent.removeFirst()
         }
+    }
+
+    private var flowNotedAt = 0L
+
+    /**
+     * A motore acceso i messaggi restano anche nella scatola nera, e lì non solo gli ultimi. Un pedale d'espressione ne manda
+     * decine al secondo: basta sapere che si muoveva, quindi uno al secondo (lo stesso per i messaggi che non fanno niente).
+     */
+    private fun noteInBox(text: String, o: MidiOutcome) {
+        if (o == MidiOutcome.Unassigned || (o is MidiOutcome.Assigned && o.mapping.action.continuous)) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - flowNotedAt < 1000) return
+            flowNotedAt = now
+        }
+        BlackBox.note("midi $text → ${outcomeForLog(o)}")
     }
 
     private fun outcomeForLog(o: MidiOutcome): String = when (o) {

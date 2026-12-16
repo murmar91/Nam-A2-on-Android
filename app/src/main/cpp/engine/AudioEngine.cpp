@@ -8,6 +8,7 @@
 #include <cstring>
 #include <chrono>
 #include <ctime>
+#include <iterator>
 #include <thread>
 #include <unistd.h>
 
@@ -69,6 +70,7 @@ struct AudioEngine::UsbCallback final : public usbaudio::AudioCallback {
     void onAudio(const float* in, int inCh, float* out, int outCh, int frames) noexcept override {
         engine->onUsbAudio(in, inCh, out, outCh, frames);
     }
+    bool mayInterrupt() noexcept override { return engine->usbMayInterrupt(); }
     AudioEngine* engine;
 };
 
@@ -158,7 +160,13 @@ std::string AudioEngine::start(const EngineConfig& cfg) {
     }
     if (mRunning.load()) { diag::log("Avvio richiesto ma il motore è già acceso"); return {}; }
     StageGuard guard;
-    if (cfg.usbDirect) return startUsb(cfg);
+    mBox.end(); // sessione finita da sola senza un arresto
+    const uint64_t logMark = diag::count();
+    if (cfg.usbDirect) {
+        std::string err = startUsb(cfg);
+        if (err.empty()) boxBegin(logMark);
+        return err;
+    }
     diag::log("Avvio richiesto: ingresso id %d (tipo %d), uscita id %d (tipo %d), %d Hz, %d canali (usa il %d), buffer %s",
               cfg.inputDeviceId, cfg.inputDeviceType, cfg.outputDeviceId, cfg.outputDeviceType, cfg.sampleRate, cfg.inputChannelCount,
               cfg.inputChannel + 1, cfg.bufferBursts > 0 ? (std::to_string(cfg.bufferBursts) + " burst").c_str() : "automatico");
@@ -188,6 +196,7 @@ std::string AudioEngine::start(const EngineConfig& cfg) {
             mAttemptUsed = order[k] + 1;
             mStartSystemEvents = systemEvents;
             if (k > 0) LOGI("Avviato al tentativo %d (%s). Precedenti: %s", k + 1, at.name, report.c_str());
+            boxBegin(logMark);
             return {};
         }
         LOGE("Tentativo %s fallito: %s", at.name, err.c_str());
@@ -538,6 +547,8 @@ std::string AudioEngine::usbOpen(std::unique_ptr<usbaudio::UsbTransport> transpo
     mUsbDev = std::move(dev);
     mUsbQueueLimit = 0;
     mUsbSmaller = false;
+    mUsbGrownMs = 0.0;
+    mUsbSessionOpen = false;
     diag::log("Scheda USB presa dal driver dell'app (Android non la vede finché resta aperta)");
     return {};
 }
@@ -584,13 +595,17 @@ std::string AudioEngine::usbStatusText() {
     char b[512];
     if (s.state == 0 && s.sampleRate == 0) return "aperta, ferma";
     std::snprintf(b, sizeof b,
-                  "%s, %u Hz, %d canali in / %d out, latenza USB %.1f ms, thread %s%s, buchi %llu, pacchetti persi %llu in / %llu out, "
-                  "pausa massima %.1f ms, pause a rischio %llu",
+                  "%s, %u Hz, %d canali in / %d out, latenza USB %.1f ms, coda %d URB da %.2f ms, thread %s%s, buchi %llu, pacchetti persi "
+                  "%llu in / %llu out, pausa massima %.1f ms, pause a rischio %llu",
                   s.state == 1 ? "in funzione" : (s.state == 2 ? "interrotta" : "ferma"), s.sampleRate, s.inChannels, s.outChannels,
-                  s.latencyMs, s.hosted ? "di AAudio" : "del driver", s.realtime ? " in tempo reale" : " normale",
+                  s.latencyMs, s.urbCount, s.urbMs, s.hosted ? "di AAudio" : "del driver", s.realtime ? " in tempo reale" : " normale",
                   static_cast<unsigned long long>(s.underruns), static_cast<unsigned long long>(s.packetErrors),
                   static_cast<unsigned long long>(s.outPacketErrors), s.maxGapMs, static_cast<unsigned long long>(s.lateWakeups));
     std::string out = b;
+    if (s.shiftMs > 0.0) {
+        std::snprintf(b, sizeof b, ", scheda da riallineare (interruzioni per %.1f ms, già nella latenza)", s.shiftMs);
+        out += b;
+    }
     // frequenza vera della scheda: nei primi pacchetti e poi in tempo USB (frame per pacchetto)
     const double measured = s.usbRate > 0.0 ? s.usbRate : s.startRate;
     if (measured > 0.0) {
@@ -606,6 +621,148 @@ std::string AudioEngine::usbStatusText() {
     out += "\nCore del telefono: " + usbaudio::describeCores(mUsbDev->cpuCores());
     if (mUsbActive) out += "\nADPF: " + hintText();
     return out;
+}
+
+std::string AudioEngine::takeUsbSession() {
+    std::unique_lock<std::timed_mutex> lock(mControlMutex, std::defer_lock);
+    if (!lock.try_lock_for(std::chrono::milliseconds(500)) || !mUsbDev || !mUsbSessionOpen || mUsbActive) return {};
+    mUsbSessionOpen = false;
+    const usbaudio::Stats s = mUsbDev->stats();
+    if (s.sampleRate == 0) return {};
+    const auto secs = static_cast<long long>(std::max(s.framesIn, s.framesOut) / s.sampleRate);
+    char b[640];
+    std::snprintf(b, sizeof b,
+                  "%lld:%02lld, %u Hz, coda %d -> %d URB da %.2f ms, latenza %.1f ms, interruzioni %llu (%.1f ms, la più lunga %.1f), "
+                  "riallineamenti %llu (l'ultimo in %.0f ms), buchi %llu, scorta %d -> %d frame, pacchetti persi %llu/%llu, pausa massima %.1f ms, "
+                  "pause 2-4 ms %llu, 4-8 ms %llu, 8-16 ms %llu, oltre %llu, CPU %.0f %%, thread %s, partito dopo %.0f ms",
+                  secs / 60, secs % 60, s.sampleRate, s.urbCountStart, s.urbCount, s.urbMs, s.latencyMs, static_cast<unsigned long long>(s.interruptions), s.interruptedMs,
+                  s.longestInterruptionMs, static_cast<unsigned long long>(s.realigns), s.realignMs, static_cast<unsigned long long>(s.underruns),
+                  s.fifoTargetStart, s.fifoTarget, static_cast<unsigned long long>(s.packetErrors), static_cast<unsigned long long>(s.outPacketErrors),
+                  s.maxGapMs, static_cast<unsigned long long>(s.pauses[0]), static_cast<unsigned long long>(s.pauses[1]),
+                  static_cast<unsigned long long>(s.pauses[2]), static_cast<unsigned long long>(s.pauses[3]), 100.0 * static_cast<double>(s.cpuLoad),
+                  s.realtime ? "in tempo reale" : "normale", s.startLateMs);
+    std::string out = b;
+    if (s.state == 2) {
+        const std::string why = mUsbDev->lastError();
+        out += " · si è fermata da sola: " + (why.empty() ? std::string("motivo sconosciuto") : why);
+    }
+    return out;
+}
+
+// ---------------- scatola nera ----------------
+
+namespace {
+/// Nome di un blocco dal suo interruttore ("" se il parametro non è un interruttore); "2" = secondo esemplare dello split.
+std::string blockName(int id) {
+    static constexpr const char* kNames[] = {"gate", "comp", "boost", "drive", "eq", "chorus", "phaser", "delay", "riverbero",
+                                             "ir", "pedale-nam", "tremolo", "wah", "pitch", "rotary", "pad"};
+    static_assert(std::size(kNames) == std::size(kFxOnParams));
+    if (id == kAmp1On) return "nam1";
+    if (id == kAmp2On) return "nam2";
+    for (size_t i = 0; i < std::size(kFxOnParams); ++i) {
+        if (id == kFxOnParams[i]) return kNames[i];
+        if (id == fx2Param(kFxOnParams[i])) return std::string(kNames[i]) + "2";
+    }
+    return {};
+}
+
+double dbfs(float peak) { return peak > 1e-6f ? 20.0 * std::log10(static_cast<double>(peak)) : -120.0; }
+} // namespace
+
+void AudioEngine::boxBlock(int id, float value) noexcept {
+    const bool on = value > 0.5f;
+    if (id < 0 || id >= kNumParams || (mParams.get(id) > 0.5f) == on) return;
+    if (const std::string name = blockName(id); !name.empty()) mBox.note('b', name + (on ? " 1" : " 0"));
+}
+
+void AudioEngine::boxBegin(uint64_t logMark) {
+    mBoxMin = BoxMinute{};
+    mBoxInPeak = 0.0f;
+    mBoxUsb = mUsbActive;
+    int64_t start = nowNanos();
+    char title[128];
+    if (mBoxUsb) {
+        const usbaudio::Stats s = mUsbDev->stats();
+        if (s.startNs <= start && start - s.startNs < 60000000000LL) start = s.startNs; // (nelle prove il driver ha un orologio suo)
+        mBoxMin.thread = usbaudio::readThreadTimes(s.loopTid);
+        mBoxMin.threadNs = nowNanos();
+        const usbaudio::DeviceInfo& d = mUsbDev->info();
+        std::snprintf(title, sizeof title, "driver USB dell'app · scheda %04x:%04x · %u Hz · coda %d URB da %.2f ms", d.vendorId, d.productId, s.sampleRate,
+                      s.urbCount, s.urbMs);
+    } else {
+        std::snprintf(title, sizeof title, "driver di Android · %d Hz · buffer %d frame", mSampleRate.load(), mBufferFrames.load());
+    }
+    const std::string log = diag::since(logMark);
+    mBox.begin(start, title, [this](std::string& out, double ms, bool last) { boxSample(out, ms, last); });
+    for (size_t at = 0; at < log.size();) {
+        const size_t nl = log.find('\n', at);
+        mBox.note('d', log.substr(at, nl - at));
+        at = nl + 1;
+    }
+    std::string on;
+    for (int id = 0; id < kNumParams; ++id)
+        if (mParams.get(id) > 0.5f)
+            if (const std::string name = blockName(id); !name.empty()) on += " " + name;
+    mBox.note('b', "accesi:" + (on.empty() ? std::string(" nessuno") : on));
+}
+
+/// Gli eventi del driver USB da un secondo all'altro e, una volta al minuto, i numeri di quel minuto. Solo letture senza lock
+/// del motore: chi arresta tiene mControlMutex mentre aspetta questo thread.
+void AudioEngine::boxSample(std::string& out, double nowMs, bool last) {
+    BoxMinute& m = mBoxMin;
+    const bool usb = mBoxUsb;
+    if (usb) {
+        out += mUsbDev->takeTrace();
+        const int fifo = mUsbDev->stats().fifoFrames;
+        m.fifoLo = m.fifoLo < 0 ? fifo : std::min(m.fifoLo, fifo);
+        m.fifoHi = std::max(m.fifoHi, fifo);
+    }
+    const float lat = usb ? static_cast<float>(mUsbDev->stats().latencyMs) : mLatencyMs.load(std::memory_order_relaxed);
+    m.latMax = std::max(m.latMax, lat);
+    if (!last && nowMs - m.fromMs < 60000.0) return;
+    // numeri del minuto: CPU media della callback, latenza adesso e più alta, salti nei quattro punti del percorso
+    BoxMinute next;
+    next.fromMs = nowMs;
+    next.callbacks = mSig.callbacks.load(std::memory_order_relaxed);
+    next.cpuSum = mSig.cpuSum.load(std::memory_order_relaxed);
+    long long jumps[4];
+    for (int i = 0; i < 4; ++i) {
+        next.jumps[i] = mSig.jumps[i].load(std::memory_order_relaxed);
+        jumps[i] = static_cast<long long>(std::max<int64_t>(0, next.jumps[i] - m.jumps[i]));
+    }
+    const int64_t calls = next.callbacks - m.callbacks;
+    const double cpu = calls > 0 ? 100.0 * (next.cpuSum - m.cpuSum) / static_cast<double>(calls) : 0.0;
+    char b[400];
+    int n = std::snprintf(b, sizeof b, "%.1f m cpu %.0f/%.0f lat %.1f/%.1f salti %lld/%lld/%lld/%lld", nowMs, cpu,
+                          100.0 * mSig.cpuMax.load(std::memory_order_relaxed), static_cast<double>(lat), static_cast<double>(m.latMax), jumps[0], jumps[1],
+                          jumps[2], jumps[3]);
+    if (usb) {
+        const usbaudio::Stats s = mUsbDev->stats(), &p = m.usb;
+        auto d = [](uint64_t now, uint64_t then) { return static_cast<unsigned long long>(now >= then ? now - then : 0); };
+        n += std::snprintf(b + n, sizeof b - static_cast<size_t>(n),
+                           " coda %.1f scorta %d-%d/%d pause %llu/%llu/%llu/%llu senzacore %llu int %llu rial %llu buchi %llu persi %llu/%llu liv %.0f",
+                           s.urbCount * s.urbMs, m.fifoLo, m.fifoHi, s.fifoTarget, d(s.pauses[0], p.pauses[0]), d(s.pauses[1], p.pauses[1]),
+                           d(s.pauses[2], p.pauses[2]), d(s.pauses[3], p.pauses[3]), d(s.pausesNoCore, p.pausesNoCore), d(s.interruptions, p.interruptions),
+                           d(s.realigns, p.realigns), d(s.underruns, p.underruns), d(s.packetErrors, p.packetErrors), d(s.outPacketErrors, p.outPacketErrors),
+                           dbfs(mBoxInPeak.exchange(0.0f, std::memory_order_relaxed)));
+        next.usb = s;
+        if (s.loopTid > 0) { // quanto ha girato e quanto ha aspettato un core il thread USB
+            next.thread = usbaudio::readThreadTimes(s.loopTid);
+            next.threadNs = nowNanos();
+            const double span = static_cast<double>(next.threadNs - m.threadNs);
+            if (next.thread.ok && m.thread.ok && span > 0.0)
+                std::snprintf(b + n, sizeof b - static_cast<size_t>(n), " gira %.1f attende %.2f", 100.0 * static_cast<double>(next.thread.runNs - m.thread.runNs) / span,
+                              100.0 * static_cast<double>(next.thread.waitNs - m.thread.waitNs) / span);
+        }
+    } else {
+        next.xruns = mXRuns.load(std::memory_order_relaxed);
+        next.underruns = mBridge.underruns();
+        std::snprintf(b + n, sizeof b - static_cast<size_t>(n), " buffer %d xrun %d buchi %d margine %d deriva %.0f", mBufferFrames.load(std::memory_order_relaxed),
+                      next.xruns - m.xruns, next.underruns - m.underruns, mBridge.margin(), static_cast<double>(mBridge.driftPpm()));
+    }
+    out += b;
+    out += '\n';
+    m = next;
 }
 
 std::string AudioEngine::startUsb(const EngineConfig& cfg) {
@@ -631,8 +788,20 @@ std::string AudioEngine::startUsb(const EngineConfig& cfg) {
     usbaudio::StartOptions o;
     o.urbMicros = std::clamp(cfg.usbUrbMicros, 250, 8000);
     o.urbCount = std::clamp(cfg.usbUrbCount, 2, 32);
+    {
+        const usbaudio::Stats last = mUsbDev->stats(); // sessione precedente con questa scheda
+        if (!cfg.usbKeepQueue) mUsbGrownMs = 0.0;
+        else if (last.urbCount > last.urbCountStart) mUsbGrownMs = last.urbCount * last.urbMs;
+        const int grown = static_cast<int>(std::lround(mUsbGrownMs * 1000.0 / o.urbMicros));
+        if (grown > o.urbCount) {
+            o.urbCount = std::min(grown, 32);
+            diag::log("Coda del driver USB: %.0f ms invece di %.0f (allungata nella sessione precedente dopo un'interruzione del flusso)", mUsbGrownMs,
+                      cfg.usbUrbMicros * cfg.usbUrbCount / 1000.0);
+        }
+    }
     // quello che il controller di questo telefono ha già rifiutato con questa scheda non si riprova
-    if (mUsbQueueLimit > 0) o.urbCount = std::min(o.urbCount, mUsbQueueLimit);
+    if (mUsbQueueLimit > 0) o.maxUrbCount = mUsbQueueLimit;
+    o.urbCount = std::min(o.urbCount, o.maxUrbCount);
     o.smallerFormat = mUsbSmaller;
     o.captureChannels = std::clamp(cfg.inputChannel, 0, maxIn - 1) + 1; // il formato più piccolo deve avere il canale della chitarra
     o.maxCallbackFrames = kMaxCb;
@@ -725,7 +894,7 @@ std::string AudioEngine::startUsb(const EngineConfig& cfg) {
             if (!microsStep && o.urbCount > 3) {
                 const int next = std::max(3, o.urbCount > 8 ? 8 : o.urbCount > 6 ? 6 : o.urbCount > 4 ? 4 : 3);
                 diag::log("Il controller USB del telefono rifiuta %d URB in coda (nessuno spazio): riprovo con %d", o.urbCount, next);
-                o.urbCount = next;
+                o.urbCount = o.maxUrbCount = next;
                 mUsbQueueLimit = next;
                 continue;
             }
@@ -733,7 +902,7 @@ std::string AudioEngine::startUsb(const EngineConfig& cfg) {
                 // ultimo tentativo: URB più piccoli (meno pacchetti per URB), coda di circa 4 ms con più URB
                 microsStep = true;
                 o.urbMicros /= 2;
-                o.urbCount = std::clamp(4000 / o.urbMicros, 4, 32);
+                o.urbCount = o.maxUrbCount = std::clamp(4000 / o.urbMicros, 4, 32);
                 diag::log("Ancora nessuno spazio: riprovo con URB da %.2f ms x %d", o.urbMicros / 1000.0, o.urbCount);
                 continue;
             }
@@ -755,12 +924,13 @@ std::string AudioEngine::startUsb(const EngineConfig& cfg) {
                    err + ")";
         return "Scheda USB: " + err;
     }
+    mUsbSessionOpen = true;
     const usbaudio::Stats st = mUsbDev->stats();
     mInChannels = st.inChannels > 0 ? st.inChannels : maxIn;
     mOutChannels = st.outChannels > 0 ? st.outChannels : mOutChannels;
     mFramesPerBurst = urbFrames;
     mInputBurst = urbFrames;
-    mBufferFrames = urbFrames * o.urbCount;
+    mBufferFrames = static_cast<int32_t>(std::lround(st.urbCount * st.urbMs * rate / 1000.0)); // da qui in poi lo dice getStats: può allungarsi
     if (const int tid = mUsbDev->loopTid(); tid > 0) mHint.open(static_cast<pid_t>(tid), latency::adpfTargetNanos(urbFrames, static_cast<int>(rate)));
     diag::log("Avviato col driver USB dell'app: %u Hz, %d canali in / %d out (chitarra su IN%d), latenza USB stimata %.1f ms, thread %s, "
               "ADPF %s",
@@ -784,6 +954,7 @@ void AudioEngine::onUsbAudio(const float* in, int inCh, float* out, int outCh, i
         }
         for (int c = 0; c < nc; ++c)
             if (pk[c] > mUsbPeak[c].load(rl)) mUsbPeak[c].store(pk[c], rl);
+        if (const float g = pk[std::min(mInputChannel, nc - 1)]; g > mBoxInPeak.load(rl)) mBoxInPeak.store(g, rl);
     }
     const int ch = in != nullptr && inCh > 0 ? std::min(mInputChannel, inCh - 1) : 0;
     int done = 0;
@@ -847,10 +1018,11 @@ void AudioEngine::stopLocked() {
         forwardUsbLog();
         diag::log("Segnale (salti al minuto): %s", signalText().c_str());
         diag::log("ADPF: %s", hintText().c_str());
+        mBox.end();
         mHint.close();
         return;
     }
-    if (!mOutput && !mInput) { mRunning = false; return; }
+    if (!mOutput && !mInput) { mBox.end(); mRunning = false; return; }
     StageGuard guard;
     diag::log("Arresto richiesto");
     const auto t0 = std::chrono::steady_clock::now();
@@ -870,6 +1042,7 @@ void AudioEngine::stopLocked() {
     }
     // dove nasce un difetto che i contatori del ponte non vedono: salti (scatti) nei quattro punti del percorso
     diag::log("Segnale (salti al minuto): %s", signalText().c_str());
+    mBox.end();
     closeStreams();
     diag::log("Arresto completato in %.0f ms",
               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
@@ -1181,8 +1354,18 @@ void AudioEngine::getStats(float* out, int n) noexcept {
         if (lock.owns_lock() && mUsbDev) {
             const usbaudio::Stats u = mUsbDev->stats();
             if (u.state == 2) s[kStatState] = 2.0f; // scheda staccata o flusso interrotto: l'app riparte come per Oboe
+            const double perMs = u.sampleRate / 1000.0, queueMs = u.urbCount * u.urbMs;
             s[kStatLatencyMs] = static_cast<float>(u.latencyMs);
-            s[kStatXRuns] = static_cast<float>(u.underruns + u.overruns + u.packetErrors + u.outPacketErrors);
+            s[kStatBufferFrames] = static_cast<float>(std::lround(queueMs * perMs));
+            s[kStatUsbInterruptions] = static_cast<float>(u.interruptions);
+            s[kStatUsbLongestGapMs] = static_cast<float>(u.longestInterruptionMs);
+            s[kStatUsbRealigns] = static_cast<float>(u.realigns);
+            s[kStatUsbRealignMs] = static_cast<float>(u.realignMs);
+            s[kStatUsbQueueMs] = static_cast<float>(queueMs);
+            s[kStatUsbQueueStartMs] = static_cast<float>(u.urbCountStart * u.urbMs);
+            s[kStatUsbPathFrames] = static_cast<float>(std::lround(queueMs * perMs) + u.fifoTarget);
+            s[kStatUsbUnplugged] = u.unplugged ? 1.0f : 0.0f;
+            s[kStatXRuns] = static_cast<float>(u.underruns + u.overruns + u.packetErrors + u.outPacketErrors + u.interruptions);
             s[kStatInputChannels] = static_cast<float>(u.inChannels);
             s[kStatUsbRealtime] = u.realtime ? 1.0f : 0.0f;
             s[kStatUsbPauses] = static_cast<float>(u.lateWakeups);

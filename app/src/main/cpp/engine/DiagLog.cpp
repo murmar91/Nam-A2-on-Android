@@ -18,6 +18,9 @@ constexpr size_t kMaxLines = 600;
 
 std::mutex& mtx() { static std::mutex m; return m; }
 std::deque<std::string>& lines() { static std::deque<std::string> d; return d; }
+uint64_t gCount = 0;                       // sotto mtx(), come il resto
+void (*gSink)(void*, const char*) = nullptr;
+void* gSinkCtx = nullptr;
 std::atomic<const char*> gStage{nullptr};
 std::atomic<int64_t> gStageSince{0};
 
@@ -48,11 +51,33 @@ void log(const char* fmt, ...) {
 #ifdef __ANDROID__
     __android_log_print(ANDROID_LOG_INFO, "NamA2Diag", "%s", msg);
 #endif
-    std::string line = wallClock() + "  " + msg;
+    const std::string line = wallClock() + "  " + msg;
     std::lock_guard<std::mutex> lk(mtx());
     auto& d = lines();
-    d.push_back(std::move(line));
+    d.push_back(line);
+    ++gCount;
     while (d.size() > kMaxLines) d.pop_front();
+    if (gSink != nullptr) gSink(gSinkCtx, line.c_str());
+}
+
+uint64_t count() {
+    std::lock_guard<std::mutex> lk(mtx());
+    return gCount;
+}
+
+std::string since(uint64_t n) {
+    std::lock_guard<std::mutex> lk(mtx());
+    const auto& d = lines();
+    std::string out;
+    const uint64_t first = gCount - d.size();
+    for (size_t i = n > first ? static_cast<size_t>(n - first) : 0; i < d.size(); ++i) { out += d[i]; out += '\n'; }
+    return out;
+}
+
+void setSink(void (*fn)(void*, const char*), void* ctx) {
+    std::lock_guard<std::mutex> lk(mtx());
+    gSink = fn;
+    gSinkCtx = ctx;
 }
 
 std::string dump() {

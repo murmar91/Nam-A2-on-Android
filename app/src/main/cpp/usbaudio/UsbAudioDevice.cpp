@@ -23,6 +23,13 @@ namespace {
 
 constexpr int kTagCapture = 1, kTagPlayback = 2, kTagFeedback = 3;
 constexpr int kPauseWait = 0, kPauseSubmit = 1, kPauseWork = 2; // fase del ciclo in cui è passata una pausa del thread USB
+constexpr int64_t kHoleMinNs = 500000;  // bus fermo meno di così: dentro l'incertezza dei tempi di consegna
+constexpr float kQuietPeak = 0.001f;    // uscita muta (-60 dB): un riallineamento non si sente
+constexpr int kRelaunchTries = 4;       // tentativi di riattivare i flussi prima di dichiarare il flusso interrotto
+constexpr int kRestartLimitMs = 1500;   // dopo la riattivazione i primi frame d'ingresso devono arrivare entro tanto
+constexpr int kProbeMs = 60;            // prova della scheda all'avvio: al più tanto
+constexpr int kSurplusMs = 48;          // dopo un'interruzione: finestra in cui si conta l'audio arretrato (più la coda)
+constexpr int kPausesTraced = 3000;     // pause scritte una per una nella scatola nera; poi solo quelle che contano
 
 // Richieste di classe audio
 constexpr uint8_t kReqCur = 0x01;      // UAC2: CUR (lettura e scrittura); UAC1: SET_CUR
@@ -32,6 +39,7 @@ constexpr uint16_t kSamFreq = 0x0100;  // CS_SAM_FREQ_CONTROL (UAC2) / SAMPLING_
 constexpr uint16_t kClockSelector = 0x0100;
 constexpr uint8_t kInInterface = 0xA1, kOutInterface = 0x21, kInEndpoint = 0xA2, kOutEndpoint = 0x22;
 constexpr unsigned kTimeoutMs = 1000;
+constexpr unsigned kQuickTimeoutMs = 300; // a flusso avviato (riallineamento): ogni attesa è silenzio
 
 #ifdef SCHED_RESET_ON_FORK
 constexpr int kResetOnFork = SCHED_RESET_ON_FORK;
@@ -187,6 +195,7 @@ void UsbAudioDevice::close() {
     for (auto it = mClaimed.rbegin(); it != mClaimed.rend(); ++it) mUsb->releaseInterface(*it);
     mClaimed.clear();
     mOpen = false;
+    mNoRealign = false;
     logf("Scheda chiusa: interfacce restituite ad Android");
 }
 
@@ -468,9 +477,22 @@ void UsbAudioDevice::freeStreams() {
     }
 }
 
-std::string UsbAudioDevice::start(const StartOptions& o, AudioCallback* cb) {
+std::string UsbAudioDevice::start(const StartOptions& options, AudioCallback* cb) {
     std::lock_guard<std::mutex> lk(mControl);
+    StartOptions o = options;
+    o.realign = o.realign && !mNoRealign;
     std::string err = startLocked(o, cb);
+    if (!err.empty() && mStartLateMs.load() > 0.0 && !mUnplugged.load() && mDetectedRate.load() == 0 && !mAllMissed) {
+        // flussi riattivati prima di cominciare (thread USB arrivato tardi, vedi threadMain), e l'avvio non è riuscito: può
+        // essere una scheda che non sopporta due attivazioni ravvicinate. Si riprova come una volta, senza riallineamenti:
+        // se così parte, con questa scheda non si fanno più
+        logf("Avvio non riuscito dopo la riattivazione dei flussi (%s): riprovo senza", err.c_str());
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        o.realign = false;
+        const std::string second = startLocked(o, cb);
+        if (second.empty()) mNoRealign = true;
+        err = second;
+    }
     if (!err.empty() && mAllMissed && o.restartOnAllMissed) {
         // primo avvio con tutti i pacchetti d'ingresso saltati dal controller (EXDEV): visto due volte sul Teclast con la
         // Scarlett, e il secondo avvio andava. Si riparte da capo: interfacce a riposo, una pausa, frequenza e formato di nuovo
@@ -486,6 +508,11 @@ std::string UsbAudioDevice::startLocked(const StartOptions& o, AudioCallback* cb
     if (!mOpen) return "scheda non aperta";
     if (mRunning.load()) return "il driver è già avviato";
     if (mThread.joinable() || mHostRunning) stopLocked(); // sessione precedente finita da sola (scheda staccata o errore)
+    // Se il collegamento cede, il telefono può resettare la scheda e ridarla al suo driver senza che risulti staccata (Tascam in
+    // USB 3, 16/12: ogni comando tornava EBUSY e l'app passava al driver di Android). Le interfacce si richiedono a ogni avvio:
+    // se sono ancora nostre per il kernel non cambia niente
+    for (const int i : mClaimed)
+        if (const int r = mUsb->claimInterface(i); r < 0) return "interfaccia " + std::to_string(i) + " non disponibile: " + errText(r);
 
     const AudioFunction& fn = function();
     const uint32_t rate = o.sampleRate;
@@ -547,10 +574,14 @@ std::string UsbAudioDevice::startLocked(const StartOptions& o, AudioCallback* cb
         const double askedMs = o.urbMicros / 1000.0, urbMs = mPb.active() ? mPb.urbMs : mCap.urbMs;
         if (urbMs > askedMs * 1.01)
             mUrbCount = std::clamp(static_cast<int>(askedMs * mUrbCount / urbMs + 0.5), std::min(3, mUrbCount), mUrbCount);
+        // fin dove la coda si può allungare da sola dopo un'interruzione del flusso: gli URB si preparano tutti adesso
+        mMaxUrbs = std::max(mUrbCount, std::min({static_cast<int>(o.maxQueueMs / std::max(0.125, urbMs) + 0.001), o.maxUrbCount, 32}));
     }
     mInCh = cap != nullptr ? cap->channels : 0;
     mOutCh = pb != nullptr ? pb->channels : 0;
     mDuplex = cap != nullptr && pb != nullptr;
+    mRealignOn = mDuplex && o.realign;
+    if (!mRealignOn) mMaxUrbs = mUrbCount;
     // Duplex: l'ingresso è il riferimento (stesso clock della scheda). Il feedback esplicito non si usa: se la scheda
     // sbaglia il valore (Tascam), seguirlo vuota o riempie la scorta fra ingresso e uscita.
     if (pb == nullptr) mSync = SyncMode::None;
@@ -566,8 +597,6 @@ std::string UsbAudioDevice::startLocked(const StartOptions& o, AudioCallback* cb
     mPbFrames.assign(static_cast<size_t>(std::max(mPb.packetsPerUrb, 1)), 0);
 
     const uint32_t nominal = nominalQ16(rate, mHs);
-    mNominal.reset(rate, mHs, mPb.shift);
-    mQ16.reset();
     mFeedback.reset(nominal, nominal + nominal / 2);
     const auto units = static_cast<uint64_t>(unitsPerSecond(mHs));
     auto urbFrames = [&](const Stream& s) {
@@ -587,7 +616,6 @@ std::string UsbAudioDevice::startLocked(const StartOptions& o, AudioCallback* cb
         mFifoTargetStep = std::clamp(fPb / 2, static_cast<int>(rate / 2000), std::max(1, static_cast<int>(rate / 500)));
         mFifoTargetMax = std::max(mFifoTarget, static_cast<int>(static_cast<uint64_t>(rate) * 8 / 1000));
         mFifo.prepare(std::max(4096, 4 * (mFifoTargetMax + mFifoHighExtra + fPb + fCap)), mOutCh);
-        mFifo.write(nullptr, mFifoTarget); // l'uscita la legge solo quando arrivano i primi frame d'ingresso
     } else {
         mFifoTarget = mFifoHigh = mFifoTargetStart = mFifoTargetStep = mFifoTargetMax = mFifoHighExtra = 0;
         mFifo.prepare(1, 1);
@@ -602,28 +630,40 @@ std::string UsbAudioDevice::startLocked(const StartOptions& o, AudioCallback* cb
         // un microframe saltato sposta l'ingresso di un intervallo rispetto all'uscita: i pacchetti stimati arrivano tutti
         // insieme (un URB d'uscita intero) quando lo spostamento arriva a un URB, i pacchetti doppi uno alla volta prima
         mMatchSpan = mPb.active() ? unitsPerSecond(mHs) >> mPb.shift : 0;
-        mLoanHead = mLoanCount = mCreditHead = mCreditCount = 0;
-        mShortfall = 0;
-        mExcessRem = 0.0;
-        mOutPkSeq = 0;
         // livello della scorta controllato su finestre di ~16 ms d'uscita: frame persi senza errore se resta più basso del
         // riferimento di più di un pacchetto per due finestre di fila
         mWinLen = mPb.active() ? std::max(8, static_cast<int>(std::ceil(16.0 / std::max(0.125, mPb.urbMs)))) : 0;
         mConcealThreshold = fCap + ceilPkt + 2;
         mConcealMax = fCap;
-        resetWatch();
     }
     mTrimDeadband = 2 + fPb / 16;
-    mLevelAvg = mLevelRef = 0.0;
-    mLevelCount = mTrimCooldown = 0;
-    mMirror.assign(static_cast<size_t>(std::max(64, 4 * mUrbCount * std::max(mCap.packetsPerUrb, 1))), 0);
-    mMirrorHead = mMirrorCount = mMirrorCarry = 0;
-    mCapNominal.reset(rate, mHs, mCap.shift);
-    mInputLive = false;
+    mMirror.assign(static_cast<size_t>(std::max(64, 4 * mMaxUrbs * std::max(mCap.packetsPerUrb, 1))), 0);
+    resetFlow();
     for (auto* c : {&mFramesIn, &mFramesOut, &mUnderruns, &mOverruns, &mPacketErrors, &mSubmitErrors, &mTrims, &mOutPacketErrors,
-                    &mMirrorMisses, &mLateWakeups, &mMergedPackets, &mConceals, &mConcealedFrames, &mTargetRaises})
+                    &mMirrorMisses, &mLateWakeups, &mMergedPackets, &mConceals, &mConcealedFrames, &mTargetRaises, &mInterruptions,
+                    &mRealigns})
         c->store(0);
-    for (auto* d : {&mMeasuredRate, &mUsbRate, &mFeedbackHz, &mFeedbackMinHz, &mFeedbackMaxHz, &mMaxGapMs}) d->store(0.0);
+    for (auto* d : {&mMeasuredRate, &mUsbRate, &mFeedbackHz, &mFeedbackMinHz, &mFeedbackMaxHz, &mMaxGapMs, &mRealignMs, &mStartLateMs})
+        d->store(0.0);
+    for (auto* t : {&mInterruptedNs, &mLongestHoleNs, &mShiftNs}) t->store(0);
+    mUnplugged = false;
+    mProbeHoleMs = mLeftoverMs = 0.0;
+    mKeptMs = -1.0;
+    mPausesNoCore = 0;
+    mProbing = mCardHolds = false;
+    mSkipUrbs = mSurplusLeft = mPausesTraced = mQueueWaitTick = 0;
+    mSurplus = mMinuteFrames = 0.0;
+    mMinuteUnits = mErrTraceNs = mTraceReapNs = mRestartUnits = 0;
+    mQueueWaitNs = -1;
+    mPauseSeen = PauseSeen{};
+    for (auto& d : mErrSeen)
+        for (int& n : d) n = 0;
+    mPolicy.reset();
+    mDraining = mRestarting = false;
+    mRelaunchTries = 0;
+    mDrainedNs = 0;
+    mFadeLen = std::max(1, static_cast<int>(rate * 3 / 1000)); // 3 ms
+    mFadeIn = 0;
     for (auto& p : mPauses) p.store(0);
     for (auto& p : mPausePhase) p.store(0);
     mPauseMigrated = 0;
@@ -637,11 +677,9 @@ std::string UsbAudioDevice::startLocked(const StartOptions& o, AudioCallback* cb
     for (int i = 0; i < 2; ++i) {
         mArrMaxMs[i].store(0.0);
         mArrMaxAtS[i].store(0.0);
-        mLastDoneNs[i] = 0;
     }
     for (auto* c : {&mPktTotal, &mPktEmpty, &mPktShort, &mPktLong, &mEmptyRunMax}) c->store(0);
     mPktMaxFrames = 0;
-    mEmptyRun = 0;
     mHoleN = 0;
     mCapUrbsSeen = 0;
     mFirstUrbLogged = false;
@@ -656,31 +694,22 @@ std::string UsbAudioDevice::startLocked(const StartOptions& o, AudioCallback* cb
     mLoopTid = 0;
     mLoopStartNs = 0;
     mEarlyRate = 0.0;
-    mIdleUnits = 0;
     mIdleLimit = o.stallTimeoutMs > 0 ? static_cast<int64_t>(unitsPerSecond(mHs)) * o.stallTimeoutMs / 1000 : 0;
     mEarlySkip = unitsPerSecond(mHs) * 16 / 1000;  // i primi 16 ms d'ingresso non contano (partenza della scheda)
     mEarlyWindow = unitsPerSecond(mHs) * 48 / 1000; // poi 48 ms bastano: 44,1 e 48 kHz differiscono di quasi il 9 %
     mEarlyUnits = mEarlyFrames = 0;
     mEarlyDone = false;
-    mRateWinUnits = mRateWinFrames = 0;
-    mRateOffWins = 0;
     mCheckRate = o.checkRate;
     mRtPriority = 0;
     mRealtime = false;
     mHosted = false;
     mFifoMin = mFifoMax = -1;
-    mFifoLevel = mFifo.size();
     mWarm = false;
     mStreamUnits = 0;
     mCbNs = mMaxGapNs = mRateBaseNs = 0;
     mTotalFrames = mRateBaseFrames = mUsbFrames = mUsbPackets = 0;
     mFbMin = mFbMax = 0;
     mFifoMinL = mFifoMaxL = -1;
-    {
-        // pausa del thread oltre la quale la coda degli URB è quasi vuota (un URB ancora in volo)
-        const double urbMs = mPb.active() ? mPb.urbMs : mCap.urbMs;
-        mLateGapNs = static_cast<int64_t>(std::max((mUrbCount - 1) * urbMs, 1.5 * urbMs) * 1e6);
-    }
     mCpu = 0.0f;
     mFirstData = false;
     mFirstFrames = false;
@@ -697,14 +726,15 @@ std::string UsbAudioDevice::startLocked(const StartOptions& o, AudioCallback* cb
         mSession.outCh = mOutCh;
         mSession.fifoTarget = mFifoTarget;
         mSession.sync = mSync;
-        mSession.fixedLatencyMs = (mCap.active() ? mCap.urbMs : 0.0) + (mPb.active() ? mUrbCount * mPb.urbMs : 0.0);
+        mSession.urbCountStart = mUrbCount;
         mSession.capUrbMs = mCap.urbMs;
         mSession.pbUrbMs = mPb.urbMs;
         mSession.capPacketMs = 1000.0 * static_cast<double>(1 << mCap.shift) / static_cast<double>(unitsPerSecond(mHs));
     }
+    setQueue(mUrbCount);
 
     // il feedback ha tanti URB quanti i dati: un blocco del telefono non deve svuotare nemmeno la sua coda
-    if (!allocUrbs(mCap, mUrbCount, kTagCapture) || !allocUrbs(mPb, mUrbCount, kTagPlayback) || !allocUrbs(mFb, mUrbCount, kTagFeedback)) {
+    if (!allocUrbs(mCap, mMaxUrbs, kTagCapture) || !allocUrbs(mPb, mMaxUrbs, kTagPlayback) || !allocUrbs(mFb, mMaxUrbs, kTagFeedback)) {
         freeStreams();
         restInterfaces();
         return "memoria per gli URB non disponibile";
@@ -717,8 +747,14 @@ std::string UsbAudioDevice::startLocked(const StartOptions& o, AudioCallback* cb
         mState = 0;
         return submitErr;
     }
+    {
+        std::lock_guard<std::mutex> g(mStatLock);
+        mSession.startNs = mQueuedNs;
+    }
     mState = 1;
     mRunning = true;
+    mTrace.push({mQueuedNs, 'K', 0, static_cast<int16_t>(mUrbCount), static_cast<int16_t>(mFifoTarget), static_cast<float>(rate),
+                 static_cast<float>(mPb.active() ? mPb.urbMs : mCap.urbMs), 0.0f}); // il thread USB non c'è ancora
     startLoop(o);
     // la scheda deve rispondere entro il tempo concesso
     const int waitSteps = std::max(1, o.firstDataTimeoutMs / 10);
@@ -787,8 +823,67 @@ std::string UsbAudioDevice::startLocked(const StartOptions& o, AudioCallback* cb
          pb != nullptr ? (std::to_string(pb->channels) + " canali (interfaccia " + std::to_string(pb->interfaceNumber) + " alt " +
                           std::to_string(pb->altSetting) + ")").c_str()
                        : "spenta",
-         mPb.active() ? mPb.urbMs : mCap.urbMs, mUrbCount, syncText(mSync), mFifoTargetNow.load(), thread.c_str(), cores.c_str());
+         mPb.active() ? mPb.urbMs : mCap.urbMs, mUrbsNow.load(), syncText(mSync), mFifoTargetNow.load(), thread.c_str(), cores.c_str());
+    if (const double late = mStartLateMs.load(); late > 0.0)
+        logf("Il thread USB è partito %.0f ms dopo i primi URB (coda già finita): flussi riattivati prima di cominciare, in %.0f ms. %s", late,
+             mRealignMs.load(), cardText().c_str());
     return {};
+}
+
+/// Cosa fa la scheda dell'audio che nessuno legge, secondo la prova all'avvio ("" se non è stata fatta).
+std::string UsbAudioDevice::cardText() const {
+    const double hole = mProbeHoleMs.load(), kept = mKeptMs.load(), left = mLeftoverMs.load();
+    if (hole <= 0.0) return {};
+    char b[320], l[96] = "";
+    if (left >= 0.5) std::snprintf(l, sizeof l, "; dopo la riattivazione dei flussi ancora %.1f ms, buttati", left);
+    else if (mRealignOn) std::snprintf(l, sizeof l, "; dopo la riattivazione dei flussi niente");
+    if (kept < 0.0) std::snprintf(b, sizeof b, "Prova della scheda: dopo %.0f ms senza letture non ha mandato audio%s", hole, l);
+    else if (kept < 0.5) std::snprintf(b, sizeof b, "Prova della scheda: dopo %.0f ms senza letture nessun audio arretrato (non lo conserva)%s", hole, l);
+    else std::snprintf(b, sizeof b, "Prova della scheda: dopo %.0f ms senza letture %s%.1f ms di audio arretrato (lo conserva: un'interruzione le allunga la latenza)%s",
+                       hole, kept >= kProbeMs - 5 ? "almeno " : "", kept, l);
+    return b;
+}
+
+/// Coda degli URB (per direzione) e quello che ne dipende: latenza stimata, pausa del thread oltre la quale è a rischio.
+void UsbAudioDevice::setQueue(int count) {
+    mUrbCount = count;
+    mUrbsNow.store(count, std::memory_order_relaxed);
+    const double urbMs = mPb.active() ? mPb.urbMs : mCap.urbMs;
+    mLateGapNs = static_cast<int64_t>(std::max((count - 1) * urbMs, 1.5 * urbMs) * 1e6); // un solo URB ancora in volo
+    std::lock_guard<std::mutex> g(mStatLock);
+    mSession.fixedLatencyMs = (mCap.active() ? mCap.urbMs : 0.0) + (mPb.active() ? count * mPb.urbMs : 0.0);
+}
+
+/// Conti del flusso da capo, com'erano prima dei primi URB: all'avvio, e quando la scheda si riallinea dopo
+/// un'interruzione. La scorta del duplex riparte dal livello a cui era salita (mFifoTarget).
+void UsbAudioDevice::resetFlow() noexcept {
+    mNominal.reset(mRate, mHs, mPb.shift);
+    mQ16.reset();
+    mCapNominal.reset(mRate, mHs, mCap.shift);
+    mFifo.clear();
+    if (mDuplex) mFifo.write(nullptr, mFifoTarget); // l'uscita la legge solo quando arrivano i primi frame d'ingresso
+    mFifoLevel.store(mFifo.size(), std::memory_order_relaxed);
+    mMirrorHead = mMirrorCount = mMirrorCarry = 0;
+    mLoanHead = mLoanCount = mCreditHead = mCreditCount = 0;
+    mShortfall = 0;
+    mExcessRem = 0.0;
+    mOutPkSeq = 0;
+    resetWatch();
+    mLevelAvg = mLevelRef = 0.0;
+    mLevelCount = mTrimCooldown = 0;
+    mInputLive = false;
+    mIdleUnits = 0;
+    mEmptyRun = 0;
+    mRateWinUnits = mRateWinFrames = 0;
+    mRateOffWins = 0;
+    mLastDoneNs[0] = mLastDoneNs[1] = 0;
+    mClock[0].reset(mCap.urbMs, mUrbCount);
+    mClock[1].reset(mPb.urbMs, mUrbCount);
+    mMeter.start(mPktNominal, 1000.0 * static_cast<double>(1 << mCap.shift) / static_cast<double>(unitsPerSecond(mHs)));
+    mSettled = false;
+    mSurplusLeft = 0;
+    mFadeOut = 0;
+    mFadeDone = false;
 }
 
 /// Thread di controllo: nel registro com'è tornato il primo URB d'ingresso e dopo quanti URB sono arrivati i primi frame.
@@ -881,32 +976,46 @@ std::string UsbAudioDevice::submitAll() {
     mInFlight = 0;
     mRetryCount = mRetryRounds = 0;
     mLastError.clear();
-    auto send = [&](IsoUrb& u, const char* what) -> std::string {
+    const char* what = "";
+    if (const int r = submitQueue(what); r < 0) {
+        mSubmitErrno = -r;
+        return std::string("la scheda rifiuta il flusso ") + what + ": " + errText(r) + " (URB " + std::to_string(mInFlight + 1) +
+               " dopo " + std::to_string(mInFlight) + " accettati, " + std::to_string(mUrbCount) + " in coda per direzione)";
+    }
+    mQueuedNs = mUsb->timeNs();
+    return {};
+}
+
+/// Sotto mUrbLock, niente in volo: manda la coda intera (mUrbCount URB per flusso, l'uscita in silenzio). 0, o -errno del
+/// primo rifiutato (`what` dice di quale flusso; quelli accettati prima restano in volo).
+int UsbAudioDevice::submitQueue(const char*& what) {
+    auto send = [&](IsoUrb& u, const char* stream) {
         const int r = mUsb->submit(u);
         if (r < 0) {
-            mSubmitErrno = -r;
-            return std::string("la scheda rifiuta il flusso ") + what + ": " + errText(r) + " (URB " +
-                   std::to_string(mInFlight + 1) + " dopo " + std::to_string(mInFlight) + " accettati, " + std::to_string(mUrbCount) +
-                   " in coda per direzione)";
+            what = stream;
+            return r;
         }
         u.submitted = true;
         ++mInFlight;
-        return {};
+        return 0;
     };
-    for (IsoUrb& u : mFb.urbs) {
+    const auto count = static_cast<size_t>(mUrbCount);
+    for (size_t k = 0; k < mFb.urbs.size() && k < count; ++k) {
+        IsoUrb& u = mFb.urbs[k];
         for (int i = 0; i < u.numPackets; ++i) u.packets[i] = IsoPacket{static_cast<uint32_t>(mFb.packetBytes), 0, 0};
-        if (std::string e = send(u, "di feedback"); !e.empty()) return e;
+        if (const int r = send(u, "di feedback"); r < 0) return r;
     }
-    for (IsoUrb& u : mCap.urbs) {
+    for (size_t k = 0; k < mCap.urbs.size() && k < count; ++k) {
+        IsoUrb& u = mCap.urbs[k];
         for (int i = 0; i < u.numPackets; ++i) u.packets[i] = IsoPacket{static_cast<uint32_t>(mCap.packetBytes), 0, 0};
-        if (std::string e = send(u, "d'ingresso"); !e.empty()) return e;
+        if (const int r = send(u, "d'ingresso"); r < 0) return r;
     }
-    for (IsoUrb& u : mPb.urbs) {
-        fillPlayback(u, true); // silenzio: il thread USB non è ancora partito
-        if (std::string e = send(u, "d'uscita"); !e.empty()) return e;
+    for (size_t k = 0; k < mPb.urbs.size() && k < count; ++k) {
+        fillPlayback(mPb.urbs[k], true);
+        if (const int r = send(mPb.urbs[k], "d'uscita"); r < 0) return r;
     }
     mInFlightStat.store(mInFlight, std::memory_order_relaxed);
-    return {};
+    return 0;
 }
 
 /// Sotto mUrbLock: rimanda gli URB il cui invio è fallito per un errore passeggero. Con l'arresto in corso li toglie; dopo
@@ -914,7 +1023,7 @@ std::string UsbAudioDevice::submitAll() {
 /// true se restano solo URB da rimandare (niente da aspettare dal kernel).
 bool UsbAudioDevice::retrySubmits() {
     if (mRetryCount == 0) return false;
-    if (mStopping || mAborting) {
+    if (mStopping || mAborting || mDraining) {
         mInFlight -= mRetryCount;
         mRetryCount = 0;
         return false;
@@ -939,7 +1048,7 @@ bool UsbAudioDevice::retrySubmits() {
         mInFlight -= kept;
         mRetryCount = 0;
         mRetryRounds = 0;
-        if (mLastError.empty()) mLastError = "nuovo invio di un URB rifiutato: " + errText(lastErr);
+        noteLost(lastErr, "nuovo invio di un URB rifiutato: ");
         return false;
     }
     return kept >= mInFlight;
@@ -988,7 +1097,7 @@ void UsbAudioDevice::stopLocked() {
         if (!ein.empty() || !eout.empty())
             logf("Errori dei pacchetti: ingresso %s; uscita %s", ein.empty() ? "nessuno" : ein.c_str(), eout.empty() ? "nessuno" : eout.c_str());
         logf("Thread USB: %s", threadReport().c_str());
-        const std::string arr = arrivalReport();
+        const std::string arr = arrivalReport(); // comprese le interruzioni del flusso
         for (size_t at = 0; at < arr.size();) {
             const size_t nl = arr.find('\n', at);
             const size_t end = nl == std::string::npos ? arr.size() : nl;
@@ -1055,13 +1164,36 @@ Stats UsbAudioDevice::stats() const {
     s.pinned = mPinned.load(rl);
     s.loopTid = mLoopTid.load(rl);
     s.startRate = ses.startRate;
-    s.latencyMs = ses.fixedLatencyMs + (ses.rate > 0 && ses.fifoTarget > 0 ? 1000.0 * s.fifoFrames / ses.rate : 0.0);
+    // interruzioni non ancora riallineate: la scheda può tenere in pancia tutto l'audio di quei momenti. Il tetto: nessuna
+    // scheda ne conserva molto di più, e dove il riallineamento non si può fare il numero non deve salire all'infinito
+    s.shiftMs = static_cast<double>(mShiftNs.load(rl)) / 1e6;
+    s.latencyMs = ses.fixedLatencyMs + (ses.rate > 0 && ses.fifoTarget > 0 ? 1000.0 * s.fifoFrames / ses.rate : 0.0) + std::min(s.shiftMs, 30.0);
+    s.urbCount = mUrbsNow.load(rl);
+    s.urbCountStart = ses.urbCountStart;
+    s.urbMs = ses.pbUrbMs > 0.0 ? ses.pbUrbMs : ses.capUrbMs;
+    s.interruptions = mInterruptions.load(rl);
+    s.interruptedMs = static_cast<double>(mInterruptedNs.load(rl)) / 1e6;
+    s.longestInterruptionMs = static_cast<double>(mLongestHoleNs.load(rl)) / 1e6;
+    s.realigns = mRealigns.load(rl);
+    s.realignMs = mRealignMs.load(rl);
+    s.startLateMs = mStartLateMs.load(rl);
+    s.startNs = ses.startNs;
+    s.probeHoleMs = mProbeHoleMs.load(rl);
+    s.keptMs = mKeptMs.load(rl);
+    s.leftoverMs = mLeftoverMs.load(rl);
+    s.pausesNoCore = mPausesNoCore.load(rl);
+    s.unplugged = mUnplugged.load(rl);
     s.cpuLoad = mCpu.load(rl);
     s.nice = mNice.load(rl);
     s.realtime = mRealtime.load(rl);
     s.sync = ses.sync;
     s.speed = mSpeed;
     return s;
+}
+
+std::string UsbAudioDevice::lastError() {
+    std::lock_guard<std::mutex> g(mUrbLock);
+    return mLastError;
 }
 
 // =====================================================================================
@@ -1165,6 +1297,10 @@ std::string UsbAudioDevice::threadReport() const {
                       static_cast<unsigned long long>(mPausePhase[kPauseSubmit].load()),
                       static_cast<unsigned long long>(mPausePhase[kPauseWork].load()));
         out += b;
+        if (const uint64_t n = mPausesNoCore.load(); n > 0) {
+            std::snprintf(b, sizeof b, "; %llu col thread pronto ma senza un core", static_cast<unsigned long long>(n));
+            out += b;
+        }
         const uint64_t migrated = mPauseMigrated.load(), afterAffinity = mPauseAfterAffinity.load();
         if (migrated > 0 || afterAffinity > 0) {
             std::snprintf(b, sizeof b, "; %llu ripartite su un altro core, %llu subito dopo la richiesta dei core veloci",
@@ -1224,6 +1360,16 @@ std::string UsbAudioDevice::arrivalReport() const {
                       static_cast<unsigned long long>(mConcealedFrames.load()));
         out += b;
     }
+    // interruzioni del flusso sul bus e quello che il driver ha fatto: scheda riallineata, coda più lunga
+    if (const uint64_t gaps = mInterruptions.load(); gaps > 0) {
+        std::snprintf(b, sizeof b,
+                      "%sInterruzioni del flusso: %llu (%.1f ms in tutto, la più lunga %.1f), riallineamenti della scheda %llu (l'ultimo in %.0f ms), coda %d -> %d URB da %.2f ms",
+                      out.empty() ? "" : "\n", static_cast<unsigned long long>(gaps), static_cast<double>(mInterruptedNs.load()) / 1e6,
+                      static_cast<double>(mLongestHoleNs.load()) / 1e6, static_cast<unsigned long long>(mRealigns.load()), mRealignMs.load(),
+                      ses.urbCountStart, mUrbsNow.load(), ses.pbUrbMs > 0.0 ? ses.pbUrbMs : ses.capUrbMs);
+        out += b;
+    }
+    if (const std::string card = cardText(); !card.empty()) out += (out.empty() ? "" : "\n") + card;
     const int holes = std::min(mHoleN.load(std::memory_order_acquire), kHoleLog);
     if (holes > 0) {
         out += (out.empty() ? "" : "\n");
@@ -1245,6 +1391,13 @@ void UsbAudioDevice::setError(const std::string& e) {
     if (mLastError.empty()) mLastError = e;
 }
 
+/// Il flusso non può continuare (il primo motivo resta): la scheda non c'è più, oppure `what` con l'errore.
+void UsbAudioDevice::noteLost(int error, const std::string& what) {
+    const bool gone = error == -ENODEV || error == -ESHUTDOWN; // staccata, o un collegamento che ha ceduto: da qui non si distingue
+    if (gone) mUnplugged.store(true, std::memory_order_relaxed);
+    if (mLastError.empty()) mLastError = (gone ? "scheda sparita dal bus (" : "") + what + errText(error) + (gone ? ")" : "");
+}
+
 void UsbAudioDevice::threadMain() {
     raisePriority();
     const pid_t tid = currentTid();
@@ -1255,13 +1408,37 @@ void UsbAudioDevice::threadMain() {
     mLoopStartNs.store(nowNs(), std::memory_order_relaxed);
     mMeasureT0 = mLastReapNs = nowNs();
     mWaitStartNs = mSubmitNs = 0;
+    mQueueWait.open(static_cast<int>(tid));
+    // Il thread di AAudio arriva decine di ms dopo i primi URB (lo stream va aperto): la coda è finita da un pezzo e la scheda
+    // ha continuato a prendere audio. Prima si guarda cosa ne ha fatto (probeCard), poi i flussi si riattivano, altrimenti la
+    // latenza potrebbe essere più alta già dall'avvio. È anche la prova che questa scheda sopporta il riallineamento, e di
+    // quanto ci mette.
+    if (mDuplex) {
+        const double late = static_cast<double>(mUsb->timeNs() - mQueuedNs) / 1e6, queue = mUrbCount * mPb.urbMs;
+        if (late >= queue) {
+            mSkipUrbs = mUrbCount; // i primi sono di prima del buco
+            for (UrbClock& c : mClock) c.skip(mUrbCount);
+            if (mRealignOn) {
+                mStartLateMs.store(late, std::memory_order_relaxed);
+                mProbeHoleMs.store(std::max(0.1, late - queue), std::memory_order_relaxed);
+                mProbing = true;
+            }
+        }
+    }
     for (;;) {
-        bool onlyRetries = false;
+        bool onlyRetries = false, drained = false;
         {
             std::lock_guard<std::mutex> g(mUrbLock);
             onlyRetries = retrySubmits();
             mInFlightStat.store(mInFlight - mRetryCount, std::memory_order_relaxed);
-            if (mInFlight <= 0) break;
+            if (mInFlight <= 0) {
+                if (!mDraining || mStopping || mAborting) break;
+                drained = true;
+            }
+        }
+        if (drained) {
+            if (!relaunch()) break;
+            continue;
         }
         if (onlyRetries) { // niente in volo da aspettare: si riprova fra un attimo
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -1273,7 +1450,7 @@ void UsbAudioDevice::threadMain() {
         if (r == -EINTR || r == -EAGAIN) continue;
         if (r < 0 || u == nullptr) {
             std::lock_guard<std::mutex> g(mUrbLock);
-            if (!mStopping && mLastError.empty()) mLastError = r == -ENODEV ? "scheda scollegata" : "attesa degli URB: " + errText(r);
+            if (!mStopping) noteLost(r, "attesa degli URB: ");
             for (Stream* s : {&mCap, &mPb, &mFb})
                 for (IsoUrb& x : s->urbs) x.submitted = false;
             mInFlight = 0;
@@ -1282,13 +1459,23 @@ void UsbAudioDevice::threadMain() {
         }
         // pause del thread (telefono che lo sospende, interrupt in ritardo): se superano la coda degli URB, il flusso
         // USB resta senza dati per qualche millisecondo
-        const int64_t now = nowNs();
+        const int64_t now = nowNs(), gap = now - mLastReapNs;
+        // dove è passata la pausa: in attesa di un URB (il kernel non ne consegna o non sveglia il thread), negli invii
+        // (il kernel alloca a ogni invio) o nel resto (callback del chiamante compresa)
+        const int64_t wait = now - mWaitStartNs, work = gap - wait - mSubmitNs;
+        const int phase = wait >= mSubmitNs && wait >= work ? kPauseWait : mSubmitNs >= work ? kPauseSubmit : kPauseWork;
+        {
+            // per la scatola nera, con l'orologio del flusso: si scrive in handleUrb(), quando si sa il ritardo dell'URB
+            const int64_t t = mUsb->timeNs(), seen = mTraceReapNs > 0 ? t - mTraceReapNs : 0;
+            mTraceReapNs = t;
+            if ((mInputLive || !mCap.active()) && seen >= std::max<int64_t>(2000000, static_cast<int64_t>(2e6 * (mPb.active() ? mPb.urbMs : mCap.urbMs)))) {
+                const int64_t q = mQueueWait.readNs();
+                mPauseSeen = {true, seen, q >= 0 && mQueueWaitNs >= 0 ? q - mQueueWaitNs : -1, phase, mLastCpu, sched_getcpu()};
+                mQueueWaitNs = q;
+                if (mWarm && 5 * mPauseSeen.waitNs >= 3 * seen) mPausesNoCore.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
         if (mWarm) {
-            const int64_t gap = now - mLastReapNs;
-            // dove è passata la pausa: in attesa di un URB (il kernel non ne consegna o non sveglia il thread), negli invii
-            // (il kernel alloca a ogni invio) o nel resto (callback del chiamante compresa)
-            const int64_t wait = now - mWaitStartNs, work = gap - wait - mSubmitNs;
-            const int phase = wait >= mSubmitNs && wait >= work ? kPauseWait : mSubmitNs >= work ? kPauseSubmit : kPauseWork;
             if (gap > mMaxGapNs) {
                 mMaxGapNs = gap;
                 mMaxGapMs.store(static_cast<double>(gap) / 1e6, std::memory_order_relaxed);
@@ -1331,6 +1518,9 @@ void UsbAudioDevice::threadMain() {
         mEndTimes = t;
         mEndNs = nowNs();
     }
+    mQueueWait.close();
+    traceErrors(true);
+    trace('F', 0, stopping ? 0 : mUnplugged.load(std::memory_order_relaxed) ? 1 : 2);
     if (!stopping) {
         mState = 2;
         logf("Flusso interrotto: %s", why.empty() ? "nessun URB attivo" : why.c_str());
@@ -1341,25 +1531,55 @@ void UsbAudioDevice::threadMain() {
 
 void UsbAudioDevice::handleUrb(IsoUrb& u) {
     const bool dead = cancelled(u.status);
+    const int dir = u.tag == kTagCapture ? 0 : u.tag == kTagPlayback ? 1 : -1;
+    if (dir >= 0 && !dead) {
+        const int64_t now = mUsb->timeNs();
+        // spostamenti misurati dagli arrivi: si guarda l'uscita (l'ingresso può scivolare da solo, quando il controller salta
+        // dei microframe). Se il thread non risultava in ritardo, lo era appena meno della coda: si allunga da lì
+        if (const UrbClock::Shift s = mClock[dir].arrived(now); s.ns > 0 && dir == 1 && !mDraining && !mProbing)
+            noteHole(dir, now, s.ns, s.counted ? 0 : static_cast<int64_t>((mUrbCount - 1) * mPb.urbMs * 1e6), RealignPolicy::kSameLateNs);
+        if (mPauseSeen.on) tracePause(now, dir);
+        if (dir == 0) {
+            traceErrors(false);
+            if ((++mQueueWaitTick & 15) == 0) mQueueWaitNs = mQueueWait.readNs(); // pochi µs ogni 16 ms
+        }
+    }
     bool stopping = false;
     {
         std::lock_guard<std::mutex> g(mUrbLock);
         stopping = mStopping;
     }
-    if (!dead && !stopping) {
+    if (!dead && !stopping && mProbing) {
+        probeCard(u);
+    } else if (!dead && !stopping && !mDraining) {
         mFirstData.store(true, std::memory_order_relaxed);
-        if (mWarm && (u.tag == kTagCapture || u.tag == kTagPlayback)) noteArrival(u.tag == kTagCapture ? 0 : 1);
+        if (mWarm && dir >= 0) noteArrival(dir);
         switch (u.tag) {
-        case kTagCapture: onCapture(u); break;
+        case kTagCapture:
+            onCapture(u);
+            pollRealign();
+            break;
         case kTagPlayback: fillPlayback(u, false); break;
         case kTagFeedback: onFeedback(u); break;
         default: break;
         }
     }
     std::lock_guard<std::mutex> g(mUrbLock);
-    if (mStopping || mAborting || dead) {
-        if (dead && !mStopping && mLastError.empty())
-            mLastError = u.status == -ENODEV ? std::string("scheda scollegata") : "URB terminato: " + errText(u.status);
+    if (dir >= 0 && !dead && !mStopping && !mAborting && !mDraining && !mProbing) {
+        // la coda è finita mentre il thread era fermo? Allora il bus si è interrotto (e forse si riallinea subito)
+        const int64_t now = mUsb->timeNs();
+        if (const int64_t hole = mClock[dir].holeNs(now); hole > kHoleMinNs) {
+            const int64_t late = mClock[dir].lateNs(now);
+            mClock[dir].restart(hole);
+            noteHole(dir, now, hole, late, RealignPolicy::kSameNs);
+            if (!mDraining && mDuplex && mInputLive) { // i flussi continuano: quanto audio arretrato manda la scheda?
+                if (mSurplusLeft == 0) mSurplus = 0.0;
+                mSurplusLeft = static_cast<int>((mUrbCount * mCap.urbMs + kSurplusMs) * mCap.packetsPerUrb / mCap.urbMs);
+            }
+        }
+    }
+    if (mStopping || mAborting || dead || mDraining) {
+        if (dead && !mStopping && !mDraining) noteLost(u.status, "URB terminato: ");
         u.submitted = false;
         --mInFlight;
         return;
@@ -1370,13 +1590,210 @@ void UsbAudioDevice::handleUrb(IsoUrb& u) {
     if (r < 0) {
         u.submitted = false;
         mSubmitErrors.fetch_add(1, std::memory_order_relaxed);
+        trace('E', 'x', -r, 1);
         if (transientSubmitError(r) && mRetryCount < kMaxRetry) {
             mRetry[mRetryCount++] = &u; // resta in coda: si rimanda al prossimo giro (prima andava perso per sempre)
             return;
         }
         --mInFlight;
-        if (mLastError.empty()) mLastError = "nuovo invio di un URB rifiutato: " + errText(r);
+        noteLost(r, "nuovo invio di un URB rifiutato: ");
     }
+    if (mFadeDone) { // quest'ultimo URB d'uscita finisce in silenzio: da qui si svuota la coda
+        mFadeDone = false;
+        startDrain('f');
+    }
+}
+
+// ---------------- scatola nera (Trace.h) ----------------
+
+void UsbAudioDevice::trace(char kind, char tag, int a, int b, double x, double y, double z) noexcept {
+    mTrace.push({mUsb->timeNs(), kind, tag, static_cast<int16_t>(std::clamp(a, -32768, 32767)), static_cast<int16_t>(std::clamp(b, -32768, 32767)),
+                 static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)});
+}
+
+/// La pausa appena finita, col ritardo dell'URB che l'ha chiusa. Dopo le prime migliaia solo quelle che mettono a rischio la coda.
+void UsbAudioDevice::tracePause(int64_t now, int dir) noexcept {
+    static constexpr char kPhase[3] = {'a', 'i', 'e'};
+    const PauseSeen p = mPauseSeen;
+    mPauseSeen.on = false;
+    const int64_t late = mClock[dir].lateNs(now);
+    if (mPausesTraced >= kPausesTraced && p.gapNs < 4000000 && late < static_cast<int64_t>((mUrbCount - 1) * mPb.urbMs * 1e6)) return;
+    ++mPausesTraced;
+    trace('P', kPhase[p.phase], p.from, p.to, static_cast<double>(p.gapNs) / 1e6, p.waitNs >= 0 ? static_cast<double>(p.waitNs) / 1e6 : -1.0,
+          static_cast<double>(late) / 1e6);
+}
+
+/// Errori dei pacchetti, al più una volta al secondo (un controller in difficoltà ne fa migliaia).
+void UsbAudioDevice::traceErrors(bool flush) noexcept {
+    if (mErrTraceNs == 0) return; // niente da scrivere
+    if (!flush && mUsb->timeNs() - mErrTraceNs < 1000000000LL) return;
+    mErrTraceNs = 0;
+    for (int d = 0; d < 2; ++d)
+        for (int k = 0; k < kPacketErrorKinds; ++k) {
+            if (mErrSeen[d][k] > 0) trace('E', d == 0 ? 'i' : 'u', k, mErrSeen[d][k]);
+            mErrSeen[d][k] = 0;
+        }
+}
+
+std::string UsbAudioDevice::takeTrace() {
+    std::lock_guard<std::mutex> g(mTraceLock);
+    std::string out;
+    TraceEvent e;
+    while (mTrace.pop(e)) {
+        if (e.kind == 'K') mTraceBase = e.ns;
+        out += traceLine(e, mTraceBase);
+        out += '\n';
+    }
+    if (const uint32_t lost = mTrace.takeLost(); lost > 0) out += "# " + std::to_string(lost) + " eventi persi\n";
+    return out;
+}
+
+// ---------------- interruzioni del flusso e riallineamento della scheda (regole in StreamGap.h) ----------------
+
+/// Il bus è rimasto fermo per holeNs, con un URB in ritardo di lateNs (0: il resto di un'interruzione già vista). Se la
+/// latenza si è spostata in modo udibile si riallinea subito: il buco nel suono c'è già.
+void UsbAudioDevice::noteHole(int dir, int64_t now, int64_t holeNs, int64_t lateNs, int64_t sameNs) noexcept {
+    constexpr auto rl = std::memory_order_relaxed;
+    const int64_t before = mPolicy.pendingNs();
+    if (before == 0) mOutPeak = 1.0f; // il silenzio si misura da qui
+    if (mPolicy.hole(dir, now, holeNs, lateNs, sameNs)) mInterruptions.fetch_add(1, rl);
+    trace('I', dir == 0 ? 'i' : 'u', 0, 0, static_cast<double>(holeNs) / 1e6, static_cast<double>(lateNs) / 1e6);
+    mInterruptedNs.fetch_add(mPolicy.pendingNs() - before, rl);
+    if (mPolicy.eventNs() > mLongestHoleNs.load(rl)) mLongestHoleNs.store(mPolicy.eventNs(), rl);
+    mShiftNs.store(mDuplex ? mPolicy.pendingNs() : 0, rl); // con una direzione sola non c'è un'andata e ritorno
+    if (mRealignOn && mInputLive && mPolicy.atHole(now, mCb == nullptr || mCb->mayInterrupt(), mUrbCount >= mMaxUrbs)) startDrain('b');
+}
+
+/// Dopo ogni URB d'ingresso: un riallineamento rimandato si fa al primo silenzio in uscita, o dopo qualche secondo.
+void UsbAudioDevice::pollRealign() noexcept {
+    if (!mRealignOn || mDraining || !mInputLive || mFadeOut > 0 || mFadeDone || mPolicy.pendingNs() <= 0) return;
+    switch (mPolicy.poll(mUsb->timeNs(), static_cast<int64_t>(mCap.urbMs * 1e6), mOutPeak < kQuietPeak,
+                         mCb == nullptr || mCb->mayInterrupt(), mUrbCount >= mMaxUrbs)) {
+    case RealignPolicy::Action::Now: startDrain('z'); break;
+    case RealignPolicy::Action::AfterFade: mFadeOut = mFadeLen; break;
+    case RealignPolicy::Action::None: break;
+    }
+}
+
+/// Da qui gli URB che tornano non si rimandano più; quando non ne resta nessuno in volo il ciclo chiama relaunch().
+void UsbAudioDevice::startDrain(char why) noexcept {
+    mDraining = true;
+    mDrainedNs = 0;
+    mRelaunchTries = 0;
+    mPrevCount = mUrbCount;
+    mNextCount = mPolicy.lateNs() > 0 ? queueAfterPause(mUrbCount, mPolicy.lateNs(), mPb.urbMs, mMaxUrbs) : mUrbCount;
+    // riallineamento rimandato (nel silenzio o con la sfumatura) di una scheda che non si svuota: l'audio in più è ancora lì
+    mHoldNs = mCardHolds && (why == 'z' || why == 'f') ? std::min<int64_t>(mPolicy.pendingNs() + 2000000, 60000000) : 0;
+    trace('S', why, mPrevCount, mNextCount, static_cast<double>(mPolicy.pendingNs()) / 1e6);
+}
+
+/// Avvio col thread in ritardo: il bus è rimasto fermo decine di ms, proprio come in un'interruzione lunga. Prima di riattivare i
+/// flussi si continua a leggere la scheda per qualche ms, con l'uscita in silenzio: se manda audio arretrato vuol dire che lo
+/// conserva, e che un'interruzione mentre si suona le allunga la latenza. Così ogni accensione lo dice, senza cavi né prove.
+void UsbAudioDevice::probeCard(IsoUrb& u) noexcept {
+    if (u.tag == kTagPlayback) return fillPlayback(u, true);
+    if (u.tag == kTagFeedback) return onFeedback(u);
+    bool done = false;
+    for (int i = 0; i < u.numPackets; ++i) {
+        IsoPacket& p = u.packets[i];
+        if (mSkipUrbs == 0 && !done) done = mMeter.packet(p.status == 0 ? std::min(static_cast<int>(p.actualLength) / mCap.frameBytes, mCap.maxFrames) : 0);
+        p.length = static_cast<uint32_t>(mCap.packetBytes);
+        p.actualLength = 0;
+        p.status = 0;
+    }
+    if (mSkipUrbs > 0) --mSkipUrbs;
+    else mRestartUnits += static_cast<int64_t>(u.numPackets) << mCap.shift;
+    if (!done && mRestartUnits < static_cast<int64_t>(unitsPerSecond(mHs)) * kProbeMs / 1000) return;
+    const double kept = mMeter.packets() > 0 ? 1000.0 * mMeter.extraFrames() / mRate : -1.0;
+    mKeptMs.store(kept, std::memory_order_relaxed);
+    trace('T', 0, 0, 0, mProbeHoleMs.load(std::memory_order_relaxed), kept);
+    mProbing = false;
+    startDrain('a');
+}
+
+/// L'ingresso è partito ed è regolare: da qui la callback lavora e l'uscita legge la scorta.
+void UsbAudioDevice::goLive() noexcept {
+    mInputLive = true;
+    mFirstFrames.store(true, std::memory_order_relaxed);
+    const double left = 1000.0 * mMeter.extraFrames() / mRate;
+    mLeftoverMs.store(left, std::memory_order_relaxed);
+    if (!mRestarting) return;
+    mRestarting = false;
+    mCardHolds = mCardHolds || left >= 0.5;
+    const int64_t took = mUsb->timeNs() - mDrainedNs;
+    mPolicy.restarted(took);
+    mRealignMs.store(static_cast<double>(took) / 1e6, std::memory_order_relaxed);
+    trace('R', 0, mUrbCount, 0, static_cast<double>(took) / 1e6, left);
+}
+
+/// Formati a riposo e di nuovo attivi, nell'ordine dell'avvio: la scheda svuota i suoi buffer e ricomincia. 0 o -errno.
+int UsbAudioDevice::reactivate() {
+    for (const Stream* s : {&mCap, &mPb})
+        if (const int r = mUsb->setInterface(s->alt->interfaceNumber, 0); r == -ENODEV) return r;
+    for (const Stream* s : {&mCap, &mPb})
+        if (const int r = mUsb->setInterface(s->alt->interfaceNumber, s->alt->altSetting); r < 0) return r;
+    if (function().uacVersion == 1)
+        for (const Stream* s : {&mCap, &mPb}) {
+            if (!s->alt->uac1FreqControl) continue;
+            uint8_t v[3] = {static_cast<uint8_t>(mRate), static_cast<uint8_t>(mRate >> 8), static_cast<uint8_t>(mRate >> 16)};
+            mUsb->control(kOutEndpoint, kReqCur, kSamFreq, s->alt->data.address, v, 3, kQuickTimeoutMs);
+        }
+    return 0;
+}
+
+/// Thread USB, niente più in volo: la scheda torna com'era all'avvio, con la coda lunga quanto serve. Se qualcosa non riesce
+/// si riprova, con la coda di prima. false = il ciclo deve finire: arresto in corso, o scheda che non riparte (mLastError).
+bool UsbAudioDevice::relaunch() {
+    if (mDrainedNs == 0) mDrainedNs = mUsb->timeNs();
+    {
+        std::lock_guard<std::mutex> g(mUrbLock);
+        if (mStopping || mAborting) return false;
+    }
+    if (const int64_t hold = mHoldNs - (mUsb->timeNs() - mDrainedNs); hold > 0) mUsb->waitNs(hold);
+    int r = reactivate();
+    if (r == 0) {
+        setQueue(mNextCount);
+        resetFlow();
+        std::lock_guard<std::mutex> g(mUrbLock);
+        if (mStopping || mAborting) return false;
+        mRetryCount = mRetryRounds = 0;
+        const char* what = "";
+        r = submitQueue(what);
+        if (r == 0) {
+            const bool start = mStartLateMs.load(std::memory_order_relaxed) > 0.0 && mRealigns.load(std::memory_order_relaxed) == 0 && !mFirstData.load();
+            mDraining = false;
+            mRestarting = true;
+            mRestartUnits = 0;
+            mTraceReapNs = 0; // il tempo senza flussi non è una pausa
+            mFadeIn = mFadeLen;
+            mPolicy.realigned(mUsb->timeNs(), mUrbCount >= mMaxUrbs);
+            mShiftNs.store(0, std::memory_order_relaxed);
+            if (!start) mRealigns.fetch_add(1, std::memory_order_relaxed);
+            // le misure ripartono: né il tempo senza flussi né i primi pacchetti della scheda ne fanno parte
+            mLastReapNs = nowNs();
+            mWaitStartNs = mSubmitNs = 0;
+            mRateBaseNs = 0;
+            if (mWarm) {
+                mWarm = false;
+                mStreamUnits = unitsPerSecond(mHs) * 4 / 5;
+            }
+            return true;
+        }
+        // rifiutata a metà: si annullano gli URB accettati e si torna qui quando sono rientrati
+        for (Stream* s : {&mCap, &mPb, &mFb})
+            for (IsoUrb& u : s->urbs)
+                if (u.submitted) mUsb->discard(u);
+        if (mNextCount > mPrevCount) mMaxUrbs = mNextCount = mPrevCount; // il controller non regge la coda più lunga
+    }
+    if (r == -ENODEV || r == -ESHUTDOWN || ++mRelaunchTries >= kRelaunchTries) {
+        std::lock_guard<std::mutex> g(mUrbLock);
+        noteLost(r, "la scheda non riparte dopo un'interruzione del flusso: ");
+        mDraining = false; // gli URB eventualmente rimasti in volo si raccolgono e il ciclo finisce
+        mAborting = true;
+        return mInFlight > 0;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20 * mRelaunchTries));
+    return true;
 }
 
 /// Intervallo fra due completamenti dello stesso verso, in multipli della durata dell'URB: dice se il kernel li consegna a
@@ -1413,7 +1830,10 @@ void UsbAudioDevice::onCapture(IsoUrb& u) {
         }
         mFirstUrbReady.store(true, std::memory_order_release);
     }
-    const bool wasLive = mInputLive;
+    if (mSettled && !mInputLive) goLive(); // da un URB intero: la coda dei pacchetti da copiare e la scorta partono in passo
+    const bool waiting = !mInputLive && mMeter.packets() == 0; // ancora nessun frame dalla scheda
+    const bool skipped = mSkipUrbs > 0;
+    if (skipped) --mSkipUrbs;
     for (int i = 0; i < u.numPackets; ++i) {
         IsoPacket& p = u.packets[i];
         const int expected = mCapNominal.next();
@@ -1425,12 +1845,13 @@ void UsbAudioDevice::onCapture(IsoUrb& u) {
         int f = 0;
         if (p.status == 0) {
             f = std::min(static_cast<int>(p.actualLength) / mCap.frameBytes, mCap.maxFrames);
+            // All'avvio arrivano pacchetti vuoti, poi forse l'audio che la scheda ha conservato mentre nessuno la leggeva, in
+            // pacchetti più grandi: con l'uscita si comincia quando ha finito (BacklogMeter), altrimenti resterebbe latenza in più
+            if (!mInputLive && !mDuplex && f > 0) goLive();
+            if (!mInputLive && mDuplex && !skipped && !mSettled) mSettled = mMeter.packet(f);
+            if (!mInputLive) f = 0;
             if (f > 0) {
                 decodeSamples(u.buffer + offset, at, static_cast<size_t>(f) * mInCh, a.subslotSize, a.isFloat);
-                if (!mInputLive) {
-                    mInputLive = true; // l'uscita parte dal primo pacchetto con dei frame (all'avvio arrivano pacchetti vuoti)
-                    mFirstFrames.store(true, std::memory_order_relaxed);
-                }
                 mIdleUnits = 0;
             }
             if (mWarm) {
@@ -1465,6 +1886,8 @@ void UsbAudioDevice::onCapture(IsoUrb& u) {
         } else {
             mPacketErrors.fetch_add(1, std::memory_order_relaxed);
             mInErr[packetErrorKind(static_cast<int>(p.status))].fetch_add(1, std::memory_order_relaxed);
+            ++mErrSeen[0][packetErrorKind(static_cast<int>(p.status))];
+            if (mErrTraceNs == 0) mErrTraceNs = mUsb->timeNs();
             // pacchetto perso: silenzio della durata attesa. Il tempo resta allineato e i conti della scorta tornano
             if (mInputLive) {
                 f = std::min(expected, mCap.maxFrames);
@@ -1477,6 +1900,20 @@ void UsbAudioDevice::onCapture(IsoUrb& u) {
             mIdleUnits += 1 << mCap.shift;
             stalled = stalled || mIdleUnits >= mIdleLimit;
         }
+        if (mRestarting) mRestartUnits += 1 << mCap.shift; // riattivata, ma ancora senza frame
+        if (mInputLive) { // frame in più o in meno del normale: dopo un'interruzione, e minuto per minuto
+            const double over = f - mPktNominal;
+            if (mSurplusLeft > 0) {
+                mSurplus += over;
+                if (--mSurplusLeft == 0) trace('A', 0, 0, 0, 1000.0 * mSurplus / mRate);
+            }
+            mMinuteFrames += over;
+            if ((mMinuteUnits += 1 << mCap.shift) >= static_cast<int64_t>(60) * unitsPerSecond(mHs)) {
+                trace('N', 0, static_cast<int>(std::lround(mMinuteFrames)));
+                mMinuteFrames = 0.0;
+                mMinuteUnits = 0;
+            }
+        }
         frames += f;
         if (mirror && mInputLive) pushMirrorPacket(f);
         offset += p.length; // regola di usbfs: offset dai byte chiesti, non da quelli arrivati
@@ -1484,9 +1921,9 @@ void UsbAudioDevice::onCapture(IsoUrb& u) {
         p.actualLength = 0;
         p.status = 0;
     }
-    if (!wasLive) {
+    if (waiting) {
         ++mCapUrbsSeen;
-        if (mInputLive) mFirstFramesUrbs.store(mCapUrbsSeen, std::memory_order_relaxed);
+        if (mInputLive || mMeter.packets() > 0) mFirstFramesUrbs.store(mCapUrbsSeen, std::memory_order_relaxed);
     }
     mFramesIn.fetch_add(static_cast<uint64_t>(frames), std::memory_order_relaxed);
     if (mWarm && mUsbPackets > 0)
@@ -1514,6 +1951,9 @@ void UsbAudioDevice::onCapture(IsoUrb& u) {
         }
     }
     if (stalled) abortFromLoop("la scheda ha smesso di mandare audio (ingresso fermo da " + std::to_string(mIdleLimit / unitsPerSecond(mHs)) + " s)");
+    // all'avvio aspetta start() (firstFramesTimeoutMs); a flusso già avviato nessuno guarda: se la scheda non riparte si smette
+    else if (mRestarting && mFirstFrames.load(std::memory_order_relaxed) && mRestartUnits >= static_cast<int64_t>(unitsPerSecond(mHs)) * kRestartLimitMs / 1000)
+        abortFromLoop("la scheda non manda più audio dopo un'interruzione del flusso");
 }
 
 void UsbAudioDevice::runCallback(int frames) {
@@ -1526,6 +1966,15 @@ void UsbAudioDevice::runCallback(int frames) {
             float* out = mCbOut.data();
             std::memset(out, 0, sizeof(float) * static_cast<size_t>(n) * mOutCh);
             if (mCb != nullptr) mCb->onAudio(in, mInCh, out, mOutCh, n);
+            if (mPolicy.pendingNs() > 0) { // un riallineamento aspetta il silenzio
+                float peak = 0.0f;
+                for (int i = 0; i < n * mOutCh; ++i) peak = std::max(peak, std::fabs(out[i]));
+                mOutPeak = peak;
+            }
+            for (int i = 0; i < n && mFadeIn > 0; ++i, --mFadeIn) { // ripresa dopo un riallineamento
+                const float g = 1.0f - static_cast<float>(mFadeIn) / static_cast<float>(mFadeLen);
+                for (int c = 0; c < mOutCh; ++c) out[i * mOutCh + c] *= g;
+            }
             if (mFifo.write(out, n) < n) mOverruns.fetch_add(1, std::memory_order_relaxed);
         } else if (mCb != nullptr) {
             mCb->onAudio(in, mInCh, nullptr, 0, n);
@@ -1705,6 +2154,7 @@ void UsbAudioDevice::conceal(int frames) noexcept {
     std::memset(mInBuf.data(), 0, sizeof(float) * static_cast<size_t>(frames) * static_cast<size_t>(std::max(mInCh, 1)));
     mConceals.fetch_add(1, std::memory_order_relaxed);
     mConcealedFrames.fetch_add(static_cast<uint64_t>(frames), std::memory_order_relaxed);
+    trace('C', 0, frames);
     runCallback(frames);
 }
 
@@ -1715,6 +2165,7 @@ void UsbAudioDevice::raiseTarget() noexcept {
         mFifoHigh = mFifoTarget + mFifoHighExtra;
         mFifoTargetNow.store(mFifoTarget, std::memory_order_relaxed);
         mTargetRaises.fetch_add(1, std::memory_order_relaxed);
+        trace('M', 0, mFifoTarget);
     }
     resetWatch();
 }
@@ -1751,6 +2202,8 @@ void UsbAudioDevice::fillPlayback(IsoUrb& u, bool initial) {
             if (u.packets[i].status != 0) {
                 ++bad;
                 mOutErr[packetErrorKind(static_cast<int>(u.packets[i].status))].fetch_add(1, std::memory_order_relaxed);
+                ++mErrSeen[1][packetErrorKind(static_cast<int>(u.packets[i].status))];
+                if (mErrTraceNs == 0) mErrTraceNs = mUsb->timeNs();
             }
         if (bad > 0) mOutPacketErrors.fetch_add(static_cast<uint64_t>(bad), std::memory_order_relaxed);
     }
@@ -1815,10 +2268,19 @@ void UsbAudioDevice::fillPlayback(IsoUrb& u, bool initial) {
                 }
                 std::memset(src + static_cast<size_t>(got) * mOutCh, 0, sizeof(float) * static_cast<size_t>(total - got) * mOutCh);
                 mUnderruns.fetch_add(1, std::memory_order_relaxed);
+                trace('B', 0, levelBefore, total - got);
                 raiseTarget();                     // scorta adattiva: il ritardo visto non deve fare un altro buco
                 mFifo.write(nullptr, mFifoTarget); // scorta ricostruita: un attimo di silenzio, poi di nuovo pulito
                 mLevelCount = 0;
                 mFifoLevel.store(mFifo.size(), std::memory_order_relaxed);
+            }
+            if (mFadeOut > 0) { // sfumatura prima di un riallineamento: poi (handleUrb) si svuota la coda
+                for (int i = 0; i < total; ++i) {
+                    if (mFadeOut > 0) --mFadeOut;
+                    const float g = static_cast<float>(mFadeOut) / static_cast<float>(mFadeLen);
+                    for (int c = 0; c < mOutCh; ++c) src[static_cast<size_t>(i) * mOutCh + c] *= g;
+                }
+                mFadeDone = mFadeOut == 0;
             }
         } else {
             std::memset(src, 0, sizeof(float) * static_cast<size_t>(total) * mOutCh);

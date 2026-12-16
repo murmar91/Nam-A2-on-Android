@@ -42,10 +42,12 @@ import org.nama2.android.audio.StartMemory
 import org.nama2.android.audio.StartProfile
 import org.nama2.android.audio.UsbAudioCheck
 import org.nama2.android.audio.UsbDriver
+import org.nama2.android.audio.UsbFlowLog
 import org.nama2.android.audio.UsbIface
 import org.nama2.android.audio.UsbInfo
 import org.nama2.android.audio.UsbProblem
 import org.nama2.android.diag.AppLog
+import org.nama2.android.diag.BlackBox
 import org.nama2.android.midi.MidiActionKind
 import org.nama2.android.midi.MidiController
 import org.nama2.android.midi.PerformanceSetup
@@ -189,6 +191,10 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     private val channelPeakHold = FloatArray(8) // picchi recenti per canale (avviso «la chitarra è su INx»)
     private var usbCheckAt = 0L
     private lateinit var usbDriver: UsbDriver // scheda USB col driver dell'app (cpp/usbaudio)
+    private var usbQueue: Pair<Int, Int>? = null // coda degli URB chiesta all'ultimo avvio col driver dell'app (UsbDriver.queueFor)
+    private var usbKeepQueue = true              // false: l'utente ha appena scelto il buffer, vale quello (non la coda allungata dal driver)
+    private val usbFlowLog = UsbFlowLog()
+    private val usbRestarts = ArrayList<Long>()  // riavvii automatici recenti (UsbDriver.mayRestart)
     private var usbOpening = false
     private var usbReceiverOn = false
     private val usbReceiver = object : BroadcastReceiver() {
@@ -365,6 +371,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     private val recHost = object : org.nama2.android.rec.RecHost {
         override val engineRunning: Boolean get() = running
         override val estimatedLatencyMs: Float get() = stats.getOrElse(Stat.LATENCY_MS) { 0f }
+        override val usbPathFrames: Int get() = stats.getOrElse(Stat.USB_PATH_FRAMES) { 0f }.toInt()
         override val outputName: String get() = outputDev.name
         override fun message(text: String) { message = text }
         override fun saveExport(temp: File, suggestedName: String, mime: String) {
@@ -628,7 +635,8 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppLog.init(filesDir)
-        AppLog.log("App aperta: versione ${appVersion()}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}" +
+        BlackBox.init(this, appBuild())
+        AppLog.log("App aperta: versione ${appBuild()}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}" +
             (if (savedInstanceState != null) " (ricreata dal sistema)" else ""))
         AppLog.interruptedOp?.let { AppLog.log("ATTENZIONE: l'esecuzione precedente è finita durante: $it") }
         AppLog.log("Uscite precedenti del processo:\n" + exitReasonsText())
@@ -740,6 +748,12 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         runCatching { videoRecorder.refreshPermission() }
     }
 
+    /** I tocchi finiscono nella scatola nera: ridisegnare lo schermo è lavoro per il telefono, e le pause dell'audio vanno spiegate. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (running && ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) BlackBox.note("tocco")
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onPause() {
         super.onPause()
         if (!skipSavePrefs) savePrefs()
@@ -773,6 +787,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             AppLog.beginOp("arresto alla chiusura dell'app")
             val stopper = Thread {
                 NativeEngine.nativeStop()
+                UsbDriver.logSession("app chiusa")
                 usbDriver.closeNow() // la scheda col driver dell'app torna ad Android
                 AppLog.endOp()
                 AppLog.log("Motore fermato alla chiusura")
@@ -825,7 +840,12 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             channelLevels = List(n) { c -> max(pk[c], channelLevels.getOrElse(c) { 0f } * 0.75f) }
             checkInput(buf)
             learnFromStats(buf)
-        } else if (channelLevels.isNotEmpty()) channelLevels = emptyList()
+            if (buf[Stat.USB_DIRECT] > 0.5f) usbFlowLog.line(SystemClock.elapsedRealtime(), buf)?.let { AppLog.log(it) }
+            BlackBox.environment(this, SystemClock.elapsedRealtime(), foreground)
+        } else {
+            BlackBox.idle()
+            if (channelLevels.isNotEmpty()) channelLevels = emptyList()
+        }
         val now = SystemClock.elapsedRealtime()
         if (now - usbCheckAt > 3000) { usbCheckAt = now; checkUsb() }
     }
@@ -1274,6 +1294,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
 
     override fun loadPresetAt(inst: Int, p: Preset) {
         if (inst == 0 || p.kind != PresetKind.EFFECT) return loadPreset(p)
+        BlackBox.note("preset ${p.kind.label}")
         val was = userEdit
         userEdit = true
         try { applying { rig.apply(p, inst = inst) } } finally { userEdit = was }
@@ -1282,6 +1303,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     }
 
     override fun loadPreset(p: Preset) {
+        BlackBox.note("preset ${p.kind.label}")
         if (p.kind == PresetKind.GLOBAL) {
             applying { rig.apply(p, scenes) } // le sue scene, dalla prima
             scenesVersion++
@@ -1595,6 +1617,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         bufferAuto = false
         prefs.edit().putInt("buffer_bursts", b).putBoolean("buffer_auto", false).apply()
         pushBufferBursts()
+        usbBufferChanged()
     }
 
     override fun selectBufferAuto() {
@@ -1602,6 +1625,18 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         bufferAuto = true
         prefs.edit().putBoolean("buffer_auto", true).apply()
         pushBufferBursts()
+        usbBufferChanged()
+    }
+
+    /**
+     * Buffer o «Latenza minima» cambiati: col driver USB dell'app la coda degli URB si decide all'avvio, quindi a motore
+     * acceso si riparte (prima la scelta restava senza effetto fino al riavvio seguente). Vale la scelta dell'utente anche se
+     * intanto il driver aveva allungato la coda da solo: in quel caso si riparte anche se la coda chiesta è la stessa.
+     */
+    private fun usbBufferChanged() {
+        usbKeepQueue = false
+        if (!running || runningOut != UsbDriver.ID) return
+        if (UsbDriver.queueNeedsRestart(UsbDriver.queueFor(bufferAuto, bufferBursts, minLatency), usbQueue, stats[Stat.USB_QUEUE_MS])) scheduleRestart()
     }
 
     /**
@@ -1633,6 +1668,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         prefs.edit().putBoolean("min_latency", on).apply()
         NativeEngine.nativeSetMinLatency(on) // senza lock
         pushBufferBursts()
+        usbBufferChanged()
     }
 
     override fun pickModel(slot: Int) {
@@ -1793,7 +1829,11 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         val channel = inputChannel.coerceIn(0, AudioDevices.selectableChannels(inDev) - 1)
         val (micros, count) = UsbDriver.queueFor(bufferAuto, bufferBursts, minLatency)
         runCatching { startService(Intent(this, EngineGuardService::class.java)) }
-        val err = EngineCommands.queue.await("avvio sulla scheda USB") { NativeEngine.nativeSetInputOff(inputOff); NativeEngine.nativeStartUsb(rate, channel, micros, count) }
+        val keepQueue = usbKeepQueue
+        val err = EngineCommands.queue.await("avvio sulla scheda USB") {
+            NativeEngine.nativeSetInputOff(inputOff)
+            NativeEngine.nativeStartUsb(rate, channel, micros, count, keepQueue)
+        }
         if (err.isEmpty()) {
             val s = FloatArray(Stat.COUNT).also { NativeEngine.nativeGetStats(it) }
             runningIn = if (inputOff) AudioDevices.NONE_ID else UsbDriver.ID
@@ -1804,7 +1844,11 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             sessionStartedAt = SystemClock.elapsedRealtime()
             inputWarned = false
             channelPeakHold.fill(0f)
-            AppLog.log("Avviato col driver USB dell'app: ${runningRate} Hz, IN${channel + 1}, URB da $micros µs x $count")
+            usbQueue = micros to count
+            usbKeepQueue = true
+            usbFlowLog.reset()
+            AppLog.log("Avviato col driver USB dell'app: ${runningRate} Hz, IN${channel + 1}, URB da $micros µs x $count, coda " +
+                "%.1f ms, latenza ~%.1f ms".format(java.util.Locale.ROOT, s[Stat.USB_QUEUE_MS], s[Stat.LATENCY_MS]))
             return ""
         }
         return if (err.startsWith(NativeEngine.BUSY_PREFIX)) err else usbFallbackToAndroid(err)
@@ -1950,7 +1994,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     private fun onUsbDetached(d: UsbDevice) {
         if (usbDriver.device?.deviceName != d.deviceName) return
         AppLog.log("USB: ${usbDriver.name(d)} scollegata (driver dell'app)")
-        if (running && !busy && (runningIn == UsbDriver.ID || runningOut == UsbDriver.ID)) onDeviceDisconnected()
+        if (running && !busy && (runningIn == UsbDriver.ID || runningOut == UsbDriver.ID)) onDeviceDisconnected(detached = true)
         lifecycleScope.launch {
             usbDriver.close()
             updateUsbStatus()
@@ -2024,7 +2068,10 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     private suspend fun doStop(): Unit {
         recorder.onEngineStopping() // take salvata prima che il motore si fermi
         endSession()
-        EngineCommands.queue.await("arresto") { NativeEngine.nativeStop() }
+        EngineCommands.queue.await("arresto") {
+            NativeEngine.nativeStop()
+            UsbDriver.logSession("arresto") // qui, prima di un'eventuale chiusura della scheda già in coda
+        }
     }
 
     /** Dopo questo tempo senza risposta un avvio/arresto è considerato bloccato e lo si dice all'utente. */
@@ -2239,7 +2286,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         }
     }
 
-    private fun onDeviceDisconnected() {
+    private fun onDeviceDisconnected(detached: Boolean = false) {
         // Subito dopo l'avvio una scheda USB può "staccarsi" perché Android la riconfigura (ingresso + uscita):
         // si riprova da soli un paio di volte prima di dichiararla scollegata.
         val now = SystemClock.elapsedRealtime()
@@ -2253,6 +2300,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             launchEngineOp("riavvio automatico") { doStop(); kotlinx.coroutines.delay(400); doStart() }
             return
         }
+        if (!detached && restartUsbStream(now)) return
         running = false
         recorder.onEngineStopping()
         AppLog.log("Dispositivo audio scollegato mentre il motore era acceso")
@@ -2262,10 +2310,49 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         refreshDevices(autoSelectUsb = true)
     }
 
+    /**
+     * Driver USB dell'app: il flusso si è fermato. Se la scheda è ancora lì si riparte da soli, al più [UsbDriver.MAX_RESTARTS]
+     * volte al minuto: in concerto nessuno guarda lo schermo. Anche se è sparita dal bus: quando il collegamento cede (Tascam in
+     * USB 3, 16/12) il telefono la resetta e la ritrova in meno di un secondo, senza dire che è stata staccata; se l'hanno
+     * staccata davvero l'avviso di Android arriva subito e chiude la scheda. false = niente da fare qui, vale la strada solita
+     * (scheda scollegata).
+     */
+    private fun restartUsbStream(now: Long): Boolean {
+        if (runningOut != UsbDriver.ID || !usbDriver.isOpen || inCall(audioManager.mode)) return false
+        if (!UsbDriver.mayRestart(now, usbRestarts)) return false
+        usbRestarts += now
+        running = false
+        val lost = stats[Stat.USB_UNPLUGGED] > 0.5f
+        AppLog.log(if (lost) "La scheda USB è sparita dal bus: se non l'hanno staccata riparto da solo" else "Il flusso USB si è fermato: riparto da solo")
+        message = T.s(R.string.usb_stream_restarting)
+        lifecycleScope.launch {
+            doStop()
+            delay(1_000)
+            if (running || busy) return@launch // riacceso a mano nel frattempo
+            if (usbDriver.isOpen && usbDriver.isAttached && outputDev.id == UsbDriver.ID) launchEngineOp("riavvio della scheda USB") {
+                val err = doStart()
+                if (err.isEmpty() && lost) {
+                    AppLog.log("Il collegamento USB era caduto e si è ripreso (cavo, adattatore o alimentazione della scheda)")
+                    message = T.s(R.string.usb_link_dropped)
+                }
+                err
+            }
+            else {
+                message = T.s(R.string.audio_device_disconnected_reconnect_in)
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+        return true
+    }
+
     private fun mmapPolicyText(p: Int): String = when (p) { 0 -> "non specificata"; 1 -> "mai"; 2 -> "auto"; 3 -> "sempre"; else -> "?" }
 
     private fun appVersion(): String =
         runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+
+    /** Con il numero della build (quello dell'esecuzione della CI su GitHub): il nome della versione non cambia quasi mai. */
+    private fun appBuild(): String =
+        "${appVersion()} (build ${runCatching { packageManager.getPackageInfo(packageName, 0).longVersionCode }.getOrNull() ?: "?"})"
 
     private fun describeDevice(d: AudioDeviceInfo): String = buildString {
         append(d.productName).append(" [").append(AudioDevices.typeName(d.type)).append(", id ").append(d.id)
@@ -2304,7 +2391,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     /** Rapporto completo per la diagnosi: app, telefono, schede audio, stato del motore, registri. */
     private fun buildDiagnosticReport(): String = buildString {
         val now = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
-        appendLine("NAM A2 on Android ${appVersion()} · rapporto di diagnosi · $now")
+        appendLine("NAM A2 on Android ${appBuild()} · rapporto di diagnosi · $now")
         appendLine("Telefono: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}), Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("Chip e USB: ${chipAndUsbHostInfo()}")
         appendLine("Motore: ${if (running) "acceso" else "spento"}${if (busy) ", operazione in corso" else ""}")
@@ -2359,6 +2446,9 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         appendLine()
         appendLine("== Registro dell'app (anche le esecuzioni precedenti) ==")
         append(AppLog.fileText().takeLast(120_000))
+        appendLine()
+        appendLine("== Scatola nera (sessioni audio, dalla più recente) ==")
+        append(BlackBox.report())
         appendLine()
         appendLine("== Uscite precedenti del processo (Android 11+) ==")
         appendLine(exitReasonsText())

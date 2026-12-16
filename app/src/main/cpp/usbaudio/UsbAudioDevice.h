@@ -11,7 +11,10 @@
 //  * quanti frame mandare per pacchetto lo dice la scheda. Con ingresso e uscita insieme ogni pacchetto d'uscita
 //    porta tanti frame quanti ne ha portati un pacchetto d'ingresso (come il "feedback implicito" di Linux): stesso
 //    clock, niente derive, e niente fiducia nel valore di feedback (quello della Tascam US-20x20 chiede ~240 ppm in
-//    più del vero e svuota la scorta). Solo uscita: endpoint di feedback (asincroni) o frequenza nominale.
+//    più del vero e svuota la scorta). Solo uscita: endpoint di feedback (asincroni) o frequenza nominale;
+//  * se il thread USB resta fermo più a lungo della coda, il flusso sul bus si interrompe e i buffer dentro la scheda non
+//    sono più al livello di prima: la latenza resterebbe più alta senza che si veda. Il driver se ne accorge dai tempi
+//    degli URB, riattiva i flussi (la scheda riparte come a un avvio) e allunga la coda (vedi StreamGap.h e relaunch()).
 //
 // Threading: open/close/start/stop dal thread di controllo (serializzati); stats() da qualsiasi thread.
 #pragma once
@@ -27,6 +30,8 @@
 
 #include "CpuCores.h"
 #include "Fifo.h"
+#include "StreamGap.h"
+#include "Trace.h"
 #include "UacDescriptors.h"
 #include "UacTiming.h"
 #include "UsbTransport.h"
@@ -41,6 +46,9 @@ public:
     /// output: outChannels canali interleaved già azzerati, nullptr se l'uscita non è attiva.
     /// frames cambia da una chiamata all'altra (di solito l'audio di un URB: ~1 ms).
     virtual void onAudio(const float* input, int inChannels, float* output, int outChannels, int frames) noexcept = 0;
+    /// Thread USB, senza attese: il driver può togliere l'audio per qualche decina di ms adesso, per riallineare la scheda
+    /// dopo un'interruzione del flusso? false mentre si registra: il buco resterebbe nella registrazione.
+    virtual bool mayInterrupt() noexcept { return true; }
 };
 
 /// Dove gira il ciclo del thread USB. Senza: un std::thread del driver a priorità alta (nice -19), che il telefono può
@@ -84,6 +92,10 @@ struct StartOptions {
                                    // e poi a flusso avviato (cambiata dal pannello della scheda: flusso interrotto, detectedRate())
                                    // (qualche scheda UAC1 tiene quella del suo menu). Se no start() rifiuta e
                                    // detectedRate() dice quella vera: il chiamante riparte a quella
+    bool realign = true;           // con ingresso e uscita: dopo un'interruzione del flusso i formati si riattivano, così la
+                                   // latenza dentro la scheda torna quella dell'avvio (qualche decina di ms senza audio)...
+    double maxQueueMs = 12.0;      // ...e la coda si allunga quanto serve a reggere la pausa vista, fino a tanti ms...
+    int maxUrbCount = 32;          // ...e a tanti URB (quelli che il controller del telefono accetta)
 };
 
 /// Errori dei pacchetti isocroni, per tipo (codici del kernel: xHCI e EHCI).
@@ -138,7 +150,23 @@ struct Stats {
     bool pinned = false;          // l'ultima richiesta di affinità ai core veloci è riuscita
     int loopTid = 0;              // tid del thread USB (per ADPF e per i suoi tempi in /proc)
     double startRate = 0.0;       // frequenza misurata nei primi 50 ms d'ingresso (0 = non misurata)
-    double latencyMs = 0.0;     // stima del percorso USB andata e ritorno (senza i convertitori della scheda)
+    double latencyMs = 0.0;     // stima del percorso USB andata e ritorno (senza i convertitori della scheda), comprese le
+                                // interruzioni non ancora riallineate (shiftMs)
+    int urbCount = 0, urbCountStart = 0; // URB in coda per direzione: adesso e all'avvio
+    double urbMs = 0.0;         // durata di un URB
+    uint64_t interruptions = 0; // volte in cui il bus è rimasto fermo (thread USB fermo più a lungo della coda)...
+    double interruptedMs = 0.0, longestInterruptionMs = 0.0; // ...in tutto, e la più lunga
+    uint64_t realigns = 0;      // riallineamenti della scheda dopo un'interruzione
+    double realignMs = 0.0;     // durata dell'ultimo: dalla fine dei flussi vecchi ai primi frame dei nuovi
+    double shiftMs = 0.0;       // interruzioni non ancora riallineate: di tanto può essere più alta la latenza vera
+    double startLateMs = 0.0;   // thread USB partito tanto dopo i primi URB (stream di AAudio da aprire): flussi riattivati prima di cominciare
+    int64_t startNs = 0;        // istante dell'avvio (orologio del flusso), a cui si riferiscono le righe di takeTrace()
+    double probeHoleMs = 0.0;   // prova della scheda all'avvio: il bus era fermo da tanto quando si è ricominciato a leggerla (0 = non fatta)...
+    double keptMs = -1.0;       // ...e tanto audio arretrato ha mandato: 0 = non conserva quello che nessuno legge (-1 = niente audio)
+    double leftoverMs = 0.0;    // audio arretrato arrivato dopo l'ultima riattivazione dei flussi (e buttato): 0 = la scheda si svuota
+    uint64_t pausesNoCore = 0;  // pause di almeno 2 ms passate quasi tutte col thread pronto a girare ma senza un core
+    bool unplugged = false;     // stato 2 perché la scheda è sparita dal bus: staccata, o un collegamento che ha ceduto (in quel caso
+                                // il telefono la resetta e la ritrova da solo: basta riavviare). false: si è fermato il flusso
     float cpuLoad = 0.0f;       // tempo nella callback / tempo reale
     int nice = 0;               // priorità ottenuta dal thread USB
     bool realtime = false;      // SCHED_FIFO ottenuto
@@ -182,6 +210,8 @@ public:
     /// L'ultimo avvio è fallito perché dall'ingresso tornavano solo pacchetti saltati dal controller (EXDEV), anche dopo
     /// aver riattivato l'interfaccia: il controller del telefono non serve l'endpoint (thread di controllo).
     bool lastStartAllMissed() const noexcept { return mAllMissed; }
+    /// Perché il flusso si è interrotto o l'avvio è fallito ("" se niente).
+    std::string lastError();
     /// tid del thread USB mentre gira (0 se fermo): per aprire ADPF dal thread di controllo.
     int loopTid() const noexcept { return mLoopTid.load(std::memory_order_relaxed); }
     /// Core del telefono letti all'apertura (vuoto se non leggibili).
@@ -191,6 +221,9 @@ public:
     /// Come arrivano gli URB e i pacchetti (righe separate da '\n'; "" se non c'è ancora niente): intervalli fra i completamenti di
     /// ingresso e uscita in multipli della durata dell'URB, forma dei pacchetti d'ingresso, primi buchi d'uscita con i ritardi.
     std::string arrivalReport() const;
+    /// Scatola nera: gli eventi del thread USB dall'ultima chiamata, uno per riga (formato in Trace.h). Da un thread qualsiasi,
+    /// anche a flusso fermo; una volta al secondo basta.
+    std::string takeTrace();
     int inputChannels() const noexcept { return mInCh; }
     int outputChannels() const noexcept { return mOutCh; }
 
@@ -216,6 +249,8 @@ private:
         double startRate = 0.0;  // frequenza dei primi pacchetti d'ingresso
         uint64_t pinMask = 0;    // core del thread USB in questa sessione (0 = non fissato)
         double capUrbMs = 0.0, pbUrbMs = 0.0, capPacketMs = 0.0; // per arrivalReport() anche a flusso fermo
+        int urbCountStart = 0;
+        int64_t startNs = 0;
     };
 
     const AudioFunction& function() const { return mInfo.functions[static_cast<size_t>(mFn)]; }
@@ -230,6 +265,10 @@ private:
     bool allocUrbs(Stream& s, int count, int tag);
     void freeStreams();
     std::string submitAll();
+    int submitQueue(const char*& what); // sotto mUrbLock
+    std::string cardText() const;
+    void setQueue(int count);
+    void resetFlow() noexcept;
     void startLoop(const StartOptions& o);
     void drainRejected();
     void abortFromLoop(const std::string& why);
@@ -259,9 +298,20 @@ private:
     void conceal(int frames) noexcept;
     void raiseTarget() noexcept;
     void resetWatch() noexcept;
+    void noteHole(int dir, int64_t now, int64_t holeNs, int64_t lateNs, int64_t sameNs) noexcept;
+    void pollRealign() noexcept;
+    void startDrain(char why) noexcept;
+    void probeCard(IsoUrb& u) noexcept;
+    void goLive() noexcept;
+    void trace(char kind, char tag = 0, int a = 0, int b = 0, double x = 0.0, double y = 0.0, double z = 0.0) noexcept;
+    void tracePause(int64_t now, int dir) noexcept;
+    void traceErrors(bool flush) noexcept;
+    int reactivate();
+    bool relaunch();
     void raisePriority();
     void applyAffinity() noexcept;
     void setError(const std::string& e);
+    void noteLost(int error, const std::string& what); // sotto mUrbLock
     bool retrySubmits();        // sotto mUrbLock
 
     std::unique_ptr<UsbTransport> mUsb;
@@ -332,11 +382,36 @@ private:
     int mSplitAt = 0, mMatchSpan = 0;
     int mShortfall = 0;                 // frame mancanti nei pacchetti d'ingresso corti appena passati (li porta il pacchetto dopo)
     double mExcessRem = 0.0;            // resto frazionario dell'eccesso dei pacchetti doppi (44,1 kHz: 5,5125 frame per microframe)
+    // interruzioni del flusso e riallineamento della scheda (StreamGap.h, relaunch())
+    UrbClock mClock[2];                 // tempi degli URB d'ingresso [0] e d'uscita [1]
+    RealignPolicy mPolicy;
+    bool mRealignOn = false;            // ingresso e uscita, e StartOptions::realign
+    bool mDraining = false;             // gli URB che tornano non si rimandano: quando non resta niente in volo si riallinea
+    bool mRestarting = false;           // flussi riattivati, primi frame non ancora arrivati
+    int mMaxUrbs = 0, mNextCount = 0, mPrevCount = 0; // coda più lunga permessa; coda dopo il riallineamento, e prima
+    int mRelaunchTries = 0;
+    int64_t mQueuedNs = 0;              // invio dei primi URB (avvio)
+    int64_t mDrainedNs = 0;             // da quando non c'è più niente in volo
+    int64_t mRestartUnits = 0;          // (micro)frame d'ingresso dalla riattivazione, senza frame
+    int mFadeLen = 0, mFadeOut = 0, mFadeIn = 0; // sfumature intorno a un riallineamento (frame che mancano)
+    bool mFadeDone = false;             // l'ultimo URB d'uscita riempito finisce in silenzio: da qui si svuota la coda
+    float mOutPeak = 0.0f;              // picco dell'uscita dell'ultima callback (solo con un riallineamento in sospeso)
     double mPktNominal = 0.0;
     // livello della scorta (SyncMode::Mirror): minimo su finestre di ~16 ms, riferimento, soglia e massimo del silenzio
     int mWinLen = 0, mWinCount = 0, mWinMin = 0, mPrevWinMin = -1, mLevelRefMin = -1, mRefWindows = 0;
     int mConcealThreshold = 0, mConcealMax = 0;
-    bool mInputLive = false;    // l'ingresso ha mandato i primi frame: da qui l'uscita legge la scorta
+    bool mInputLive = false;    // l'ingresso è partito (con l'uscita: dal primo pacchetto regolare): da qui l'uscita legge la scorta
+    // audio arretrato della scheda (StreamGap.h, BacklogMeter) e prova all'avvio
+    BacklogMeter mMeter;
+    bool mSettled = false;      // ingresso regolare: si comincia dal prossimo URB
+    int mSkipUrbs = 0;          // URB d'ingresso tornati da prima dell'interruzione dell'avvio: non contano
+    bool mCardHolds = false;    // la riattivazione dei formati non svuota i buffer di questa scheda...
+    int64_t mHoldNs = 0;        // ...quindi prima di riattivarli si aspetta che l'audio in più sia uscito
+    bool mProbing = false;      // avvio in ritardo: si guarda cosa manda la scheda dopo il buco, poi si riattivano i flussi
+    int mSurplusLeft = 0;       // pacchetti ancora da contare dopo un'interruzione, a flussi non riattivati...
+    double mSurplus = 0.0;      // ...e frame in più del normale fin qui
+    double mMinuteFrames = 0.0; // frame in più o in meno del normale in questo minuto di flusso
+    int64_t mMinuteUnits = 0;
     // misure
     int64_t mMeasureT0 = 0, mCbNs = 0, mLastReapNs = 0, mLateGapNs = 0, mMaxGapNs = 0;
     int64_t mRateBaseNs = 0;
@@ -355,11 +430,32 @@ private:
     bool mCheckRate = true;     // StartOptions::checkRate (vale anche a flusso avviato)
     uint64_t mPinMask = 0;       // core su cui fissare il thread USB in questa sessione (0 = no)
 
+    // scatola nera (Trace.h)
+    Trace mTrace;
+    std::mutex mTraceLock;      // solo chi legge
+    int64_t mTraceBase = 0;     // sotto mTraceLock: istante dell'avvio a cui si riferiscono le righe
+    RunQueueWait mQueueWait;    // solo thread USB, come il resto
+    int64_t mQueueWaitNs = -1;  // ultima lettura, ogni 16 URB d'ingresso
+    int mQueueWaitTick = 0;
+    int64_t mTraceReapNs = 0;   // URB ricevuto prima di questo (orologio del flusso)
+    struct PauseSeen { bool on = false; int64_t gapNs = 0, waitNs = -1; int phase = 0, from = -1, to = -1; } mPauseSeen;
+    int mPausesTraced = 0;
+    int mErrSeen[2][kPacketErrorKinds] = {}; // errori dei pacchetti non ancora scritti
+    int64_t mErrTraceNs = 0;
+
     // statistiche (lette da altri thread)
     std::atomic<uint64_t> mFramesIn{0}, mFramesOut{0}, mUnderruns{0}, mOverruns{0}, mPacketErrors{0}, mSubmitErrors{0}, mTrims{0};
     std::atomic<uint64_t> mOutPacketErrors{0}, mMirrorMisses{0}, mLateWakeups{0};
     std::atomic<uint64_t> mMergedPackets{0}, mConceals{0}, mConcealedFrames{0}, mTargetRaises{0};
     std::atomic<int> mFifoTargetNow{0};
+    std::atomic<int> mUrbsNow{0};
+    std::atomic<uint64_t> mInterruptions{0}, mRealigns{0};
+    std::atomic<int64_t> mInterruptedNs{0}, mLongestHoleNs{0}, mShiftNs{0};
+    std::atomic<double> mRealignMs{0.0}, mStartLateMs{0.0};
+    std::atomic<double> mProbeHoleMs{0.0}, mKeptMs{-1.0}, mLeftoverMs{0.0};
+    std::atomic<uint64_t> mPausesNoCore{0};
+    std::atomic<bool> mUnplugged{false};
+    bool mNoRealign = false;    // sotto mControl: con questa scheda aperta la riattivazione dei flussi fa fallire l'avvio (vedi start())
     std::atomic<uint64_t> mPauses[4] = {{0}, {0}, {0}, {0}};
     // pause di almeno 2 ms per fase (PausePhase): attesa degli URB, invio, elaborazione; e la più lunga: fase e secondo
     std::atomic<uint64_t> mPausePhase[3] = {{0}, {0}, {0}};

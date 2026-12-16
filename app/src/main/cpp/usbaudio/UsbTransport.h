@@ -2,7 +2,10 @@
 // UsbDeviceConnection). Nei test su PC: una scheda simulata in tempo virtuale.
 #pragma once
 
+#include <chrono>
 #include <cstdint>
+#include <ctime>
+#include <thread>
 
 #include "UacTiming.h"
 
@@ -53,6 +56,14 @@ public:
     virtual int discard(IsoUrb& urb) = 0;
     /// Bloccante: attende un URB completato (o annullato). 0 o -errno (-ENODEV: scheda scollegata).
     virtual int reap(IsoUrb*& urb) = 0;
+    /// Orologio dei tempi del flusso (ns, monotono): quello del telefono; con le schede simulate il loro tempo virtuale.
+    virtual int64_t timeNs() noexcept {
+        timespec ts{};
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        return static_cast<int64_t>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+    }
+    /// Attesa sullo stesso orologio.
+    virtual void waitNs(int64_t ns) { std::this_thread::sleep_for(std::chrono::nanoseconds(ns)); }
 };
 
 } // namespace usbaudio

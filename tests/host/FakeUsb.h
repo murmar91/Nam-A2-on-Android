@@ -16,6 +16,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <set>
 #include <vector>
 
 #include "usbaudio/UacDescriptors.h"
@@ -174,8 +175,15 @@ public:
         }
         return -EPIPE;
     }
-    int claimInterface(int) override { ++claims; return 0; }
-    int releaseInterface(int) override { ++releases; return 0; }
+    int claimInterface(int i) override { // già nostra: il kernel non fa niente
+        if (mOwned.insert(i).second) ++claims;
+        return 0;
+    }
+    int releaseInterface(int i) override {
+        mOwned.erase(i);
+        ++releases;
+        return 0;
+    }
     int setInterface(int iface, int a) override {
         std::lock_guard<std::mutex> lk(mMutex);
         if (mUnplugged) return -ENODEV;
@@ -279,6 +287,12 @@ public:
     int submitFails() {
         std::lock_guard<std::mutex> lk(mMutex);
         return mSubmitFails;
+    }
+
+    /// I tempi del flusso in tempo virtuale: una pausa del PC non è un'interruzione (stallEvery e i ritardi iniettati sì).
+    int64_t timeNs() noexcept override {
+        std::lock_guard<std::mutex> lk(mMutex);
+        return mNow * 125000;
     }
 
     int discard(usbaudio::IsoUrb& u) override {
@@ -539,6 +553,7 @@ private:
     std::vector<uint8_t> mDesc;
     Config mCfg;
     usbaudio::DeviceInfo mInfo;
+    std::set<int> mOwned; // interfacce prese
     std::mutex mMutex;
     std::condition_variable mCv, mTimeCv;
     std::vector<Pending> mPending;

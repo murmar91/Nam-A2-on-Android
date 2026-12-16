@@ -2782,3 +2782,147 @@ inglese.»
 Mockup aggiornato: scheda Loop aperta e chiusa, overdub col loop della sessione aperto.
 
 **Verifiche.** Kotlin compilato in locale, `check_strings.py` senza errori, in tutte e due le repo. Mai provato sul telefono.
+
+## 7z45. Latenza che cresce dopo un'interruzione del flusso USB (16/12)
+
+**Cosa è successo.** 15/12, sala prove, S24 + Zoom H4 col driver USB dell'app: a un certo punto la latenza sentita cresce,
+con il Pitch acceso o spento, a 44,1 e a 48 kHz, mentre lo schermo dice sempre ~7 ms (o ~11). «Buchi» 0.
+
+**Perché (provato in simulazione, probabile sulla H4).** La coda degli URB regge una pausa del thread USB di un URB più corta
+di lei (4 ms di coda = 3 ms di pausa). Se il telefono tiene fermo il thread di più, sul bus non passa più niente per qualche
+millisecondo. La scheda intanto continua a prendere audio e a suonare quello che ha; alla ripresa manda l'audio arretrato con
+pacchetti più grandi (la H4 arriva a 96 frame per pacchetto, il doppio del normale), l'uscita li copia e l'eccesso finisce nel
+suo buffer d'uscita. Da lì è tutto puntuale, ma la latenza dentro la scheda resta più alta finché i flussi non ripartono. Il
+driver non vedeva niente: la sua scorta non si muove. Le pause ci sono davvero (11/11, stessa H4: 5 oltre 3 ms in 52 s, fino a
+7,2 ms; Tascam: fino a 24,3 ms). I test non potevano accorgersene: `FakeUsb` butta l'audio del buco e non ha il buffer
+d'uscita della scheda.
+
+**Anche l'avvio.** Gli URB partivano dal thread di controllo e il thread di AAudio arrivava decine di ms dopo (lo stream va
+aperto): a ogni avvio la coda finiva subito e il bus restava fermo. Una scheda che conserva l'audio partiva già in ritardo.
+
+**Cosa fa adesso il driver** (`usbaudio/StreamGap.h` le regole, `UsbAudioDevice::relaunch()` il resto).
+1. **Se ne accorge** dai tempi degli URB: ogni URB finisce sul bus a un istante prevedibile (`UrbClock`: base + n × durata, la
+   base è l'arrivo più puntuale delle ultime due finestre da 16). Se un URB si rimanda quando anche l'ultimo della coda è già
+   finito, il bus è rimasto fermo, e si sa di quanto. Le interruzioni al filo della coda si misurano dagli arrivi, rimasti
+   tutti indietro per tre finestre. L'ingresso che scivola da solo (controller che saltano microframe) non conta.
+2. **Riallinea la scheda**: non rimanda più gli URB, a coda vuota mette i formati a riposo e li riattiva (stessa sequenza
+   dell'avvio, stesso thread), azzera scorta e conti e riparte con una sfumatura di 3 ms. Quando (`RealignPolicy`):
+   - interruzioni da 3 ms in su (anche sommate): subito, il buco nel suono c'è già e diventa un po' più lungo (~15-25 ms);
+   - più piccole, o arrivate quando non si poteva: al primo silenzio in uscita (60 ms sotto −60 dB); se insieme fanno 3 ms,
+     dopo 3 secondi senza silenzio si fa lo stesso, sfumando;
+   - mai mentre si registra (take, misura della latenza: `AudioCallback::mayInterrupt`), si fa dopo;
+   - al più uno ogni 2 s; con la coda già al massimo ogni 10 s, poi 20, 40, 60 se non basta;
+   - una scheda che ci mette più di 150 ms a ripartire: solo nel silenzio.
+3. **Allunga la coda** quanto serve per la pausa vista, con 1,5 ms di margine, fino a 12 ms (`queueAfterPause`; vale anche per
+   i buffer fissi 1-3 e «Latenza minima»). Pausa di 5,2 ms → coda da 4 a 8 ms; di 7,2 → 10. Una pausa che nemmeno 12 ms
+   reggono la allunga solo di 2 ms, un blocco oltre i 30 ms per niente. La coda trovata vale finché la scheda resta aperta
+   (riavvii per frequenza o canale) e torna quella scelta quando si sceglie un buffer o si riapre la scheda.
+4. **All'avvio**, se il thread di AAudio arriva a coda finita, riattiva i flussi prima di cominciare. Se con una scheda
+   l'avvio così non riesce, riprova come prima e con quella scheda non riallinea più.
+5. **La latenza mostrata** comprende le interruzioni non ancora riallineate (fino a 30 ms).
+
+**Nell'app.**
+- Buffer e «Latenza minima» cambiati a motore acceso **hanno effetto subito** anche col driver dell'app (riavvio dopo 0,6 s,
+  come per la frequenza): prima non cambiava niente fino al riavvio seguente (li leggeva solo il percorso di Oboe).
+- Riga del motore in Impostazioni: «interruzioni N (max X ms) · coda Y ms» al posto di «pause oltre la coda». Le interruzioni
+  entrano negli xrun.
+- **Registro salvato** (resta dopo la chiusura dell'app; il 15/12 mancava proprio questo): una riga a ogni interruzione (al più
+  una ogni 5 s, dopo le prime sei una al minuto: `UsbFlowLog`) e «Fine sessione USB» all'arresto, alla chiusura dell'app e
+  allo swipe dalle recenti, con durata, coda, latenza, interruzioni, riallineamenti, buchi, scorta, pause, CPU e perché il
+  flusso si è fermato (`AudioEngine::takeUsbSession`).
+- Flusso che si ferma da solo con la scheda ancora collegata: l'app la fa **ripartire da sola**, al più due volte al minuto
+  (prima diceva «scollegata» e restava spenta); dal §7z46 anche quando è il collegamento a cedere. Il 15/12 è successo una volta
+  pochi secondi prima del distacco: il registro di quella sera non dice perché.
+- La **latenza misurata** con «Misura» (allinea take e loop) si ricorda con che coda è stata fatta e segue la coda di adesso
+  (`Sessions.measuredNow`): prima, cambiando buffer, restava quella vecchia.
+
+**Verifiche.** `usb_latency_tests` (nuovi, anche in CI): driver vero contro `FakeCard.h`, una scheda simulata in tempo virtuale
+coi suoi buffer (audio conservato o buttato, riserva d'uscita, pacchetti fino a 96 frame, descrittore vero della H4); la latenza
+si legge dai campioni. Una pausa da 24 ms: prima 7,6 → 30,6 ms per sempre con 7,6 mostrati; adesso 9,6 = 9,6. Quattordici minuti
+con le pause dell'11/11 più una da 24 ms ogni 4 minuti, su cinque tipi di scheda: da 68-88 interruzioni e 8-32 ms veri a
+4-5 interruzioni e 15,6 ms veri = 15,6 mostrati, ~145 ms di silenzio in tutto. Più: avvio col thread in ritardo, registrazione in
+corso, sfumature senza gradini, EPIPE, ENOSPC con la coda lunga, scheda staccata o muta durante il riallineamento, arresto in
+ogni momento, dieci minuti di pause entro la coda senza falsi allarmi. Col riallineamento spento gli stessi test falliscono.
+`engine_tests`: statistiche, take, coda ai riavvii, riepilogo. Superati anche con ASan/UBSan e TSan. **Mai provato sul telefono.**
+
+**Il prezzo.** In Auto la latenza parte da ~7,6 ms e, se il telefono fa pause, sale da sola (e si vede) fino a ~15,6: prima
+restava scritta a 7,6 con gli scatti e, su certe schede, la latenza vera più alta. Chi vuole evitare anche i primi buchi sceglie
+buffer 3 o 4. Tutto questo contava sul fatto che la H4 svuoti i suoi buffer alla riattivazione dei formati, e non si sa: con una
+scheda che non lo fa la latenza restava più alta di quella mostrata già dall'avvio. Corretto lo stesso giorno (§7z46), che lo
+scopre anche da solo.
+
+**Da vedere sul telefono.** Niente prove apposta (§7z46): si suona, e il rapporto dice interruzioni, coda, tempo del
+riallineamento («riallineata … in N ms») e cosa fa la scheda. All'orecchio: se il riallineamento fa rumore, se il ritardo torna.
+
+**Possibile seguito.** Ricordare la coda per scheda fra un'apertura e l'altra; coda lunga senza latenza in più scrivendo l'audio
+all'ultimo momento negli URB già in coda (buffer di usbfs in mmap).
+
+## 7z46. Scatola nera e prova automatica della scheda (16/12)
+
+**Richiesta.** Niente prove lunghe e mirate: il telefono va in sala prove e ci si suona. La diagnosi deve bastare a se stessa. Il
+rapporto del 15/12 non la permetteva: i conti del driver vivevano in memoria e si erano persi alla chiusura dell'app, e nessuno
+diceva che cosa succedeva nel telefono quando il flusso si era fermato, né che cosa ne aveva fatto la scheda.
+
+**Scatola nera.** Ogni sessione audio lascia un file in `files/scatola/` (`engine/BlackBox.*`), scritto da un thread a bassa
+priorità ogni due secondi: l'app chiusa di colpo perde al più quelli. Non si accende: nasce e finisce col motore. Ogni riga ha i
+millisecondi dall'avvio e una lettera.
+- Dal thread USB, in una coda senza lock (`usbaudio/Trace.h`): ogni pausa da 2 ms in su con fase, core prima e dopo, **tempo
+  passato pronto ma senza un core** (`schedstat`, letto col file sempre aperto) e ritardo dell'URB sul bus; interruzioni, code
+  svuotate e perché, riattivazioni e quanto silenzio sono costate, buchi, errori, scorta alzata, perché il flusso è finito.
+- Dal motore: il suo registro, i blocchi accesi e spenti, una riga al minuto (CPU media e massima, latenza, coda, scorta, pause per
+  durata, interruzioni, salti, livello della chitarra, quanto ha girato e atteso il thread USB).
+- Dall'app (`diag/BlackBox.kt`): messaggi del controller MIDI, tocchi, preset, e al minuto calore, batteria, risparmio
+  energetico, schermo, pulizie di memoria. Servono a vedere che cosa c'era intorno a una pausa.
+- Limiti: 250 KB a sessione (oltre, solo i numeri e gli eventi che contano), 40 sessioni, 1,5 MB. Il rapporto ne prende 600 KB, dalla
+  più recente; a quelle che non ci stanno si tolgono prima le pause sotto i 3 ms. Vale anche per le sessioni col driver di Android
+  (senza gli eventi USB). I file restano sul telefono, fuori dal backup; cosa contengono è scritto nel README.
+- Un pedale d'espressione manda decine di messaggi al secondo: nella scatola ne va uno al secondo, e le note dell'app non possono
+  togliere il posto agli eventi del driver.
+
+**Prova automatica della scheda.** A ogni avvio il thread di AAudio arriva decine di ms dopo i primi URB: il bus resta fermo,
+proprio come in un'interruzione lunga, e l'uscita tace ancora. Prima di riattivare i flussi (§7z45) il driver continua a
+leggere la scheda per qualche ms (al più 60) e conta l'audio che arriva in più: se ce n'è, la scheda conserva quello che
+nessuno legge, e un'interruzione mentre si suona le allunga la latenza; se no, no. Poi lo stesso conto dopo la riattivazione dice se
+quella la svuota. Nel registro: «Prova della scheda: dopo N ms senza letture…». È la domanda rimasta aperta sulla H4, e la risposta
+arriva dalla prima accensione, senza cavi. Se la H4 non conserva niente, la spiegazione del §7z45 per il 15/12 perde il suo pezzo
+principale e la ricerca riparte da lì.
+
+**Si comincia quando la scheda è regolare** (`BacklogMeter`). Il §7z45 contava sul fatto che riattivare i formati svuotasse la
+scheda. Se non è così, a ogni avvio e a ogni riallineamento l'audio arretrato finiva copiato sull'uscita: nel simulatore, con una
+scheda che conserva 10-30 ms e non si svuota mai, 17,6-37,6 ms veri con 7,6 mostrati, come senza la correzione. Adesso
+l'ingresso comincia a contare dal primo blocco di 2 ms senza audio in eccesso, e quello arrivato prima si butta: la latenza vera
+resta quella mostrata con tutti i tipi di scheda provati. Costa 1-3 ms di silenzio in più a riallineamento (fino a ~35 con una
+scheda che non si svuota). Un riallineamento rimandato aspetta anche che l'audio in più sia uscito dalla scheda.
+
+**Collegamento che cede** (rapporto del 16/12, Tascam in USB 3). Dopo 175 s senza un errore, in meno di un secondo 391 pacchetti con
+errore di trasmissione, poi `ENODEV`: il telefono ha resettato la scheda e l'ha ridata al suo driver, senza dire che era stata staccata.
+L'app ha riprovato subito con la scheda già aperta, ogni comando tornava `EBUSY`, ed è passata al driver di Android. Ora:
+- il driver richiede le sue interfacce a ogni avvio (se sono ancora sue il kernel non fa niente);
+- il riavvio automatico vale anche quando la scheda è sparita dal bus: dopo un secondo, se Android la dà ancora collegata, si riparte;
+  se l'hanno staccata davvero l'avviso è già arrivato e ha chiuso la scheda;
+- a schermo: «Il collegamento USB è caduto e si è ripreso. Se ricapita cambia cavo: meglio uno USB 2.0».
+
+**Nello stesso rapporto.** Dopo un paio di minuti l'ingresso è rimasto 14,6 ms senza dati, con 12 ms di coda (buffer 4): è
+un'interruzione di 2-3 ms, la prima documentata con la coda più lunga. Nello stesso secondo era stato premuto un tasto del controller
+Bluetooth: un caso solo non prova niente, ma è il motivo per cui la scatola nera segna i messaggi MIDI. Per il resto quella sessione di
+6 minuti è pulita (0 buchi, CPU 10 %).
+
+**Strumenti.**
+- `python3 scripts/scatola_usb.py rapporto.txt`: per ogni sessione la prova della scheda, i minuti, le interruzioni con quello che
+  succedeva in quel momento, da cosa dipendono le pause lunghe e se capitano dopo un messaggio MIDI o un tocco più spesso che per caso.
+- `usb_replay rapporto.txt [n]` (`tests/host/usb_replay.cpp`): ripete quella sessione sul PC, con le stesse pause negli stessi istanti,
+  il driver di adesso e una scheda simulata come quella vera; dice la latenza vera e che cosa cambierebbe con un'altra coda. Una
+  correzione si prova sulla serata di ieri, non su un'altra serata.
+- «Latenza misurata col cavo: X ms (mostrata Y)» nel registro a ogni «Misura».
+- **Che build è**: il rapporto, il registro e ogni sessione della scatola nera dicono «0.3.0 (build N)», col numero dell'esecuzione
+  della CI su GitHub. Prima c'era solo la versione, uguale per tutte: se una correzione c'era o no si deduceva.
+
+**Verifiche.** `usb_latency_tests`: prova della scheda su sei tipi di scheda a piena e alta velocità, `BacklogMeter`, formato e ordine
+degli eventi, coda piena, schede che non si svuotano in ogni scenario del §7z45, collegamento che cede e riavvio. `engine_tests`: il file
+di una sessione vera del motore, scrittura mentre si suona, motore distrutto da acceso, limiti e pulizia. `BlackBoxTest` (JUnit): cosa
+entra nel rapporto. `usb_replay` e `scatola_usb.py` girano in CI su `tests/host/scatola_esempio.txt`. ASan/UBSan e
+TSan senza corse (GCC 13 dà falsi avvisi su `std::timed_mutex::try_lock_for`). Codice nativo compilato anche per arm64 con l'NDK della
+build (r28c), senza avvisi. **Mai provato sul telefono.**
+
+**Da vedere nel prossimo rapporto.** La riga «Prova della scheda» per H4 e Tascam; se le pause lunghe sono «senza un core» o «URB
+consegnati in ritardo»; se stanno vicino ai messaggi MIDI.

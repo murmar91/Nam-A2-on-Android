@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import org.nama2.android.NativeEngine
 import org.nama2.android.RecStat
 import org.nama2.android.SessionStat
+import org.nama2.android.diag.AppLog
 import org.nama2.android.playalong.BeatGrid
 import org.nama2.android.playalong.Metronome
 import org.nama2.android.playalong.PlayerController
@@ -39,6 +40,8 @@ interface RecHost {
     val estimatedLatencyMs: Float
     /** Nome del dispositivo d'uscita attuale: la latenza misurata vale per quella scheda. */
     val outputName: String
+    /** Col driver USB dell'app: coda e scorta del driver adesso (frame), che fanno parte della latenza e possono cambiare. 0 altrimenti. */
+    val usbPathFrames: Int
     fun message(text: String)
     /** Chiede dove salvare un file già pronto ([temp]) e ve lo copia; [mime] audio/wav o audio/mp4. */
     fun saveExport(temp: File, suggestedName: String, mime: String)
@@ -1261,9 +1264,14 @@ class RecordingController(
     // ================================================================================ latenza
 
     private fun latencyKey(rate: Int) = "rec_lat_${host.outputName}_$rate"
+    /** Coda e scorta del driver USB al momento della misura (vedi [Sessions.measuredNow]). */
+    private fun latencyPathKey(rate: Int) = latencyKey(rate) + "_coda"
 
-    /** Ritardo misurato con la prova del clic per la scheda attuale (frame), o null. */
-    fun measuredLatency(rate: Int = engineRate()): Long? = prefs.getLong(latencyKey(rate), -1L).takeIf { it >= 0 }
+    /** Ritardo misurato con la prova del clic per la scheda attuale (frame), riportato alla coda del driver USB di adesso, o null. */
+    fun measuredLatency(rate: Int = engineRate()): Long? {
+        val measured = prefs.getLong(latencyKey(rate), -1L).takeIf { it >= 0 } ?: return null
+        return Sessions.measuredNow(measured, prefs.getInt(latencyPathKey(rate), 0), host.usbPathFrames)
+    }
 
     /** Latenza che verrà usata per la prossima take (ms) e da dove viene. */
     fun latencyInfo(): Pair<Float, Boolean> {
@@ -1283,7 +1291,10 @@ class RecordingController(
 
     fun cancelProbe() { NativeEngine.nativeLatencyProbeCancel(); probing = false }
 
-    fun forgetMeasuredLatency() { prefs.edit().remove(latencyKey(engineRate())).apply(); latencyVersion++ }
+    fun forgetMeasuredLatency() {
+        prefs.edit().remove(latencyKey(engineRate())).remove(latencyPathKey(engineRate())).apply()
+        latencyVersion++
+    }
 
     private fun pollProbe() {
         NativeEngine.nativeLatencyProbeState(probeBuf)
@@ -1292,8 +1303,10 @@ class RecordingController(
                 probing = false
                 val rate = engineRate()
                 val frames = probeBuf[1].toLong()
-                prefs.edit().putLong(latencyKey(rate), frames).apply()
+                prefs.edit().putLong(latencyKey(rate), frames).putInt(latencyPathKey(rate), host.usbPathFrames).apply()
                 latencyVersion++
+                // la latenza vera accanto a quella mostrata: se un giorno non vanno d'accordo, il rapporto lo dice
+                AppLog.log("Latenza misurata col cavo: %.1f ms (mostrata %.1f)".format(Locale.ROOT, frames * 1000.0 / rate, host.estimatedLatencyMs))
                 host.message(T.s(R.string.measured_latency_0_ms_1, "%.1f".format(frames * 1000.0 / rate), host.outputName))
             }
             3 -> {

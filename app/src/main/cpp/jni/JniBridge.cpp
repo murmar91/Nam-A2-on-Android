@@ -97,16 +97,22 @@ Java_org_nama2_android_NativeEngine_nativeUsbInfo(JNIEnv* env, jobject) { return
 JNIEXPORT jstring JNICALL
 Java_org_nama2_android_NativeEngine_nativeUsbStatus(JNIEnv* env, jobject) { return toJ(env, eng().usbStatusText()); }
 
-/** Avvio sulla scheda USB aperta con nativeUsbOpen: frequenza (0 = 48 kHz se c'è), canale della chitarra, coda degli URB. */
+/** Sessione appena finita, in una riga (una volta sola): dopo nativeStop, prima di nativeUsbClose. */
+JNIEXPORT jstring JNICALL
+Java_org_nama2_android_NativeEngine_nativeUsbSession(JNIEnv* env, jobject) { return toJ(env, eng().takeUsbSession()); }
+
+/** Avvio sulla scheda USB aperta con nativeUsbOpen: frequenza (0 = 48 kHz se c'è), canale della chitarra, coda degli URB.
+ *  keepQueue: se il driver l'ha allungata da solo nella sessione prima, si riparte da lì. */
 JNIEXPORT jstring JNICALL
 Java_org_nama2_android_NativeEngine_nativeStartUsb(JNIEnv* env, jobject, jint sampleRate, jint inputChannel, jint urbMicros,
-                                                  jint urbCount) {
+                                                  jint urbCount, jboolean keepQueue) {
     engine::EngineConfig cfg;
     cfg.usbDirect = true;
     cfg.sampleRate = sampleRate;
     cfg.inputChannel = inputChannel;
     cfg.usbUrbMicros = urbMicros;
     cfg.usbUrbCount = urbCount;
+    cfg.usbKeepQueue = keepQueue == JNI_TRUE;
     return toJ(env, eng().start(cfg));
 }
 
@@ -127,6 +133,17 @@ JNIEXPORT void JNICALL
 Java_org_nama2_android_NativeEngine_nativeDiagNote(JNIEnv* env, jobject, jstring text) {
     if (text == nullptr) return;
     diag::log("[app] %s", fromJ(env, text).c_str());
+}
+
+/* Scatola nera: cartella dei file delle sessioni, e una riga dell'app nella sessione in corso (niente se il motore è spento). */
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeBlackBoxDir(JNIEnv* env, jobject, jstring dir) {
+    if (dir != nullptr) eng().setBoxDir(fromJ(env, dir));
+}
+
+JNIEXPORT void JNICALL
+Java_org_nama2_android_NativeEngine_nativeBlackBoxNote(JNIEnv* env, jobject, jstring text) {
+    if (text != nullptr) eng().boxNote(fromJ(env, text));
 }
 
 JNIEXPORT void JNICALL

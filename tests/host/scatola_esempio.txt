@@ -1,0 +1,37 @@
+== Scatola nera (sessioni audio, dalla più recente) ==
+--- sessione 20261216-210312 ---
+# scatola nera 1 · 16/12/2026 21:03:12 · avvio 0.2 s prima
+# driver USB dell'app · scheda 1686:0045 · 48000 Hz · coda 4 URB da 1.00 ms
+0.0 K 48000 u1.000 q4 s76
+61.0 T b58.0 a20.00
+61.1 S a q4>4 0.00
+78.0 R 16.2 q4 a0.00
+210.0 d 21:03:12.300  Avvio col driver USB dell'app: 48000 Hz, chitarra su IN1, URB da 1.00 ms x 4
+210.1 b accesi: gate nam1 delay ir
+1200.0 e ambiente: calore 0 (0.61), batteria 78 % a 31.5 gradi, in carica no, risparmio no, schermo sì, primo piano sì, pulizie di memoria 12, app 0.2.0 (build 512)
+5000.0 P 2.31 a 7>7 w0.12 r1.40
+11800.0 e midi CC 80 = 127 · canale 1 → toggle blocco 3
+12000.0 P 8.20 a 7>5 w0.21 r7.30
+12000.2 I i 4.30 r7.30
+12000.3 S b q4>9 4.30
+12018.0 R 17.5 q9 a0.00
+20000.0 b pitch 1
+24000.0 b pitch 0
+30000.0 P 6.10 a 5>8 w5.60 r5.20
+41000.0 P 12.90 a 8>4 w0.30 r12.00
+41000.2 I i 3.10 r12.00
+41000.3 S b q9>12 3.10
+41019.0 R 18.4 q12 a0.00
+52000.0 e tocco
+60000.0 N 1
+60010.0 m cpu 17/31 lat 14.6/14.6 salti 2/2/3/3 coda 12.0 scorta 60-124/76 pause 3/3/1/0 senzacore 1 int 2 rial 2 buchi 0 persi 0/0 liv -9 gira 17.2 attende 0.31
+61300.0 d 21:04:13.500  Arresto richiesto (scheda USB col driver dell'app)
+61299.0 F 0
+61301.0 m cpu 17/31 lat 14.6/14.6 salti 0/0/0/0 coda 12.0 scorta 76-76/76 pause 0/0/0/0 senzacore 0 int 0 rial 0 buchi 0 persi 0/0 liv -60
+--- sessione 20261216-205901 ---
+# scatola nera 1 · 16/12/2026 20:59:01 · avvio 0.1 s prima
+# driver di Android · 48000 Hz · buffer 192 frame
+0.2 d 20:59:01.100  Avviato: 48000 Hz, burst uscita 96 / ingresso 96
+4000.0 m cpu 25/60 lat 12.1/12.3 salti 0/0/0/0 buffer 192 xrun 0 buchi 0 margine 84 deriva 2
+
+== Uscite precedenti del processo (Android 11+) ==

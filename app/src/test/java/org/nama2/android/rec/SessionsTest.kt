@@ -104,6 +104,11 @@ class SessionsTest {
         assertEquals(1234L, Sessions.latencyFrames(1234L, 20f, 48_000))
         assertEquals(960L, Sessions.latencyFrames(null, 20f, 48_000))
         assertEquals(0L, Sessions.latencyFrames(null, -3f, 48_000))
+        // driver USB dell'app (§7z45): misura fatta con 4 ms di coda (192 + 76 frame), poi il driver l'ha allungata a 10 ms
+        assertEquals(820L + 288L, Sessions.measuredNow(820L, pathThen = 268, pathNow = 556))
+        assertEquals(820L - 288L, Sessions.measuredNow(820L, pathThen = 556, pathNow = 268))
+        assertEquals(820L, Sessions.measuredNow(820L, pathThen = 0, pathNow = 556)) // misura vecchia: non si sa con che coda
+        assertEquals(820L, Sessions.measuredNow(820L, pathThen = 268, pathNow = 0)) // scheda sul driver di Android
         assertNotNull(s.withTake(t1.copy(gain = 2f)).takes.first { it.gain == 2f })
     }
 

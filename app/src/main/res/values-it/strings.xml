@@ -671,7 +671,9 @@
     <string name="usb_driver_failed_0">Driver USB dell\'app: %1$s</string>
     <string name="usb_driver_fallback_0">%1$s: il driver USB dell\'app non riesce ad avviarla, uso quello di Android</string>
     <string name="usb_driver_status_0_1_2">%1$s col driver dell\'app: %2$s ingressi, %3$s uscite</string>
-    <string name="usb_driver_engine_0_1_2">Driver USB dell\'app · thread %1$s · pause oltre la coda %2$s (massima %3$s ms)</string>
+    <string name="usb_driver_engine_0_1_2_3">Driver USB dell\'app · thread %1$s · interruzioni %2$s (max %3$s ms) · coda %4$s ms</string>
+    <string name="usb_stream_restarting">La scheda ha smesso di mandare audio: la faccio ripartire</string>
+    <string name="usb_link_dropped">Il collegamento USB è caduto e si è ripreso. Se ricapita cambia cavo: meglio uno USB 2.0.</string>
     <string name="usb_thread_realtime">in tempo reale</string>
     <string name="usb_thread_normal">normale</string>
     <string name="if_problems_send_report">In caso di problemi salva o condividi il rapporto</string>

@@ -318,6 +318,14 @@ object Sessions {
     fun safeFileName(name: String): String =
         name.map { c -> if (c.isLetterOrDigit() || c == ' ' || c == '-' || c == '_') c else '_' }.joinToString("").trim(' ', '_').ifEmpty { "registrazione" }
 
+    /**
+     * La misura vale per la coda del driver USB di quando è stata fatta: la coda cambia col buffer, e dopo un'interruzione del
+     * flusso il driver la allunga da solo (§7z45). [pathThen] e [pathNow]: coda e scorta del driver (frame) allora e adesso, 0 se
+     * non si sa o se la scheda non è sul driver dell'app (la misura resta com'è).
+     */
+    fun measuredNow(measuredFrames: Long, pathThen: Int, pathNow: Int): Long =
+        if (pathThen > 0 && pathNow > 0) (measuredFrames + pathNow - pathThen).coerceAtLeast(0L) else measuredFrames
+
     /** Latenza in frame da compensare: misurata (se c'è) o stimata dal sistema. */
     fun latencyFrames(measuredFrames: Long?, estimatedMs: Float, rate: Int): Long =
         measuredFrames ?: (estimatedMs * rate / 1000f).roundToLong().coerceAtLeast(0L)

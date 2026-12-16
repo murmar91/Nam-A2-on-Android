@@ -672,7 +672,9 @@
     <string name="usb_driver_failed_0">App\'s USB driver: %1$s</string>
     <string name="usb_driver_fallback_0">%1$s: the app\'s USB driver couldn\'t start it, using Android\'s driver</string>
     <string name="usb_driver_status_0_1_2">%1$s with the app\'s driver: %2$s inputs, %3$s outputs</string>
-    <string name="usb_driver_engine_0_1_2">App\'s USB driver · thread %1$s · pauses beyond the queue %2$s (longest %3$s ms)</string>
+    <string name="usb_driver_engine_0_1_2_3">App\'s USB driver · thread %1$s · interruptions %2$s (max %3$s ms) · queue %4$s ms</string>
+    <string name="usb_stream_restarting">The interface stopped sending audio: restarting it</string>
+    <string name="usb_link_dropped">The USB connection dropped and came back. If it happens again, change the cable: USB 2.0 is best.</string>
     <string name="usb_thread_realtime">real-time</string>
     <string name="usb_thread_normal">normal</string>
     <string name="if_problems_send_report">In case of problems, save or share the report</string>

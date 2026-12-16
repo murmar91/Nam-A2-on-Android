@@ -15,7 +15,9 @@ import org.nama2.android.AudioDev
 import org.nama2.android.EngineCommands
 import org.nama2.android.NativeEngine
 import org.nama2.android.R
+import org.nama2.android.Stat
 import org.nama2.android.T
+import org.nama2.android.diag.AppLog
 import org.nama2.android.rig.MiniJson
 
 /**
@@ -40,6 +42,8 @@ class UsbDriver(context: Context) {
     var info: Info? = null
         private set
     val isOpen: Boolean get() = device != null
+    /** Android la dà ancora collegata? Un collegamento che cede non sempre fa arrivare l'avviso di distacco. */
+    val isAttached: Boolean get() = device?.let { d -> runCatching { d.deviceName in usb.deviceList }.getOrDefault(true) } ?: false
 
     /** Schede audio collegate (interfaccia audio streaming), con l'istante in cui sono comparse. */
     fun audioCards(): List<UsbDevice> {
@@ -224,8 +228,29 @@ class UsbDriver(context: Context) {
         }
 
         /**
+         * Riepilogo della sessione del driver appena finita nel registro salvato, che resta anche dopo la chiusura dell'app:
+         * coda, latenza, interruzioni, pause, perché si è fermata. Dopo l'arresto del motore e prima di restituire la scheda;
+         * scrive una volta sola per sessione.
+         */
+        fun logSession(why: String) {
+            val text = runCatching { NativeEngine.nativeUsbSession() }.getOrDefault("")
+            if (text.isNotEmpty()) AppLog.log("Fine sessione USB ($why): $text")
+        }
+
+        /** Riavvii automatici dopo che il flusso si è fermato con la scheda ancora collegata: al più tanti in [RESTART_WINDOW_MS]. */
+        const val MAX_RESTARTS = 2
+        const val RESTART_WINDOW_MS = 60_000L
+
+        /** [recent] = istanti dei riavvii automatici già fatti (si tolgono quelli vecchi). true = si può riprovare. */
+        fun mayRestart(now: Long, recent: MutableList<Long>): Boolean {
+            recent.removeAll { now - it >= RESTART_WINDOW_MS }
+            return recent.size < MAX_RESTARTS
+        }
+
+        /**
          * Coda degli URB (µs per URB, URB in coda) dalle scelte del buffer. Regge le pause del telefono quanto dura la coda;
          * a pari durata, URB più piccoli abbassano la latenza. Galaxy S24 + Tascam (7/11): pulito con 4 ms di coda, non con 3.
+         * È la coda di partenza: dopo un'interruzione del flusso il driver la allunga da solo, fino a 12 ms (§7z45).
          */
         fun queueFor(bufferAuto: Boolean, bursts: Int, minLatency: Boolean): Pair<Int, Int> = when {
             minLatency -> 500 to 8            // 4 ms di coda con URB da 0,5 ms: ~1,5 ms di latenza in meno
@@ -234,6 +259,13 @@ class UsbDriver(context: Context) {
             else -> 1000 to 12
         }
 
+        /**
+         * Buffer scelto a motore acceso: si riparte? Sì se la coda è un'altra da quella dell'ultimo avvio ([started]), o se il
+         * driver l'ha allungata da solo ([queueMs], quella di adesso): scegliere un buffer la riporta a quella chiesta.
+         */
+        fun queueNeedsRestart(asked: Pair<Int, Int>, started: Pair<Int, Int>?, queueMs: Float): Boolean =
+            asked != started || queueMs > asked.first * asked.second / 1000f + 0.1f
+
         fun parseInfo(json: String): Info? {
             val m = runCatching { MiniJson.parse(json) }.getOrNull() as? Map<*, *> ?: return null
             if (m["open"] != true) return null
@@ -241,5 +273,48 @@ class UsbDriver(context: Context) {
             return Info(rates, (m["inChannels"] as? Number)?.toInt() ?: 2, (m["outChannels"] as? Number)?.toInt() ?: 2,
                 m["describe"] as? String ?: "")
         }
+    }
+}
+
+/**
+ * Interruzioni del flusso USB e rimedi del driver (scheda riallineata, coda più lunga), per il registro salvato: una riga
+ * quando cambia qualcosa, al più una ogni [MIN_GAP_MS]; dopo le prime [FULL_LINES], una ogni [LATER_GAP_MS] (un telefono in
+ * difficoltà riempirebbe il registro e ne caccerebbe il resto). Il conto completo è nel riepilogo di fine sessione
+ * ([UsbDriver.logSession]).
+ */
+class UsbFlowLog {
+    private var gaps = 0
+    private var realigns = 0
+    private var lines = 0
+    private var at: Long? = null
+
+    /** Motore avviato: anche i conti del driver ripartono da zero. */
+    fun reset() {
+        gaps = 0
+        realigns = 0
+        lines = 0
+        at = null
+    }
+
+    /** La riga da scrivere, o null se non c'è niente di nuovo (o se l'ultima è troppo recente). */
+    fun line(now: Long, s: FloatArray): String? {
+        val g = s[Stat.USB_INTERRUPTIONS].toInt()
+        val r = s[Stat.USB_REALIGNS].toInt()
+        if (g == gaps && r == realigns) return null
+        at?.let { if (now - it < (if (lines < FULL_LINES) MIN_GAP_MS else LATER_GAP_MS)) return null }
+        gaps = g
+        realigns = r
+        lines++
+        at = now
+        val ms = { x: Float -> "%.1f".format(java.util.Locale.ROOT, x) }
+        return "USB: flusso interrotto $g volte dall'avvio (la più lunga ${ms(s[Stat.USB_LONGEST_GAP_MS])} ms), scheda riallineata $r volte" +
+            (if (r > 0) " (l'ultima in ${s[Stat.USB_REALIGN_MS].toInt()} ms)" else "") +
+            ", coda ${ms(s[Stat.USB_QUEUE_START_MS])} -> ${ms(s[Stat.USB_QUEUE_MS])} ms, latenza ~${ms(s[Stat.LATENCY_MS])} ms"
+    }
+
+    companion object {
+        const val MIN_GAP_MS = 5_000L
+        const val FULL_LINES = 6
+        const val LATER_GAP_MS = 60_000L
     }
 }

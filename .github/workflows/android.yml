@@ -48,6 +48,9 @@ jobs:
           ./build-host/loop_tests
           ./build-host/latency_tests
           ./build-host/bridge_tests
+          ./build-host/usb_latency_tests
+          ./build-host/usb_replay tests/host/scatola_esempio.txt
+          python3 scripts/scatola_usb.py tests/host/scatola_esempio.txt
           ./build-host/engine_tests
           ./build-host/ir_tests
           ./build-host/utf_tests
@@ -64,6 +67,7 @@ jobs:
           ./build-asan/loop_tests
           ./build-asan/latency_tests
           ./build-asan/bridge_tests
+          ./build-asan/usb_latency_tests
           ./build-asan/engine_tests
           ./build-asan/ir_tests
           ./build-asan/utf_tests

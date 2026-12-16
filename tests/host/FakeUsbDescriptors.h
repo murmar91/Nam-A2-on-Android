@@ -148,6 +148,33 @@ Bytes h4nLike(bool asyncCapture) {
     return d.finish();
 }
 
+/// La Zoom H4 vera (descrittori letti dal telefono, 7/11/2026): come h4nLike, ma l'ingresso 0x85 è asincrono, l'uscita 0x05
+/// adattiva e i pacchetti arrivano a 384 byte (96 frame): il doppio di un millisecondo di audio, quindi può recuperare.
+inline Bytes h4Real() {
+    DescBuilder d;
+    d.device(0x0101, 0x1686, 0x0045);
+    d.config(3);
+    d.iface(0, 0, 0, 1, 1, 0);
+    d.raw({10, 0x24, 1, 0, 1, 0x40, 0, 2, 1, 2});
+    d.raw({12, 0x24, 2, 1, 0x01, 0x01, 0, 2, 3, 0, 0, 0});
+    d.raw({9, 0x24, 3, 2, 0x01, 0x03, 0, 1, 0});
+    d.raw({12, 0x24, 2, 3, 0x01, 0x02, 0, 2, 3, 0, 0, 0});
+    d.raw({9, 0x24, 3, 4, 0x01, 0x01, 0, 3, 0});
+    d.iface(1, 0, 0, 1, 2, 0);
+    d.iface(1, 1, 1, 1, 2, 0);
+    d.raw({7, 0x24, 1, 1, 1, 0x01, 0x00});
+    d.raw({14, 0x24, 2, 1, 2, 2, 16, 2, 0x44, 0xAC, 0x00, 0x80, 0xBB, 0x00});
+    d.endpoint(0x05, 0x09, 384, 1, true);
+    d.raw({7, 0x25, 1, 1, 0, 0, 0});
+    d.iface(2, 0, 0, 1, 2, 0);
+    d.iface(2, 1, 1, 1, 2, 0);
+    d.raw({7, 0x24, 1, 4, 1, 0x01, 0x00});
+    d.raw({14, 0x24, 2, 1, 2, 2, 16, 2, 0x44, 0xAC, 0x00, 0x80, 0xBB, 0x00});
+    d.endpoint(0x85, 0x05, 384, 1, true);
+    d.raw({7, 0x25, 1, 1, 0, 0, 0});
+    return d.finish();
+}
+
 /// Cuffia o adattatore USB con microfono (UAC1, piena velocità): uscita stereo 0x01 adattiva, microfono mono 0x82
 /// asincrono, ognuno con le sue frequenze (spesso il microfono ne ha una sola, più bassa).
 Bytes headsetLike(const std::vector<uint32_t>& pbRates, const std::vector<uint32_t>& capRates) {

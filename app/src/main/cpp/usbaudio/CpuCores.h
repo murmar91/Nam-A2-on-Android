@@ -10,8 +10,12 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
+
+#include <fcntl.h>
+#include <unistd.h>
 
 namespace usbaudio {
 
@@ -177,5 +181,40 @@ inline ThreadTimes readThreadTimes(int tid) {
     }
     return t;
 }
+
+/// Quanto un thread è rimasto pronto a girare senza avere un core (secondo numero di schedstat), letto col file sempre aperto:
+/// pochi µs, niente allocazioni. Dice se una pausa è colpa dei core occupati o di chi doveva svegliare il thread.
+class RunQueueWait {
+public:
+    RunQueueWait() = default;
+    ~RunQueueWait() { close(); }
+    RunQueueWait(const RunQueueWait&) = delete;
+    RunQueueWait& operator=(const RunQueueWait&) = delete;
+    void open(int tid) noexcept {
+        close();
+        char path[64];
+        std::snprintf(path, sizeof path, "/proc/self/task/%d/schedstat", tid);
+        mFd = ::open(path, O_RDONLY | O_CLOEXEC);
+    }
+    void close() noexcept {
+        if (mFd >= 0) ::close(mFd);
+        mFd = -1;
+    }
+    /// Nanosecondi dalla nascita del thread; -1 se il sistema non li dà.
+    int64_t readNs() const noexcept {
+        if (mFd < 0) return -1;
+        char b[96];
+        const ssize_t n = ::pread(mFd, b, sizeof b - 1, 0);
+        if (n <= 0) return -1;
+        b[n] = 0;
+        char* end = nullptr;
+        std::strtoll(b, &end, 10);
+        if (end == b || *end != ' ') return -1;
+        return std::strtoll(end, nullptr, 10);
+    }
+
+private:
+    int mFd = -1;
+};
 
 } // namespace usbaudio

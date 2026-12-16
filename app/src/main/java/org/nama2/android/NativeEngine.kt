@@ -53,8 +53,17 @@ object NativeEngine {
     external fun nativeUsbInfo(): String
     /** Stato del driver a parole ("" se nessuna scheda aperta). */
     external fun nativeUsbStatus(): String
-    /** Avvio sulla scheda aperta: frequenza, canale della chitarra (0 = IN1), audio per URB (µs), URB in coda. "" se ok. */
-    external fun nativeStartUsb(sampleRate: Int, inputChannel: Int, urbMicros: Int, urbCount: Int): String
+    /**
+     * Sessione del driver appena finita, in una riga per il registro salvato (durata, coda, interruzioni, pause, perché si è
+     * fermata): dopo [nativeStop] e prima di [nativeUsbClose], una volta sola per sessione ("" se già data o se non c'è).
+     */
+    external fun nativeUsbSession(): String
+    /**
+     * Avvio sulla scheda aperta: frequenza, canale della chitarra (0 = IN1), audio per URB (µs), URB in coda. [keepQueue]: se
+     * nella sessione prima il driver ha allungato la coda da solo (interruzioni del flusso) si riparte da quella lunghezza;
+     * false dopo una scelta dell'utente. "" se ok.
+     */
+    external fun nativeStartUsb(sampleRate: Int, inputChannel: Int, urbMicros: Int, urbCount: Int, keepQueue: Boolean): String
 
     /** Picchi di ogni canale d'ingresso dall'ultima lettura (la lettura azzera), fino a 8 canali. */
     external fun nativeGetChannelPeaks(out: FloatArray)
@@ -69,6 +78,10 @@ object NativeEngine {
     external fun nativeDiagStage(): String
     /** Aggiunge una riga dell'app al registro del motore (un'unica sequenza di eventi). */
     external fun nativeDiagNote(text: String)
+    /** Scatola nera (§7z46): cartella dei file, uno per sessione audio. Il motore ci scrive da solo mentre è acceso. */
+    external fun nativeBlackBoxDir(dir: String)
+    /** Aggiunge una riga dell'app, con l'istante, alla sessione in corso (niente se il motore è spento). Non dal thread audio. */
+    external fun nativeBlackBoxNote(text: String)
     external fun nativeSetParam(id: Int, value: Float)
 
     /** Ordine dei blocchi della pedalboard: permutazione di [Block] ([Block.COUNT] valori). false se non valido. */
@@ -479,7 +492,15 @@ object Stat {
     const val DELAY_HOLD2 = 49     // split (7z31): gli stessi tre per il secondo esemplare di Delay e Pad
     const val PAD_LAYERS2 = 50
     const val PAD_FLAGS2 = 51
-    const val COUNT = 52
+    const val USB_INTERRUPTIONS = 52 // driver USB dell'app: volte in cui il flusso sul bus si è interrotto (§7z45)
+    const val USB_LONGEST_GAP_MS = 53 // la più lunga (ms)
+    const val USB_REALIGNS = 54    // riallineamenti della scheda dopo un'interruzione
+    const val USB_REALIGN_MS = 55  // durata dell'ultimo (ms senza audio)
+    const val USB_QUEUE_MS = 56    // coda degli URB adesso: il driver la allunga da solo dopo un'interruzione
+    const val USB_QUEUE_START_MS = 57 // coda all'avvio
+    const val USB_PATH_FRAMES = 58 // coda + scorta (frame): la parte della latenza che il driver cambia da solo
+    const val USB_UNPLUGGED = 59   // stato 2 perché la scheda non c'è più (0 = si è fermato il flusso, la scheda è ancora collegata)
+    const val COUNT = 60
 }
 
 /**

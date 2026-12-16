@@ -13,12 +13,14 @@
         <exclude domain="file" path="library" />
         <exclude domain="file" path="tone3000" />
         <exclude domain="file" path="diagnostica.log" />
+        <exclude domain="file" path="scatola" />
         <exclude domain="file" path="operazione_in_corso.txt" />
         <exclude domain="file" path="logcat-anomalia.txt" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="rec/video_rec.mp4" />
         <exclude domain="file" path="diagnostica.log" />
+        <exclude domain="file" path="scatola" />
         <exclude domain="file" path="operazione_in_corso.txt" />
         <exclude domain="file" path="logcat-anomalia.txt" />
     </device-transfer>

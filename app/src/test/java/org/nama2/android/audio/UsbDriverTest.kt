@@ -1,5 +1,6 @@
 package org.nama2.android.audio
 
+import org.nama2.android.Stat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -76,5 +77,59 @@ class UsbDriverTest {
         assertTrue(dev.isUsb)
         assertEquals(20, dev.maxChannels)
         assertTrue(dev.name.startsWith("US-20x20 · "))
+    }
+
+    @Test
+    fun bufferCambiatoAMotoreAcceso() {
+        val auto = UsbDriver.queueFor(bufferAuto = true, bursts = 2, minLatency = false)
+        val four = UsbDriver.queueFor(bufferAuto = false, bursts = 4, minLatency = false)
+        assertTrue(UsbDriver.queueNeedsRestart(four, auto, queueMs = 4f))
+        assertTrue(UsbDriver.queueNeedsRestart(UsbDriver.queueFor(bufferAuto = true, bursts = 2, minLatency = true), auto, queueMs = 4f))
+        // da Auto a 1 o 2: stessa coda, niente riavvio per niente...
+        assertFalse(UsbDriver.queueNeedsRestart(UsbDriver.queueFor(bufferAuto = false, bursts = 1, minLatency = false), auto, queueMs = 4f))
+        // ...a meno che il driver non l'avesse allungata dopo un'interruzione
+        assertTrue(UsbDriver.queueNeedsRestart(UsbDriver.queueFor(bufferAuto = false, bursts = 1, minLatency = false), auto, queueMs = 10f))
+        assertFalse(UsbDriver.queueNeedsRestart(four, four, queueMs = 12f))
+    }
+
+    @Test
+    fun interruzioniNelRegistro() {
+        val log = UsbFlowLog()
+        fun stats(gaps: Int, realigns: Int) = FloatArray(Stat.COUNT).also {
+            it[Stat.USB_INTERRUPTIONS] = gaps.toFloat()
+            it[Stat.USB_LONGEST_GAP_MS] = 21.1f
+            it[Stat.USB_REALIGNS] = realigns.toFloat()
+            it[Stat.USB_REALIGN_MS] = 12.4f
+            it[Stat.USB_QUEUE_START_MS] = 4f
+            it[Stat.USB_QUEUE_MS] = if (realigns > 0) 6f else 4f
+            it[Stat.LATENCY_MS] = 9.6f
+        }
+        assertNull(log.line(1_000, stats(0, 0))) // niente da dire
+        val first = log.line(2_000, stats(1, 1))
+        assertEquals("USB: flusso interrotto 1 volte dall'avvio (la più lunga 21.1 ms), scheda riallineata 1 volte (l'ultima in 12 ms), coda 4.0 -> 6.0 ms, latenza ~9.6 ms", first)
+        assertNull(log.line(3_000, stats(1, 1)))
+        // tante di fila: al più una riga ogni 5 secondi, con il conto aggiornato
+        assertNull(log.line(4_000, stats(7, 1)))
+        assertTrue(log.line(7_000, stats(9, 1))!!.contains("interrotto 9 volte"))
+        // un telefono in difficoltà: dopo le prime righe, una al minuto
+        var n = 2
+        for (t in 13_000L..600_000L step 1_000L) if (log.line(t, stats((t / 100).toInt(), 1)) != null) n++
+        assertEquals(6 + 9, n)
+        // motore riavviato: si ricomincia
+        log.reset()
+        assertNull(log.line(8_000, stats(0, 0)))
+        assertNotNull(log.line(8_100, stats(1, 0)))
+    }
+
+    @Test
+    fun riavviiAutomatici() {
+        val recent = ArrayList<Long>()
+        assertTrue(UsbDriver.mayRestart(10_000, recent))
+        recent += 10_000L
+        assertTrue(UsbDriver.mayRestart(20_000, recent))
+        recent += 20_000L
+        assertFalse(UsbDriver.mayRestart(30_000, recent)) // due in un minuto bastano
+        assertTrue(UsbDriver.mayRestart(70_001, recent))  // il primo è vecchio
+        assertEquals(1, recent.size)
     }
 }

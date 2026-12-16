@@ -28,6 +28,7 @@
 #include "Params.h"
 #include "../player/BackingPlayer.h"
 #include "../rec/LatencyProbe.h"
+#include "BlackBox.h"
 #include "../rec/Recorder.h"
 #include "../rec/SessionPlayer.h"
 #include "../tuner/Tuner.h"
@@ -58,6 +59,8 @@ struct EngineConfig {
     bool usbDirect = false;
     int32_t usbUrbMicros = 1000;    // audio per URB
     int32_t usbUrbCount = 4;        // URB in volo per direzione: la coda (qui 4 ms) regge le pause del telefono
+    bool usbKeepQueue = true;       // se nella sessione prima il driver l'ha allungata da solo si riparte da quella lunghezza; false:
+                                    // l'utente ha appena scelto il buffer, vale la sua scelta
 };
 
 enum StatIndex : int {
@@ -113,6 +116,15 @@ enum StatIndex : int {
     kStatDelayHold2,        // split (7z31): gli stessi tre per il secondo esemplare di Delay e Pad
     kStatPadLayers2,
     kStatPadFlags2,
+    // scheda USB col driver dell'app: interruzioni del flusso e coda degli URB, che il driver allunga da solo (§7z45)
+    kStatUsbInterruptions,  // volte in cui il flusso sul bus si è interrotto (thread USB fermo più a lungo della coda)
+    kStatUsbLongestGapMs,   // interruzione più lunga (ms)
+    kStatUsbRealigns,       // riallineamenti della scheda dopo un'interruzione (la latenza torna quella dell'avvio)
+    kStatUsbRealignMs,      // durata dell'ultimo (ms senza audio)
+    kStatUsbQueueMs,        // coda degli URB adesso (ms)
+    kStatUsbQueueStartMs,   // coda all'avvio (ms)
+    kStatUsbPathFrames,     // coda + scorta del duplex (frame): la parte della latenza che il driver può cambiare da solo
+    kStatUsbUnplugged,      // stato 2 perché la scheda non c'è più (0: il flusso si è fermato con la scheda ancora collegata)
     kNumStats
 };
 
@@ -166,6 +178,13 @@ public:
     std::string usbInfoJson();
     /// Stato del driver a parole (pagina Audio e rapporto); "" se la scheda non è aperta.
     std::string usbStatusText();
+    /// Dopo l'arresto, prima di usbClose(): una riga con la sessione appena finita del driver USB per il registro salvato
+    /// dell'app (durata, coda, latenza, interruzioni, riallineamenti, buchi, pause, CPU, perché si è fermata). Una volta per
+    /// sessione: "" se già data, o se il driver non ha suonato.
+    std::string takeUsbSession();
+    /// Scatola nera (BlackBox.h): cartella dei file delle sessioni, e una riga dell'app (preset, temperatura, schermo...) in quella in corso.
+    void setBoxDir(const std::string& dir) { mBox.setDir(dir); }
+    void boxNote(const std::string& text) { mBox.note('e', text); }
 
     /// Scheda USB scelta in ingresso/uscita: l'avvio non ripiega in silenzio su un altro dispositivo e non insiste
     /// quando il sistema audio non risponde (vedi LatencyPolicy.h). Vale dal prossimo start().
@@ -191,7 +210,10 @@ public:
     std::string signalText() const;
 
     // ---- qualsiasi thread (lock-free) ----
-    void setParam(int id, float value) noexcept { mParams.set(id, value); }
+    void setParam(int id, float value) noexcept {
+        if (mBox.active()) boxBlock(id, value);
+        mParams.set(id, value);
+    }
     /// Ordine dei blocchi della pedalboard (permutazione di engine::Block). false se non valido.
     bool setChainOrder(const int* blocks, int n) noexcept { return mChain.setOrder(blocks, n); }
     /// Fila con lo split (7z31): blocchi di entrambi gli esemplari e i segnaposti kMarkSplit, kMarkRight, kMarkMix. false se
@@ -269,8 +291,13 @@ private:
     std::string startUsb(const EngineConfig& cfg);
     void stopLocked();
     void preparePipeline(double sr);  // catena, player, accordatore, sessione, IR, controlli: comune ai due percorsi
+    void boxBegin(uint64_t logMark);  // motore avviato: comincia il file della sessione, con le righe di registro da logMark in poi
+    void boxSample(std::string& out, double nowMs, bool last); // thread della scatola, ogni secondo
+    void boxBlock(int id, float value) noexcept; // blocco acceso o spento
     void forwardUsbLog();             // registro del driver USB nel registro del motore (thread di controllo)
     void onUsbAudio(const float* in, int inCh, float* out, int outCh, int frames) noexcept; // thread USB
+    /// Thread USB: il driver può togliere l'audio per qualche decina di ms (riallineare la scheda)? Non mentre si registra.
+    bool usbMayInterrupt() const noexcept { return !mRecorder.armed() && !mProbe.active(); }
     void processMono(int32_t n) noexcept; // thread audio: la chitarra in mMono attraverso la catena, in mLeft/mRight
     void maintenance(oboe::AudioStream* out, oboe::AudioStream* in) noexcept; // thread audio, ogni 16 callback
     bool setOutputBursts(oboe::AudioStream* out, int32_t bursts) noexcept;     // thread audio
@@ -296,8 +323,27 @@ private:
     int32_t mUsbRate = 48000;
     bool mUsbSmaller = false;                         // formato più piccolo accettato dal controller (vedi startUsb)
     int mUsbQueueLimit = 0;                           // URB in coda massimi accettati dal controller con la scheda aperta (0 = nessun limite noto)
+    // coda che il driver ha allungato da solo dopo un'interruzione: con la stessa scheda e la stessa scelta del buffer un
+    // riavvio (frequenza, canale) riparte da lì invece di rifare gli stessi buchi
+    double mUsbGrownMs = 0.0;
+    bool mUsbSessionOpen = false;                     // sessione ancora da raccontare (takeUsbSession)
     int32_t mUsbUrbFrames = 48;                       // frame di un URB nominale (durate riportate ad ADPF)
 
+    // scatola nera: comincia quando il motore è avviato e finisce prima che driver e stream spariscano (boxSample li legge)
+    struct BoxMinute {
+        double fromMs = 0.0;
+        float latMax = 0.0f;
+        int fifoLo = -1, fifoHi = -1;
+        usbaudio::Stats usb;              // conti all'inizio del minuto
+        usbaudio::ThreadTimes thread;
+        int64_t threadNs = 0;
+        int64_t jumps[4] = {0, 0, 0, 0}, callbacks = 0;
+        double cpuSum = 0.0;
+        int xruns = 0, underruns = 0;
+    } mBoxMin;                                        // del thread della scatola
+    bool mBoxUsb = false;                             // sessione sul driver USB dell'app (fisso fra boxBegin() e la fine)
+    std::atomic<float> mBoxInPeak{0.0f};              // picco della chitarra in questo minuto
+    BlackBox mBox;
     std::timed_mutex mControlMutex; // a tempo: un'operazione bloccata nel sistema non blocca per sempre le successive
     EngineConfig mConfig;
     ParamStore mParams;

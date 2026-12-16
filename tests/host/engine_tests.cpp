@@ -2,6 +2,7 @@
 // simulata al posto di Oboe/AAudio: openStream() e gli stream sono finti, il tempo è simulato e le callback le chiama il test.
 // Copre la parte che prima si provava solo sul telefono: ordine dei tentativi, esclusivo che fallisce, canali, xrun.
 // ENGINE_VERBOSE=1 stampa il registro del motore.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -9,6 +10,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring> // prima di Oboe.h: FullDuplexStream.h usa memset senza includerlo
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <random>
 #include <string>
@@ -19,6 +24,7 @@
 
 #include "engine/AudioEngine.h"
 #include "engine/DiagLog.h"
+#include "FakeCard.h"
 #include "FakeUsb.h"
 #include "FakeUsbDescriptors.h"
 
@@ -847,7 +853,7 @@ int main() {
         quietChain(*eng);
         fake::Config fc;
         fc.maxQueuedUrbs = 6;
-        fc.freezeAtUf = 60 * 8000 + 64;
+        fc.freezeAtUf = 100000LL * 8000; // largo: a PC carico il primo avvio arrivava alla fine e il secondo trovava la scheda ferma
         const auto desc = fakeusb::tascamLike(true);
         auto* dev = new fake::Device(desc, fc);
         CHECK(eng->usbOpen(std::unique_ptr<usbaudio::UsbTransport>(dev), desc.data(), desc.size(), nullptr).empty(), "apertura Tascam");
@@ -1144,6 +1150,217 @@ int main() {
         eng->stop();
     }
 
+
+    // Interruzioni del flusso USB (§7z45) col motore vero: coda che si allunga da sola e si vede nelle statistiche, niente
+    // riallineamenti mentre si registra, coda ricordata ai riavvii, riepilogo per il registro dell'app
+    {
+        auto eng = std::make_unique<AudioEngine>();
+        quietChain(*eng);
+        const auto desc = fakeusb::h4Real();
+        card::Config cc;
+        cc.pauses = {{3, 5.2}, {10, 12}, {30, 12}};
+        cc.endS = 600;
+        auto* dev = new card::Device(desc, cc);
+        CHECK(eng->usbOpen(std::unique_ptr<usbaudio::UsbTransport>(dev), desc.data(), desc.size(), nullptr).empty(), "apertura H4");
+        CHECK(eng->takeUsbSession().empty(), "nessuna sessione da raccontare");
+        engine::EngineConfig c;
+        c.usbDirect = true;
+        c.sampleRate = 48000;
+        c.usbUrbMicros = 1000;
+        c.usbUrbCount = 4;
+        std::string err = eng->start(c);
+        CHECK(err.empty(), "avvio: %s", err.c_str());
+        CHECK(dev->runTo(2.9), "fino alla prima pausa");
+        auto s = stats(*eng);
+        CHECK(s[engine::kStatUsbInterruptions] == 0.0f && s[engine::kStatUsbQueueMs] == 4.0f && s[engine::kStatBufferFrames] == 192.0f, "coda %.0f ms, buffer %.0f",
+              s[engine::kStatUsbQueueMs], s[engine::kStatBufferFrames]);
+        const float lat0 = s[engine::kStatLatencyMs], path0 = s[engine::kStatUsbPathFrames];
+        // pausa di 5,2 ms mentre si suona: interruzione di 3 ms, scheda riallineata, coda allungata
+        CHECK(dev->runTo(4), "dopo la prima pausa");
+        s = stats(*eng);
+        CHECK(s[engine::kStatState] == 1.0f && s[engine::kStatUsbInterruptions] == 1.0f && s[engine::kStatUsbRealigns] == 1.0f, "stato %.0f, %.0f interruzioni, %.0f riallineamenti",
+              s[engine::kStatState], s[engine::kStatUsbInterruptions], s[engine::kStatUsbRealigns]);
+        const float queue = s[engine::kStatUsbQueueMs];
+        CHECK(queue > 6.0f && queue < 10.0f && s[engine::kStatUsbQueueStartMs] == 4.0f, "coda %.0f ms", queue);
+        CHECK(s[engine::kStatBufferFrames] == queue * 48 && s[engine::kStatUsbPathFrames] - path0 == (queue - 4) * 48, "buffer %.0f frame, percorso %.0f -> %.0f",
+              s[engine::kStatBufferFrames], path0, s[engine::kStatUsbPathFrames]);
+        CHECK(std::fabs(s[engine::kStatLatencyMs] - lat0 - (queue - 4)) < 1.1f, "latenza %.1f -> %.1f", lat0, s[engine::kStatLatencyMs]);
+        CHECK(s[engine::kStatXRuns] >= 1.0f && s[engine::kStatUsbRealignMs] > 5.0f && s[engine::kStatUsbLongestGapMs] > 2.0f, "xrun %.0f, riallineata in %.0f ms",
+              s[engine::kStatXRuns], s[engine::kStatUsbRealignMs]);
+        CHECK(eng->takeUsbSession().empty(), "sessione ancora in corso");
+        // registrazione in corso: la pausa di 12 ms sposta la latenza (si vede) ma niente buchi in più nella take
+        const std::string wav = "/tmp/engine_tests_usb_take.wav";
+        err = eng->recStart("", wav, "", false);
+        CHECK(err.empty(), "registrazione: %s", err.c_str());
+        CHECK(dev->runTo(20), "durante la registrazione");
+        s = stats(*eng);
+        CHECK(s[engine::kStatUsbInterruptions] == 2.0f && s[engine::kStatUsbRealigns] == 1.0f && s[engine::kStatUsbQueueMs] == queue, "%.0f interruzioni, %.0f riallineamenti, coda %.0f",
+              s[engine::kStatUsbInterruptions], s[engine::kStatUsbRealigns], s[engine::kStatUsbQueueMs]);
+        CHECK(s[engine::kStatLatencyMs] > lat0 + queue - 4 + 2, "latenza mostrata %.1f ms", s[engine::kStatLatencyMs]);
+        CHECK(eng->usbStatusText().find("da riallineare") != std::string::npos, "stato: %s", eng->usbStatusText().c_str());
+        eng->recStop();
+        std::remove(wav.c_str());
+        CHECK(dev->runTo(24), "dopo la registrazione");
+        s = stats(*eng);
+        CHECK(s[engine::kStatUsbRealigns] == 2.0f && s[engine::kStatUsbQueueMs] > queue, "finita la registrazione si riallinea (%.0f), coda %.0f ms", s[engine::kStatUsbRealigns],
+              s[engine::kStatUsbQueueMs]);
+        // seconda take, con la coda già allungata: ancora niente buchi in più finché si registra
+        err = eng->recStart("", wav, "", false);
+        CHECK(err.empty(), "seconda registrazione: %s", err.c_str());
+        CHECK(dev->runTo(36), "durante la seconda take");
+        s = stats(*eng);
+        const float full = s[engine::kStatUsbQueueMs];
+        CHECK(s[engine::kStatUsbRealigns] == 2.0f, "niente riallineamenti durante la take (%.0f)", s[engine::kStatUsbRealigns]);
+        eng->recStop();
+        std::remove(wav.c_str());
+        CHECK(dev->runTo(41), "take chiusa");
+        s = stats(*eng);
+        CHECK(s[engine::kStatUsbRealigns] == (s[engine::kStatUsbInterruptions] >= 3.0f ? 3.0f : 2.0f), "poi sì: %.0f riallineamenti, %.0f interruzioni, coda %.0f", s[engine::kStatUsbRealigns],
+              s[engine::kStatUsbInterruptions], full);
+        const float last = s[engine::kStatUsbQueueMs];
+        eng->stop();
+        const std::string told = eng->takeUsbSession();
+        CHECK(told.find("0:40, 48000 Hz, coda 4 -> ") != std::string::npos && told.find("interruzioni") != std::string::npos, "riepilogo: %s", told.c_str());
+        CHECK(eng->takeUsbSession().empty(), "il riepilogo si dà una volta sola");
+        // riavvio (frequenza, canale): la coda resta quella a cui era arrivata; con una scelta nuova del buffer vale la scelta
+        dev->runFor(2);
+        err = eng->start(c);
+        CHECK(err.empty() && stats(*eng)[engine::kStatUsbQueueMs] == last, "riavvio con coda di %.0f ms invece di %.0f (%s)", stats(*eng)[engine::kStatUsbQueueMs], last, err.c_str());
+        eng->stop();
+        dev->runFor(2);
+        err = eng->start(c);
+        CHECK(err.empty() && stats(*eng)[engine::kStatUsbQueueMs] == last, "anche al secondo riavvio: %.0f ms", stats(*eng)[engine::kStatUsbQueueMs]);
+        eng->stop();
+        c.usbKeepQueue = false;
+        dev->runFor(2);
+        err = eng->start(c);
+        CHECK(err.empty() && stats(*eng)[engine::kStatUsbQueueMs] == 4.0f, "scelta dell'utente: %.0f ms", stats(*eng)[engine::kStatUsbQueueMs]);
+        eng->stop();
+        eng->usbClose();
+    }
+    // Scatola nera (§7z46): ogni sessione lascia un file con gli eventi del driver, il registro del motore, i blocchi e i numeri
+    {
+        const std::string dir = "/tmp/engine_tests_scatola";
+        std::filesystem::remove_all(dir);
+        auto files = [&] {
+            std::vector<std::string> v;
+            if (std::filesystem::exists(dir))
+                for (const auto& e : std::filesystem::directory_iterator(dir)) v.push_back(e.path().string());
+            std::sort(v.begin(), v.end());
+            return v;
+        };
+        auto text = [](const std::string& path) {
+            std::ifstream f(path);
+            return std::string(std::istreambuf_iterator<char>(f), {});
+        };
+        auto eng = std::make_unique<AudioEngine>();
+        quietChain(*eng);
+        eng->setParam(engine::kDelayOn, 1.0f);
+        eng->setBoxDir(dir);
+        const auto desc = fakeusb::h4Real();
+        card::Config cc;
+        cc.pauses = {{3, 2.6}, {5, 12}};
+        cc.endS = 600;
+        auto* dev = new card::Device(desc, cc);
+        CHECK(eng->usbOpen(std::unique_ptr<usbaudio::UsbTransport>(dev), desc.data(), desc.size(), nullptr).empty(), "apertura per la scatola nera");
+        CHECK(files().empty(), "a motore spento non scrive");
+        eng->boxNote("persa");
+        engine::EngineConfig c;
+        c.usbDirect = true;
+        c.sampleRate = 48000;
+        c.usbUrbMicros = 1000;
+        c.usbUrbCount = 4;
+        CHECK(eng->start(c).empty(), "avvio con la scatola nera");
+        CHECK(dev->runTo(8), "8 secondi");
+        eng->setParam(engine::kDelayOn, 0.0f);
+        eng->setParam(engine::kDelayOn, 0.0f); // già spento: niente riga
+        eng->setParam(engine::fx2Param(engine::kReverbOn), 1.0f);
+        eng->setParam(engine::kMasterDb, -3.0f); // non è un interruttore
+        eng->boxNote("midi CC 0 = 127\nsu due righe");
+        diag::log("[app] una nota qualsiasi");
+        std::this_thread::sleep_for(std::chrono::milliseconds(2300)); // scrive mentre si suona: non serve arrestare
+        CHECK(files().size() == 1 && text(files()[0]).find(" e midi CC 0 = 127 su due righe\n") != std::string::npos, "scritta mentre si suona");
+        eng->stop();
+        const auto v = files();
+        const std::string t = v.size() == 1 ? text(v[0]) : std::string();
+        CHECK(v.size() == 1, "%zu file", v.size());
+        for (const char* want : {"# scatola nera 1 · ", "# driver USB dell'app · scheda 1686:", " Hz · coda 4 URB da 1.00 ms\n", "0.0 K 48000 u1.000 q4 s", " P 3.", " P 13.", " I i ", " S b q4>",
+                                 " R ", "\n", " b accesi: ", " delay", " b delay 0\n", " b riverbero2 1\n", "una nota qualsiasi\n", "Avvio col driver USB dell'app", "Arresto richiesto", " F 0\n",
+                                 " m cpu ", " coda 6.0 ", " int 2 rial 1 "})
+            CHECK(t.find(want) != std::string::npos, "manca «%s» in:\n%s", want, t.c_str());
+        CHECK(t.find("persa") == std::string::npos && t.find(" b delay 0") == t.rfind(" b delay 0"), "niente doppioni né righe di prima");
+        eng->boxNote("persa");
+        // un altro avvio, un altro file (o lo stesso, se è nello stesso secondo); il motore distrutto da acceso lo chiude
+        dev->runFor(2);
+        CHECK(eng->start(c).empty(), "secondo avvio con la scatola nera");
+        eng.reset();
+        std::string all;
+        for (const auto& f : files()) all += text(f);
+        size_t starts = 0;
+        for (size_t at = all.find("# scatola nera 1"); at != std::string::npos; at = all.find("# scatola nera 1", at + 1)) ++starts;
+        CHECK(starts == 2 && all.find("persa") == std::string::npos && all.rfind(" F 0\n") != std::string::npos, "%zu sessioni", starts);
+
+        // da sola: le sessioni vecchie si cancellano, un file non cresce senza fine e quello che conta resta
+        std::filesystem::remove_all(dir);
+        std::filesystem::create_directory(dir);
+        for (int i = 0; i < 60; ++i) {
+            char name[64];
+            std::snprintf(name, sizeof name, "%s/20200101-0000%02d.txt", dir.c_str(), i);
+            std::ofstream(name) << "vecchia\n";
+        }
+        std::ofstream(dir + "/altro.bin") << "non si tocca";
+        engine::BlackBox box;
+        int samples = 0;
+        bool ended = false;
+        box.note('e', "senza sessione");
+        box.setDir(dir);
+        timespec ts{};
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        const int64_t now = ts.tv_sec * 1000000000LL + ts.tv_nsec;
+        box.begin(now, "prova", [&](std::string& out, double, bool last) {
+            ++samples;
+            // ~350 KB al secondo di pause, poi altrettanto di note dell'app
+            for (int i = 0; !last && i < 12000; ++i) out += samples == 1 ? "1.0 P 5.21 a 7>4 w4.90 r2.10\n" : "1.0 e midi CC 11 = 64 (canale 1)\n";
+            if (last) out += "2.0 F 0\n";
+            ended = last;
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(3200));
+        box.note('S', "in fondo");
+        box.end();
+        box.note('S', "dopo");
+        const auto kept = files();
+        CHECK(ended && samples >= 3 && kept.size() == static_cast<size_t>(engine::BlackBox::kMaxFiles) + 1, "%d letture, %zu file tenuti", samples, kept.size());
+        CHECK(kept.back().find("altro.bin") != std::string::npos && kept.front().find("000021") != std::string::npos, "tenute le più recenti: da %s", kept.front().c_str());
+        const std::string big = text(kept[kept.size() - 2]);
+        constexpr size_t kNotesEnd = engine::BlackBox::kMaxFile + engine::BlackBox::kMaxFile / 2;
+        CHECK(big.size() > kNotesEnd && big.size() < kNotesEnd + 1000, "%zu byte", big.size());
+        CHECK(big.find("in fondo") != std::string::npos && big.find("2.0 F 0") != std::string::npos && big.find("dopo") == std::string::npos, "la fine c'è");
+        std::filesystem::remove_all(dir);
+    }
+    {
+        // il flusso si ferma da solo con la scheda ancora collegata: stato 2, e il registro dell'app saprà perché
+        auto eng = std::make_unique<AudioEngine>();
+        quietChain(*eng);
+        const auto desc = fakeusb::h4Real();
+        card::Config cc;
+        cc.pauses = {{3, 12}};
+        for (int i = 3; i < 20; ++i) cc.altErrno[i] = EPIPE;
+        cc.endS = 600;
+        auto* dev = new card::Device(desc, cc);
+        CHECK(eng->usbOpen(std::unique_ptr<usbaudio::UsbTransport>(dev), desc.data(), desc.size(), nullptr).empty(), "apertura H4 (2)");
+        engine::EngineConfig c;
+        c.usbDirect = true;
+        c.sampleRate = 48000;
+        CHECK(eng->start(c).empty(), "avvio (2)");
+        dev->release();
+        for (int i = 0; i < 500 && stats(*eng)[engine::kStatState] != 2.0f; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        const auto s = stats(*eng);
+        CHECK(s[engine::kStatState] == 2.0f && s[engine::kStatUsbUnplugged] == 0.0f, "stato %.0f, staccata %.0f", s[engine::kStatState], s[engine::kStatUsbUnplugged]);
+        eng->stop();
+        const std::string told = eng->takeUsbSession();
+        CHECK(told.find("si è fermata da sola") != std::string::npos && told.find("EPIPE") != std::string::npos, "riepilogo: %s", told.c_str());
+        eng->usbClose();
+    }
 
     // IR col motore acceso: caricamento, «seconda botta» tolta, selettore di lunghezza cambiato mentre suona (anche senza
     // modello caricato: la IR si adotta comunque e il comando non resta in attesa), nessuno scatto in uscita

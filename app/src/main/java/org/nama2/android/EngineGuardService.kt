@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.IBinder
 import android.os.SystemClock
+import org.nama2.android.audio.UsbDriver
 import org.nama2.android.diag.AppLog
 
 /**
@@ -39,6 +40,7 @@ class EngineGuardService : Service() {
             // una take in corso: si chiudono i file (intestazioni a posto); al riavvio la sessione la recupera
             runCatching { NativeEngine.nativeRecStop(DoubleArray(5)) }
             runCatching { NativeEngine.nativeStop() }
+            UsbDriver.logSession(why)
             if (releaseUsb) runCatching { NativeEngine.nativeUsbClose() }
         }
         t.start()
