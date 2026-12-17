@@ -10,7 +10,7 @@
 210.1 b accesi: gate nam1 delay ir
 1200.0 e ambiente: calore 0 (0.61), batteria 78 % a 31.5 gradi, in carica no, risparmio no, schermo sì, primo piano sì, pulizie di memoria 12, app 0.2.0 (build 512)
 5000.0 P 2.31 a 7>7 w0.12 r1.40
-11800.0 e midi CC 80 = 127 · canale 1 → toggle blocco 3
+11800.0 e midi CC 0 = 127 · canale 1 → loop station: REC/PLAY
 12000.0 P 8.20 a 7>5 w0.21 r7.30
 12000.2 I i 4.30 r7.30
 12000.3 S b q4>9 4.30
