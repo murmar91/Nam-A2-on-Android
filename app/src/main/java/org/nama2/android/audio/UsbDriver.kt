@@ -141,7 +141,11 @@ class UsbDriver(context: Context) {
         info = null
     }
 
-    /** Chiusura senza coroutine (fine dell'app): il motore restituisce la scheda, poi si chiude la connessione. */
+    /**
+     * Chiusura senza coroutine (fine dell'app): il motore restituisce la scheda, poi si chiude la connessione. Sincronizzata:
+     * alla rimozione dalle recenti la chiamano insieme l'Activity e [org.nama2.android.EngineGuardService] (§7z49).
+     */
+    @Synchronized
     fun closeNow() {
         if (connection == null && device == null) return
         runCatching { NativeEngine.nativeUsbClose() }
@@ -159,6 +163,22 @@ class UsbDriver(context: Context) {
     }
 
     companion object {
+        /**
+         * Il driver del processo (§7z49), come il motore nativo: sopravvive a un'Activity ricreata (pedale Bluetooth che fa da
+         * tastiera, lingua dell'app, carattere…). La nuova Activity ritrova la scheda aperta: resta nei menu e non si riapre
+         * (riaprirla toglierebbe le interfacce al motore che la sta usando).
+         */
+        @Volatile private var process: UsbDriver? = null
+
+        fun ofProcess(context: Context): UsbDriver =
+            process ?: synchronized(this) { process ?: UsbDriver(context).also { process = it } }
+
+        /** App tolta dalle recenti: la scheda torna ad Android e il driver del processo non la crede più aperta. */
+        fun releaseProcess() {
+            process?.closeNow()
+            runCatching { NativeEngine.nativeUsbClose() } // comunque: nessuna scheda resta al motore
+        }
+
         const val ID = -100   // id dei dispositivi «driver dell'app» (Android usa id positivi, 0 = predefinito di sistema)
         const val TYPE = 1000 // non è un tipo di Android
         const val ACTION_PERMISSION = "org.nama2.android.USB_PERMISSION"

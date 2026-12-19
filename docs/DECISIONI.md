@@ -3132,10 +3132,12 @@ driver dell'app restavano vivi, ma la nuova Activity aveva `runningIn`/`runningO
 scheda: il primo `onAudioDevicesAdded` (i dispositivi già presenti, che Android ripete alla registrazione del callback)
 passava per «Scheda USB collegata con il motore acceso» e il motore ripartiva su USB-Audio di Android, che non vede la
 scheda presa dal driver: tre giri di `ErrorInvalidState`, poi di nuovo il driver dell'app.
-*Fatto.* `configChanges` con `keyboard|navigation`. `EngineSession`, oggetto del processo dentro `MainActivity`: dispositivi,
-frequenza e tipo dell'avvio e il `UsbDriver`, che così restano quelli veri anche quando l'Activity si ricrea per altri motivi
-(lingua dell'app, carattere); all'avvio dell'Activity `updateUsbStatus()`. `devicesAtStart`: i dispositivi presenti alla
-registrazione del callback non contano come schede appena collegate.
+*Fatto.* `configChanges` con `keyboard|navigation`. Dispositivi, frequenza e tipo dell'avvio in `EngineSession` (oggetto
+dentro `MainActivity`) e il driver USB dell'app in `UsbDriver.ofProcess`: tutti e due del processo, come il motore, così
+restano quelli veri anche quando l'Activity si ricrea per altri motivi (lingua dell'app, carattere); all'avvio dell'Activity
+`updateUsbStatus()`. Togliendo l'app dalle recenti `EngineGuardService` chiude anche il driver del processo
+(`UsbDriver.releaseProcess`; `closeNow` sincronizzata, perché la chiama anche l'Activity). `devicesAtStart`: i dispositivi
+presenti alla registrazione del callback non contano come schede appena collegate.
 
 **Non toccato.** La UR22mkII che cade dal bus (19 volte; prima 28-32 errori EPROTO sull'ingresso, poi `ENODEV`, anche a
 driver chiuso) è il collegamento elettrico: all'utente si consiglia di alimentarla dalla porta 5V DC. Il motore che si ferma

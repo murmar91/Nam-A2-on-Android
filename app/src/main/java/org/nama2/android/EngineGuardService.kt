@@ -41,7 +41,8 @@ class EngineGuardService : Service() {
             runCatching { NativeEngine.nativeRecStop(DoubleArray(5)) }
             runCatching { NativeEngine.nativeStop() }
             UsbDriver.logSession(why)
-            if (releaseUsb) runCatching { NativeEngine.nativeUsbClose() }
+            // anche il driver del processo (§7z49): un'Activity nuova nello stesso processo non deve crederla ancora aperta
+            if (releaseUsb) runCatching { UsbDriver.releaseProcess() }
         }
         t.start()
         runCatching { t.join(3_000) }
