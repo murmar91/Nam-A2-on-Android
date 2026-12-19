@@ -265,15 +265,20 @@ class MidiController(
         if (conns.containsKey(key)) return
         val name = info.properties.getString(MidiDeviceInfo.PROPERTY_NAME)
             ?: info.properties.getString(MidiDeviceInfo.PROPERTY_PRODUCT) ?: T.s(R.string.midi_controller)
-        m.openDevice(info, { device ->
-            if (device == null) { AppLog.log("MIDI: $name non aperto da Android"); return@openDevice }
-            if (conns.containsKey(key)) { runCatching { device.close() }; return@openDevice } // aperto nel frattempo da noi
-            if (attach(key, name, bluetooth = bt, device) && bt) {
-                AppLog.log("Bluetooth MIDI: «$name» era già aperto da un'altra app: lo usiamo anche noi")
-                val addr = key.removePrefix(BT)
-                link?.takeIf { it.wait && it.address == addr }?.cancel("aperto da un'altra app")
-            }
-        }, main)
+        // Un dispositivo può sparire fra l'avviso e l'apertura (scheda USB che si stacca e si riattacca in un secondo):
+        // openDevice allora lancia un'eccezione («device does not exist»), non passa null al callback. Senza questa guardia
+        // l'app si chiudeva (19/12, §7z49); il prossimo onDeviceAdded lo riapre.
+        runCatching {
+            m.openDevice(info, { device ->
+                if (device == null) { AppLog.log("MIDI: $name non aperto da Android"); return@openDevice }
+                if (conns.containsKey(key)) { runCatching { device.close() }; return@openDevice } // aperto nel frattempo da noi
+                if (attach(key, name, bluetooth = bt, device) && bt) {
+                    AppLog.log("Bluetooth MIDI: «$name» era già aperto da un'altra app: lo usiamo anche noi")
+                    val addr = key.removePrefix(BT)
+                    link?.takeIf { it.wait && it.address == addr }?.cancel("aperto da un'altra app")
+                }
+            }, main)
+        }.onFailure { AppLog.log("MIDI: $name non apribile (${it.javaClass.simpleName}): già scollegato?") }
     }
 
     /** Indirizzo di un dispositivo MIDI Bluetooth (proprietà messa da Android). */

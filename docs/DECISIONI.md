@@ -3101,3 +3101,51 @@ uno appena chiuso (resta) e sul primo giro. JUnit 312 (gesti del 1 switch e dell
 
 **Da provare sul telefono.** Doppio tocco col tasto Bluetooth (0,4 s bastano?); tenuta a loop fermo; il ⟳ in alto come
 spia; STOP tenuto; looper a 1 switch con la Performance aperta e gli altri tre tasti.
+
+## 7z49. Crash del 18-19/12 (Tab S6 Lite + UR22mkII): cupola della Board, MIDI USB, Activity ricreata — FATTO (19/12), da provare sul telefono
+
+**Rapporto.** 19/12, Samsung SM-P613 (Galaxy Tab S6 Lite 2022, Android 14) con Steinberg UR22mkII col driver dell'app e
+pedale Bluetooth FootCtrlPlus. 7 crash del thread principale in due giorni: tracce rimesse in chiaro con il mapping di R8
+della build (stesso `r8-map-id`) e il suo retrace.
+
+**1. Cupola dell'interruttore della Board (5 crash: `IllegalArgumentException: ending radius must be > 0`).**
+`ChromeDome` disegna un `Brush.radialGradient` di raggio (lato/2 − 2 dp) × 1,5. Nella Board in orizzontale la cella era alta
+120 dp; il riquadro classic (spia e ON/OFF, nome, tipo, valore, interruttore da 44 dp, margini) ne chiede circa 140 con il
+testo al 100 %. Nella Column l'interruttore si misura per ultimo e prende quello che resta: circa 25 dp, cupola già più
+piccola. Con il carattere di sistema ingrandito (circa 130 % in orizzontale, 170 % in verticale) restava sotto i 4 dp: raggio
+≤ 0 e `RadialGradient` lancia l'eccezione a ogni disegno. Nel rapporto: 4 crash di fila all'avvio, poi l'app parte (tablet
+girato), poi un crash in uso (la rotazione non ricrea l'Activity: ricompone).
+*Fatto.* Guardia sul raggio in `ChromeDome` (sotto 4 dp niente cupola), in `Led` e nella manopola classic di `NeuKnob` (lato
+0: niente disegno). `boardTileHeight(landscape)` in `BoardWidgets`: riquadro classic di 148 dp anche in orizzontale, più
+69 dp × (fontScale − 1) per le quattro righe di testo; Minimal e Notte come prima (120 / 136 dp).
+
+**2. MIDI della scheda USB (2 crash: `IllegalArgumentException: device does not exist: MidiDeviceInfo[…]`).** La UR22mkII si
+staccava e si riattaccava in 1-2 s; quando `onDeviceAdded` arrivava sul thread principale, MidiService aveva già tolto il
+dispositivo e `MidiManager.openDevice` lanciava l'eccezione (non passa `null` al callback).
+*Fatto.* `openIfController`: `openDevice` dentro `runCatching`, una riga nel registro («MIDI: … non apribile (…): già
+scollegato?»); il prossimo `onDeviceAdded` lo riapre. Il ramo Bluetooth (`openBluetoothDevice`) era già protetto.
+
+**3. Activity ricreata dal pedale Bluetooth: 10-16 s senza suono.** FootCtrlPlus espone anche il servizio HID: quando si
+collega, Android lo tratta come una tastiera e cambia `keyboard`, che non era in `configChanges`. Nel rapporto l'Activity è
+ricreata 4 volte, sempre 4-9 s dopo il collegamento del pedale o l'accensione del Bluetooth. Il motore e la scheda presa dal
+driver dell'app restavano vivi, ma la nuova Activity aveva `runningIn`/`runningOut` a 0 e un `UsbDriver` nuovo, senza la
+scheda: il primo `onAudioDevicesAdded` (i dispositivi già presenti, che Android ripete alla registrazione del callback)
+passava per «Scheda USB collegata con il motore acceso» e il motore ripartiva su USB-Audio di Android, che non vede la
+scheda presa dal driver: tre giri di `ErrorInvalidState`, poi di nuovo il driver dell'app.
+*Fatto.* `configChanges` con `keyboard|navigation`. `EngineSession`, oggetto del processo dentro `MainActivity`: dispositivi,
+frequenza e tipo dell'avvio e il `UsbDriver`, che così restano quelli veri anche quando l'Activity si ricrea per altri motivi
+(lingua dell'app, carattere); all'avvio dell'Activity `updateUsbStatus()`. `devicesAtStart`: i dispositivi presenti alla
+registrazione del callback non contano come schede appena collegate.
+
+**Non toccato.** La UR22mkII che cade dal bus (19 volte; prima 28-32 errori EPROTO sull'ingresso, poi `ENODEV`, anche a
+driver chiuso) è il collegamento elettrico: all'utente si consiglia di alimentarla dalla porta 5V DC. Il motore che si ferma
+60 s dopo il passaggio in secondo piano (servizio non in primo piano) resta nella roadmap.
+
+**Verifiche.** Kotlin compilato con la sola libreria standard, prima e dopo: nessun errore nuovo oltre a quelli dovuti ad
+Android e Compose assenti. `check_strings.py`, `check_params.py`; la CI del push compila il Kotlin con Android vero ed esegue i
+JUnit. Mai provato sul telefono.
+
+**Da provare sul telefono.** Board in orizzontale con Classic M e F, carattere al 100 % e al massimo (cupola intera, niente
+crash); pedale Bluetooth acceso col motore sul driver dell'app (niente «Chiusura dell'Activity», il suono non si ferma);
+lingua dell'app cambiata col motore acceso (Activity ricreata, il motore resta sul driver); scheda staccata e riattaccata più
+volte di fila (niente crash del MIDI).

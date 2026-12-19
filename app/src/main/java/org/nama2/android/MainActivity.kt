@@ -179,10 +179,27 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     private var startedAt = 0L      // per riconoscere una disconnessione subito dopo l'avvio
     private var autoRetries = 0
     private var lastUsbAddedAt = 0L // scheda USB appena collegata: un distacco subito dopo è il passaggio, non un guasto
-    private var runningIn = 0       // dispositivi, frequenza e tipo con cui il motore è partito
-    private var runningOut = 0
-    private var runningRate = 0
-    private var runningUsb = false
+    /** Dispositivi già presenti quando si registra [deviceCallback]: Android li ripete subito, ma non sono collegamenti nuovi. */
+    private var devicesAtStart: Set<Int> = emptySet()
+
+    /**
+     * Sessione del motore: del processo, come il motore nativo (§7z49). Android ricrea l'Activity con il motore acceso (pedale
+     * Bluetooth che fa anche da tastiera, lingua dell'app, carattere…): tenuti qui, dispositivi e driver USB dell'app restano
+     * quelli veri e la nuova Activity non riavvia il motore su un altro percorso. Prima, con la scheda presa dal driver
+     * dell'app, ripartiva su USB-Audio di Android, che non la vede: 10-16 s senza suono.
+     */
+    private object EngineSession {
+        var runningIn = 0
+        var runningOut = 0
+        var runningRate = 0
+        var runningUsb = false
+        var usbDriver: UsbDriver? = null
+    }
+    // dispositivi, frequenza e tipo con cui il motore è partito
+    private var runningIn by EngineSession::runningIn
+    private var runningOut by EngineSession::runningOut
+    private var runningRate by EngineSession::runningRate
+    private var runningUsb by EngineSession::runningUsb
     private var sessionKey: String? = null // chiave di StartMemory della sessione in corso
     private var sessionStartedAt = 0L
     private var learnedRaises = 0
@@ -637,7 +654,9 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
             AppLog.log("Dispositivi audio collegati: " + addedDevices.joinToString { describeDevice(it) })
-            val usbAdded = addedDevices.any { it.type in DeviceTypes.USB }
+            // alla registrazione del callback Android ripete i dispositivi già presenti (anche dopo un'Activity ricreata):
+            // non sono schede appena collegate (§7z49)
+            val usbAdded = addedDevices.any { it.type in DeviceTypes.USB && it.id !in devicesAtStart }
             if (usbAdded) lastUsbAddedAt = SystemClock.elapsedRealtime()
             refreshDevices(autoSelectUsb = !running || usbAdded)
             // Motore acceso sul telefono e scheda USB appena collegata: si passa alla scheda. Prima l'interfaccia la mostrava
@@ -671,7 +690,9 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         AppLog.log("Uscite precedenti del processo:\n" + exitReasonsText())
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         prefs = getSharedPreferences("nam_a2_player", MODE_PRIVATE)
-        usbDriver = UsbDriver(this)
+        // uno per processo (§7z49): in un'Activity ricreata la scheda già aperta col driver dell'app resta nei menu e non si
+        // riapre (riaprirla toglierebbe le interfacce al motore che la sta usando)
+        usbDriver = EngineSession.usbDriver ?: UsbDriver(this).also { EngineSession.usbDriver = it }
         usbDriverAll = prefs.getBoolean("usb_driver_all", true)
 
         // Skin: la scelta salvata ("skin" = indice di Skin), alla prima installazione Classic M. Minimal e Notte non si
@@ -725,7 +746,9 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         syncRunningWithEngine()
 
         hasMicPermission = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        devicesAtStart = audioManager.getDevices(AudioManager.GET_DEVICES_ALL).map { it.id }.toSet()
         audioManager.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
+        updateUsbStatus() // Activity ricreata con la scheda aperta col driver dell'app: lo stato torna nella pagina Audio
         refreshDevices(autoSelectUsb = true)
         registerUsbReceiver()
         usbDriver.audioCards() // schede già collegate: il driver dell'app parte dopo 4 s se Android non le registra

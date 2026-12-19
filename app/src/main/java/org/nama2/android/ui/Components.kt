@@ -358,6 +358,8 @@ fun Led(on: Boolean, modifier: Modifier = Modifier, size: Dp = 8.dp) {
     val t = LocalNeu.current
     Canvas(modifier.size(size)) {
         val r = this.size.minDimension / 2f
+        // spia schiacciata a zero dal contenitore: niente da disegnare (RadialGradient vuole un raggio > 0, §7z49)
+        if (r <= 0f) return@Canvas
         if (t.skin.classic) {
             // gioiello: anello cromato, anello nero, cupola a sfera (rossa se accesa)
             val core = r * 0.68f
@@ -797,6 +799,7 @@ fun NeuKnob(
                 val m = t.skin == Skin.CLASSIC_M
                 Canvas(Modifier.fillMaxSize()) {
                     val s = this.size.minDimension
+                    if (s <= 0f) return@Canvas // manopola schiacciata a zero: niente pomello a raggio 0 (vedi Led, §7z49)
                     val c = center
                     val rOuter = s / 2f - 1.dp.toPx()
                     for (i in 0..10) {

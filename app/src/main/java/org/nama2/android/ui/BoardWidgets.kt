@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -47,13 +48,28 @@ private fun cornerOf(t: NeuTokens): Dp = when (t.skin) {
     else -> 24.dp
 }
 
+/**
+ * Altezza di un riquadro della Board (§7z49). Quello classic (spia e ON/OFF, nome, tipo, valore, interruttore da 44 dp,
+ * margini) chiede circa 140 dp con il testo al 100 %: 148 dp anche in orizzontale, più quanto crescono le quattro righe di
+ * testo (circa 69 sp) con il carattere di sistema ingrandito. In orizzontale era 120 dp: l'interruttore, misurato per
+ * ultimo, restava schiacciato e con il carattere grande arrivava a zero (crash del 18/12). Le altre skin come prima.
+ */
+@Composable
+fun boardTileHeight(landscape: Boolean): Dp {
+    if (!LocalNeu.current.skin.classic) return if (landscape) 120.dp else 136.dp
+    return 148.dp + 69.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
+}
+
 /** Cupola cromata dei pulsanti delle skin classiche. */
 @Composable
 private fun ChromeDome(size: Dp = 34.dp) {
     Canvas(Modifier.size(size)) {
         val r = this.size.minDimension / 2f
-        drawCircle(Color(0xFF1A1712), r)
         val inner = r - 2.dp.toPx()
+        // cupola schiacciata a meno di 4 dp dal riquadro: non si disegna. RadialGradient vuole un raggio > 0 e altrimenti
+        // lancia un'eccezione a ogni disegno (crash del 18/12, §7z49)
+        if (inner <= 0f) return@Canvas
+        drawCircle(Color(0xFF1A1712), r)
         drawCircle(
             Brush.radialGradient(
                 listOf(Color.White, Color(0xFFD4D4CE), Color(0xFF7D7F7C), Color(0xFF3D3E3C)),

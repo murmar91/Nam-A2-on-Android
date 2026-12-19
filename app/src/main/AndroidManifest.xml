@@ -39,11 +39,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.NamA2">
 
+        <!-- keyboard e navigation (§7z49): un pedale Bluetooth che fa anche da tastiera (servizio HID, es. FootCtrlPlus)
+             ricreava l'Activity a ogni collegamento -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -397,7 +397,7 @@ fun RigScreen(
                         count = shown.size,
                         keyOf = { shown[it] },
                         columns = 2,
-                        cell = Modifier.height(if (landscape) 120.dp else if (LocalNeu.current.skin.classic) 148.dp else 136.dp),
+                        cell = Modifier.height(boardTileHeight(landscape)),
                         draggable = true,
                         onMove = { from, to -> moved(from, to)?.let { host.applyTopology(it) } },
                         onTap = { i -> host.toggleBlock(shown[i]) },
