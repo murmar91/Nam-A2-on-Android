@@ -3151,3 +3151,46 @@ JUnit. Mai provato sul telefono.
 crash); pedale Bluetooth acceso col motore sul driver dell'app (niente «Chiusura dell'Activity», il suono non si ferma);
 lingua dell'app cambiata col motore acceso (Activity ricreata, il motore resta sul driver); scheda staccata e riattaccata più
 volte di fila (niente crash del MIDI).
+
+## 7z50. Presa MIDI della scheda letta dal driver USB dell'app — FATTO (19/12), da provare sul telefono
+
+**Problema.** Lo stesso utente del §7z49 (Tab S6 Lite + UR22mkII) ha collegato una pedaliera MIDI Commander alla presa MIDI IN
+a 5 poli della scheda: l'app non riceveva niente. Per prendere la scheda il driver dell'app stacca snd-usb-audio
+dall'interfaccia di controllo e il kernel chiude tutta la scheda ALSA, MIDI compreso. Android continua a elencare il
+dispositivo MIDI della scheda (l'app lo apre e lo mostra come collegato), ma da lì non arriva più niente. Col driver di
+Android la stessa presa funziona.
+
+**Scelta.** La presa la legge l'app, con la stessa connessione USB del driver audio. `UsbMidiIn` prende l'interfaccia MIDI
+Streaming (classe audio, sottoclasse 3, endpoint IN bulk o interrupt) e la legge da un thread con `bulkTransfer`, con
+un'attesa di 200 ms. Il trasferimento sincrono resta fuori dalla coda degli URB che il driver nativo raccoglie con
+`REAPURB` sullo stesso file: con `UsbRequest` il driver nativo potrebbe raccogliere i nostri. Il kernel non tiene bloccata
+la scheda durante l'attesa, quindi gli URB dell'audio partono come prima. I pacchetti USB-MIDI (4 byte: presa e Code Index
+Number, poi fino a 3 byte MIDI) diventano byte MIDI in `UsbMidi.toBytes` (puro, testato) e passano dallo stesso
+decodificatore delle porte di Android (`MidiController.Rx`): stesse assegnazioni, stesso registro, «Ultimo messaggio»,
+Performance e loop station. Tutte le prese di un endpoint finiscono in un solo flusso.
+
+`UsbDriver` apre la presa dopo l'audio e la chiude prima dell'audio. Restituita per prima (con `releaseInterface`, che
+ridà l'interfaccia al kernel), quando il motore restituisce quella di controllo snd-usb-audio rifà la scheda intera, presa
+MIDI compresa. Restituita dopo, resterebbe senza driver fino al ricollegamento. Il driver è del processo (§7z49): l'Activity
+aggancia il suo `MidiController` con `setMidiSink` (e lo sgancia in `onDestroy`), così con un'Activity ricreata la presa
+passa al controller nuovo senza riaprire niente. Nell'elenco dei controller la presa si chiama «<scheda> · driver
+dell'app» (USB). Il dispositivo MIDI di Android della stessa scheda, muto, resta aperto ma non si mostra finché la presa è
+dell'app. Riconosciuto dal `UsbDevice` nelle proprietà del dispositivo MIDI. Funziona anche sui telefoni senza
+`android.software.midi`.
+
+Errori: dopo 10 errori immediati di fila si riprende l'interfaccia una volta (al più 3 volte). Un collegamento che cede può
+far resettare la scheda e ridarla al kernel senza che risulti staccata (Tascam in USB 3, 16/12). Dopo 20 la lettura si
+ferma con una riga nel registro; la scheda staccata la chiude comunque. Nel rapporto di diagnosi: «Presa MIDI della scheda:
+<nome> · interfaccia, endpoint, pacchetti arrivati».
+
+**Non fatto.** Uscita MIDI verso la scheda (l'app non manda MIDI). Una presa sola per scheda (la prima interfaccia MIDI con
+un ingresso).
+
+**Verifiche.** `UsbMidiTest` (8 casi, l'ultimo col `MidiParser` vero). Kotlin compilato con la sola libreria standard, prima
+e dopo: nessun errore nuovo oltre a quelli dovuti ad Android assente. `check_strings.py`, `check_params.py`; la CI del push
+compila il Kotlin con Android vero ed esegue i JUnit. Mai provato sul telefono.
+
+**Da provare sul telefono.** Scheda con presa MIDI (UR22mkII, US-20x20…) sul driver dell'app, pedaliera sulla presa a
+5 poli: messaggi in «Ultimo messaggio» e assegnazioni che scattano; suono senza buchi mentre si preme; scheda staccata e
+riattaccata; Activity ricreata (lingua dell'app) con la pedaliera che continua a funzionare; scheda restituita ad Android
+(driver dell'app spento) e presa MIDI che torna ad Android senza ricollegare la scheda.

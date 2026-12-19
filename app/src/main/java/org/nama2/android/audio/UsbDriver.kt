@@ -45,6 +45,49 @@ class UsbDriver(context: Context) {
     /** Android la dà ancora collegata? Un collegamento che cede non sempre fa arrivare l'avviso di distacco. */
     val isAttached: Boolean get() = device?.let { d -> runCatching { d.deviceName in usb.deviceList }.getOrDefault(true) } ?: false
 
+    /** Presa MIDI IN della scheda aperta, letta dall'app finché la scheda resta al driver (§7z50); null se non ne ha. */
+    @Volatile private var midiIn: UsbMidiIn? = null
+    /** Controller MIDI dell'Activity in uso; null fra una distrutta e la nuova (il driver è del processo, §7z49). */
+    @Volatile private var midiSink: UsbMidiSink? = null
+    /** Presa e controller cambiano da thread diversi (Activity, coda del motore, chiusura dell'app). */
+    private val midiLock = Any()
+
+    /** L'Activity aggancia il suo controller MIDI (null quando viene distrutta): una presa già aperta passa a quello nuovo. */
+    fun setMidiSink(sink: UsbMidiSink?) {
+        synchronized(midiLock) {
+            val old = midiSink
+            midiSink = sink
+            val port = midiIn ?: return
+            if (old != null && old !== sink) old.usbMidiClosed(port.name)
+            port.receiver = sink?.usbMidiOpened(port.name, port.usbDevice)
+        }
+    }
+
+    /** Presa MIDI per il rapporto di diagnosi; null se la scheda aperta non ne ha o se nessuna scheda è aperta. */
+    fun midiText(): String? = midiIn?.let { "${it.name} · ${it.describe()}" }
+
+    private fun startMidi(c: UsbDeviceConnection, d: UsbDevice) {
+        val port = UsbMidiIn.open(c, d, "${name(d)} · ${T.s(R.string.app_usb_driver)}") ?: return
+        synchronized(midiLock) {
+            midiIn = port
+            port.receiver = midiSink?.usbMidiOpened(port.name, port.usbDevice)
+        }
+    }
+
+    /**
+     * Prima dell'audio: con l'interfaccia MIDI restituita per prima, quando il motore restituisce quella di controllo il
+     * kernel rifà la scheda intera, presa MIDI compresa (restituita dopo, resterebbe senza driver fino al ricollegamento).
+     */
+    private fun stopMidi() {
+        synchronized(midiLock) {
+            val port = midiIn ?: return
+            midiIn = null
+            port.receiver = null
+            port.close()
+            midiSink?.usbMidiClosed(port.name)
+        }
+    }
+
     /** Schede audio collegate (interfaccia audio streaming), con l'istante in cui sono comparse. */
     fun audioCards(): List<UsbDevice> {
         val now = SystemClock.elapsedRealtime()
@@ -128,13 +171,14 @@ class UsbDriver(context: Context) {
         connection = c
         device = d
         info = parseInfo(EngineCommands.queue.await("scheda USB: dati") { NativeEngine.nativeUsbInfo() })
+        startMidi(c, d) // la presa MIDI della scheda: Android l'ha persa insieme all'audio (§7z50)
         return ""
     }
 
     /** Ferma il motore se la usa e la restituisce ad Android. */
     suspend fun close() {
         if (connection == null && device == null) return
-        EngineCommands.queue.await("scheda USB: chiusura") { NativeEngine.nativeUsbClose() }
+        EngineCommands.queue.await("scheda USB: chiusura") { stopMidi(); NativeEngine.nativeUsbClose() }
         runCatching { connection?.close() }
         connection = null
         device = null
@@ -148,6 +192,7 @@ class UsbDriver(context: Context) {
     @Synchronized
     fun closeNow() {
         if (connection == null && device == null) return
+        runCatching { stopMidi() }
         runCatching { NativeEngine.nativeUsbClose() }
         runCatching { connection?.close() }
         connection = null

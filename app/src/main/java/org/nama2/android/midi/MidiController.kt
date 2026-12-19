@@ -18,6 +18,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.hardware.usb.UsbDevice
 import android.media.midi.MidiDevice
 import android.media.midi.MidiDeviceInfo
 import android.media.midi.MidiManager
@@ -33,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.nama2.android.R
 import org.nama2.android.T
+import org.nama2.android.audio.UsbMidiSink
 import org.nama2.android.diag.AppLog
 import org.nama2.android.diag.BlackBox
 import org.nama2.android.rig.HoldMode
@@ -62,7 +64,7 @@ class MidiController(
     private val prefs: SharedPreferences,
     private val target: MidiTarget,
     private val onMessage: (String) -> Unit,
-) {
+) : UsbMidiSink {
     val mapper = MidiMapper(target)
     /**
      * Tasti della vista Performance (2/12): assegnazioni a parte, quelle della modalità in uso ([PerformanceSetup.mappings]).
@@ -75,11 +77,17 @@ class MidiController(
     private val manager: MidiManager? =
         if (context.packageManager.hasSystemFeature("android.software.midi")) context.getSystemService(Context.MIDI_SERVICE) as? MidiManager else null
 
-    private class Conn(val name: String, val kind: ActiveMidi.Kind, val device: MidiDevice, val port: MidiOutputPort) {
+    /** [usb]: nome USB della scheda di un dispositivo USB ([UsbDevice.getDeviceName]), per riconoscerne la presa (§7z50). */
+    private class Conn(val name: String, val kind: ActiveMidi.Kind, val device: MidiDevice, val port: MidiOutputPort, val usb: String?) {
         val bluetooth: Boolean get() = kind == ActiveMidi.Kind.BLUETOOTH
     }
     /** Chiave: "id:<id MIDI>" per USB e virtuali, "bt:<indirizzo>" per i Bluetooth (uno solo per dispositivo). */
     private val conns = LinkedHashMap<String, Conn>()
+    /**
+     * Prese MIDI delle schede col driver USB dell'app, lette fuori da Android (§7z50, [usbMidiOpened]): nome → nome USB della
+     * scheda. Solo main thread.
+     */
+    private val driverPorts = LinkedHashMap<String, String>()
     /** Bluetooth che stiamo aprendo noi con openBluetoothDevice: il loro onDeviceAdded non va aperto una seconda volta. */
     private val opening = HashSet<String>()
 
@@ -248,6 +256,7 @@ class MidiController(
         started = false
         conns.values.forEach { closeConn(it) }
         conns.clear()
+        driverPorts.clear()
         opening.clear()
         updateConnected()
     }
@@ -291,6 +300,16 @@ class MidiController(
         d?.address
     }.getOrNull()
 
+    /** Nome USB della scheda di un dispositivo MIDI USB (proprietà messa da Android). */
+    @Suppress("DEPRECATION")
+    private fun usbDeviceName(info: MidiDeviceInfo): String? = runCatching {
+        val p = info.properties
+        val d: UsbDevice? =
+            if (Build.VERSION.SDK_INT >= 33) p.getParcelable(MidiDeviceInfo.PROPERTY_USB_DEVICE, UsbDevice::class.java)
+            else p.getParcelable<UsbDevice>(MidiDeviceInfo.PROPERTY_USB_DEVICE)
+        d?.deviceName
+    }.getOrNull()
+
     /** Collega la porta d'uscita del dispositivo al decodificatore. false se la porta non si apre (il dispositivo viene chiuso). */
     private fun attach(key: String, name: String, bluetooth: Boolean, device: MidiDevice): Boolean {
         val port = runCatching { device.openOutputPort(0) }.getOrNull()
@@ -306,7 +325,7 @@ class MidiController(
             device.info.type == MidiDeviceInfo.TYPE_USB -> ActiveMidi.Kind.USB
             else -> ActiveMidi.Kind.VIRTUAL
         }
-        conns[key] = Conn(name, kind, device, port)
+        conns[key] = Conn(name, kind, device, port, if (kind == ActiveMidi.Kind.USB) usbDeviceName(device.info) else null)
         updateConnected()
         AppLog.log("MIDI: collegato $name (${kindForLog(kind)})")
         onMessage(T.s(R.string.midi_connected_0, name))
@@ -316,7 +335,11 @@ class MidiController(
     private fun closeConn(c: Conn) {
         runCatching { c.port.close() }
         runCatching { c.device.close() }
-        // un tasto tenuto non manderà più il rilascio: la sua pressione lunga non deve scattare da sola
+        releaseHeld()
+    }
+
+    /** Un tasto tenuto non manderà più il rilascio: la sua pressione lunga non deve scattare da sola. */
+    private fun releaseHeld() {
         val now = SystemClock.uptimeMillis()
         mapper.releaseAll(now)
         perfMapper.releaseAll(now)
@@ -325,9 +348,39 @@ class MidiController(
     }
 
     private fun updateConnected() {
-        connected = conns.values.map { if (it.bluetooth) "${it.name} (Bluetooth)" else it.name }
-        active = conns.map { (k, c) -> ActiveMidi(c.name, c.kind, if (k.startsWith(BT)) k.removePrefix(BT) else null) }
+        // la porta di Android di una scheda presa dal driver è muta: al suo posto la presa letta dal driver (§7z50)
+        val shown = conns.filterValues { it.usb == null || it.usb !in driverPorts.values }
+        connected = shown.values.map { if (it.bluetooth) "${it.name} (Bluetooth)" else it.name } + driverPorts.keys
+        active = shown.map { (k, c) -> ActiveMidi(c.name, c.kind, if (k.startsWith(BT)) k.removePrefix(BT) else null) } +
+            driverPorts.keys.map { ActiveMidi(it, ActiveMidi.Kind.USB) }
         connectedBt = conns.keys.filter { it.startsWith(BT) }.map { it.removePrefix(BT) }.toSet()
+    }
+
+    // ------------------------------------------------------------------ presa MIDI della scheda col driver dell'app (§7z50)
+
+    /**
+     * Il driver USB dell'app ha aperto la presa MIDI della sua scheda (Android l'ha persa insieme all'audio): i messaggi
+     * passano dallo stesso decodificatore delle porte di Android ([Rx]), con gli stessi registri e le stesse assegnazioni.
+     */
+    override fun usbMidiOpened(name: String, usbDevice: String): MidiReceiver {
+        main.post {
+            if (driverPorts.put(name, usbDevice) == null) {
+                updateConnected()
+                AppLog.log("MIDI: collegato $name (presa della scheda, driver dell'app)")
+                onMessage(T.s(R.string.midi_connected_0, name))
+            }
+        }
+        return Rx(name)
+    }
+
+    override fun usbMidiClosed(name: String) {
+        main.post {
+            if (driverPorts.remove(name) != null) {
+                releaseHeld()
+                updateConnected()
+                AppLog.log("MIDI: scollegato $name (presa della scheda)")
+            }
+        }
     }
 
     private fun kindForLog(k: ActiveMidi.Kind) = when (k) {

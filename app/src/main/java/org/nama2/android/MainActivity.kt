@@ -766,6 +766,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
 
         player.poll() // crea il player (ricarica l'ultimo brano) e legge lo stato iniziale
         midi.start(canUseBluetooth = hasBluetoothPermission()) // controller USB + ultimo Bluetooth
+        usbDriver.setMidiSink(midi) // la presa MIDI della scheda col driver dell'app (§7z50)
 
         easy = prefs.getBoolean("easy", false)
         delayHoldElastic = prefs.getBoolean("delay_hold_elastic", true)
@@ -826,6 +827,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         unwatchAudioMode()
         // Il controller MIDI appartiene a questa Activity (comanda lei): va chiuso anche quando viene ricreata (lingua
         // dell'app, carattere…), altrimenti il vecchio resterebbe collegato e in attesa del Bluetooth accanto al nuovo.
+        usbDriver.setMidiSink(null) // il driver è del processo: la presa MIDI passerà al controller della nuova Activity
         runCatching { midi.stop() }
         AppLog.log("Chiusura dell'Activity (definitiva: $isFinishing, motore ${if (running) "acceso" else "spento"})")
         // Il motore nativo è un singleton: lo fermiamo solo se l'utente chiude davvero l'app. Mai sul thread
@@ -2576,6 +2578,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             else if (usbDriverAll) "non in uso (scelto per tutte le schede)" else "non in uso",
         ).append("\n")
         usbDriver.info?.describe?.takeIf { it.isNotBlank() }?.let { append(it.trimEnd()).append("\n") }
+        usbDriver.midiText()?.let { append("Presa MIDI della scheda: ").append(it).append("\n") }
         append("Modalità audio del telefono: ").append(modeName(audioManager.mode)).append(if (pausedForCall) " (motore fermato per la chiamata)" else "").append("\n")
         append(runCatching { recorder.diagnosticText() }.getOrDefault("Registrazione: ?")).append("\n")
         append("Telefono: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)

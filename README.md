@@ -70,7 +70,7 @@ Drive and Boost remember separate settings for each type: if you tweak the Overd
 
 ## MIDI foot controllers
 
-You can control the app with a Bluetooth MIDI foot controller (M-Vave Chocolate, iRig BlueBoard, AirStep and similar) or a USB one, from **Settings › MIDI controllers**. The scan also finds controllers already paired with the phone, and the last one you used reconnects automatically when you switch it back on.
+You can control the app with a Bluetooth MIDI foot controller (M-Vave Chocolate, iRig BlueBoard, AirStep and similar) or a USB one, from **Settings › MIDI controllers**. A controller plugged into the **5-pin MIDI IN of your audio interface** works too when the interface uses the app's USB driver: the app reads that port itself, because Android loses it together with the audio. The scan also finds controllers already paired with the phone, and the last one you used reconnects automatically when you switch it back on.
 
 With **MIDI learn** you press a footswitch and choose what it does:
 
@@ -242,7 +242,7 @@ Nam-A2-on-Android/
         │   │   └── PlayerHost.kt      UI <-> logic contract
         │   ├── NativeEngine.kt        JNI functions + parameter IDs
         │   ├── AudioDevices.kt        device list (every useful type, USB docks included), sample rate, channels to open
-        │   └── audio/                 per-interface memory (StartMemory), silent input (InputCheck), unregistered USB interfaces (UsbAudioCheck): pure Kotlin, tested
+        │   └── audio/                 per-interface memory (StartMemory), silent input (InputCheck), unregistered USB interfaces (UsbAudioCheck), USB-MIDI packets (UsbMidi): pure Kotlin, tested; UsbDriver (the app's USB driver) and UsbMidiIn (the interface's MIDI port)
         └── cpp/
             ├── CMakeLists.txt
             ├── engine/AudioEngine.*   Oboe full duplex, high-priority callback, automatic buffer, start attempts

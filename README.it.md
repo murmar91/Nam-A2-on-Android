@@ -70,7 +70,7 @@ Drive e Boost si ricordano le regolazioni di ogni tipo. Se ritocchi l'Overdrive,
 
 ## Pedaliere MIDI
 
-Puoi comandare l'app con una pedaliera Bluetooth (M-Vave Chocolate, iRig BlueBoard, AirStep e simili) o USB, da **Impostazioni › Controller MIDI**. La ricerca trova anche quelle già associate al telefono, e l'ultima che hai usato si ricollega da sola quando la riaccendi.
+Puoi comandare l'app con una pedaliera Bluetooth (M-Vave Chocolate, iRig BlueBoard, AirStep e simili) o USB, da **Impostazioni › Controller MIDI**. Funziona anche una pedaliera collegata alla **presa MIDI IN a 5 poli della scheda audio** quando la scheda usa il driver USB dell'app: quella presa la legge l'app, perché Android la perde insieme all'audio. La ricerca trova anche quelle già associate al telefono, e l'ultima che hai usato si ricollega da sola quando la riaccendi.
 
 Con il **MIDI learn** premi un tasto e scegli cosa deve fare:
 
@@ -242,7 +242,7 @@ Nam-A2-on-Android/
         │   │   └── PlayerHost.kt      contratto UI <-> logica
         │   ├── NativeEngine.kt        funzioni JNI + ID parametri
         │   ├── AudioDevices.kt        elenco dei dispositivi (tutti i tipi utili, dock USB compresi), frequenza, canali da aprire
-        │   └── audio/                 memoria per scheda (StartMemory), ingresso muto (InputCheck), schede USB non registrate (UsbAudioCheck): Kotlin puro, testato
+        │   └── audio/                 memoria per scheda (StartMemory), ingresso muto (InputCheck), schede USB non registrate (UsbAudioCheck), pacchetti USB-MIDI (UsbMidi): Kotlin puro, testato; UsbDriver (driver USB dell'app) e UsbMidiIn (presa MIDI della scheda)
         └── cpp/
             ├── CMakeLists.txt
             ├── engine/AudioEngine.*   Oboe full-duplex, callback ad alta priorità, buffer automatico, tentativi d'avvio
