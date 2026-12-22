@@ -29,6 +29,9 @@ Ogni modello può avere la sua cassa (IR): nella pagina del modello premi **Cari
 
 Se una IR è lunga puoi accorciarla con il selettore di lunghezza, anche mentre suoni. Alcuni file hanno un difetto che si sente come una piccola eco dopo il colpo: l'app lo toglie da sola e te lo segnala con «eco tolta». La IR va caricata dopo il modello, e l'app la salva nei preset globali.
 
+L'app include il **mattfig pack**: 32 profili NAM A2 gratuiti di [mattfig](https://www.mattfig.com) e 27 preset globali pronti,
+aggiunti alla Libreria all'avvio senza toccare i tuoi (vedi le [note di terze parti](THIRD_PARTY_NOTICES.md)).
+
 ## La pedaliera
 
 Gli effetti e i due NAM sono blocchi che metti nell'ordine che vuoi. Li sposti, li togli e li rimetti anche mentre suoni, senza click. Come si fa è spiegato più sotto, in [Uso](#uso).

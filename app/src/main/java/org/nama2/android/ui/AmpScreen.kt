@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -138,6 +139,7 @@ fun AmpScreen(
 private fun irSection(host: PlayerHost, slot: Int, s: org.nama2.android.SlotState, openLibrary: () -> Unit) {
     val irOnId = if (slot == 0) Param.AMP1_IR_ON else Param.AMP2_IR_ON
     val irOn = host.params[irOnId] > 0.5f
+    val ctx = LocalContext.current
     // la IR filtra l'uscita del modello: senza modello lo slot non suona e la IR non fa nulla
     val hasModel = s.fileName != null
     NeuSubTitle(T.s(R.string.ir_cabinet))
@@ -162,7 +164,10 @@ private fun irSection(host: PlayerHost, slot: Int, s: org.nama2.android.SlotStat
                 if (irOn) T.s(R.string.on_2) else T.s(R.string.off_2), alpha = 0.7f, textAlign = TextAlign.End,
                 reserve = listOf(T.s(R.string.on_2), T.s(R.string.off_2)),
             )
-            NeuSwitch(irOn, { host.setParam(irOnId, if (it) 1f else 0f) })
+            NeuSwitch(irOn, {
+                host.setParam(irOnId, if (it) 1f else 0f)
+                if (it && s.hasCab) android.widget.Toast.makeText(ctx, T.s(R.string.cab_included_ir_on), android.widget.Toast.LENGTH_SHORT).show()
+            })
         }
         if (s.irInfo.isNotEmpty()) NeuText(s.irInfo, size = 12, alpha = 0.65f)
         IrLengthChoice(host, slot)

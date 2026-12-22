@@ -96,6 +96,8 @@ class SlotState {
     var slimmable by mutableStateOf(false)
     var full by mutableStateOf(false)
     var loading by mutableStateOf(false)
+    /** Il profilo ha già la cassa (gear_type = amp_cab): la IR non serve. */
+    var hasCab by mutableStateOf(false)
     // IR (cabinet) dopo il modello
     var irName by mutableStateOf<String?>(null)
     var irInfo by mutableStateOf("")
@@ -462,7 +464,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     /** Storage Access Framework: nessun permesso di archiviazione necessario. */
     private val modelPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-            if (uri != null) loadModelFromUri(pickerSlot, uri, persist = true)
+            if (uri != null) loadModelFromUri(pickerSlot, uri, persist = true, announce = true)
         }
 
     private var irPickerSlot = 0
@@ -753,6 +755,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
 
         installFactorySounds()
         installFactoryEffects()
+        installMattfigPack()
 
         // Ricarica i modelli usati l'ultima volta
         prefs.getString("model_uri_$PNAM_FX_SLOT", null)?.let { loadModelFromUri(PNAM_FX_SLOT, Uri.parse(it), persist = false) }
@@ -1249,6 +1252,54 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     }
 
     /**
+     * «mattfig pack»: profili di mattfig e preset globali inclusi nell'app. Solo AGGIUNGE: i file vanno nella Libreria
+     * (cartella per ampli, tag «mattfig pack»; lo stesso contenuto non si duplica, uno diverso con lo stesso nome prende un
+     * numero), i preset in fondo all'elenco con id fissi, e il suono attuale non cambia. Ogni profilo e ogni preset si offre
+     * una volta sola: chi li toglie non li ritrova, chi li ha modificati li tiene (un preset con lo stesso id non si sostituisce).
+     */
+    private fun installMattfigPack() {
+        lifecycleScope.launch {
+            val offered = prefs.getStringSet("mattfig_offered", emptySet())!!.toMutableSet()
+            val saved = withContext(Dispatchers.IO) {
+                val files = HashMap<String, File>() // percorso nel pacchetto → file nella Libreria
+                try {
+                    val index = org.nama2.android.rig.MattfigPack.parse(
+                        assets.open(org.nama2.android.rig.MattfigPack.INDEX).use { it.readBytes().toString(Charsets.UTF_8) },
+                    ) ?: return@withContext null
+                    val present = library.list(LibKind.MODEL)
+                    for (pr in index.profiles) {
+                        if (pr.key in offered) {
+                            present.firstOrNull { it.group == pr.folder && it.name == pr.name }?.let { files[pr.path] = it.file }
+                            continue
+                        }
+                        val bytes = assets.open(org.nama2.android.rig.MattfigPack.ASSET_DIR + "/" + pr.path).use { it.readBytes() }
+                        files[pr.path] = library.save(LibKind.MODEL, pr.name, bytes, pr.folder, pr.categories)
+                        offered += pr.key
+                    }
+                    index to files
+                } catch (e: Exception) {
+                    AppLog.log("mattfig pack non installato del tutto: ${e.message}")
+                    null
+                }
+            }
+            if (saved == null) { prefs.edit().putStringSet("mattfig_offered", offered).apply(); return@launch }
+            val (index, files) = saved
+            var added = 0
+            for (pp in index.presets) {
+                if (pp.key in offered) continue
+                val file = files[pp.modelPath] ?: continue // profilo non disponibile: si riprova alla prossima apertura
+                if (presetStore.get(PresetKind.GLOBAL, pp.id) == null) {
+                    presetStore.save(org.nama2.android.rig.MattfigPack.toPreset(pp, Uri.fromFile(file).toString(), file.name))
+                    added++
+                }
+                offered += pp.key
+            }
+            prefs.edit().putStringSet("mattfig_offered", offered).apply()
+            if (added > 0) presetsVersion++
+        }
+    }
+
+    /**
      * Preset di effetto di serie (delay Edge/Gilmour/assolo ducked, phaser, chorus, compressore, tremolo, riverbero, ecc.).
      * Si ricordano gli id già offerti: un aggiornamento aggiunge solo i preset nuovi, e chi ne ha cancellato uno non lo
      * ritrova. Il suono attuale non viene toccato.
@@ -1740,7 +1791,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
                 }.getOrNull()
             }
             if (file == null) { message = T.s(R.string.couldnt_save_downloaded_model); return@launch }
-            loadModelFromUri(slot, Uri.fromFile(file), persist = true)
+            loadModelFromUri(slot, Uri.fromFile(file), persist = true, announce = true)
         }
     }
 
@@ -1758,7 +1809,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             val first = ok.firstOrNull { !it.first.ir }?.second
             val shown = library.safeFolder(folder)
             message = if (irs > 0) T.s(R.string.profile_saved_models_irs_0_1_2, shown, models, irs) else T.s(R.string.profile_saved_models_0_1, shown, models)
-            if (first != null) loadModelFromUri(slot, Uri.fromFile(first), persist = true)
+            if (first != null) loadModelFromUri(slot, Uri.fromFile(first), persist = true, announce = true)
         }
     }
 
@@ -2619,17 +2670,19 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         return usbIn ?: AudioDevices.SYSTEM_DEFAULT
     }
 
-    private fun loadModelFromUri(slot: Int, uri: Uri, persist: Boolean) {
+    private fun loadModelFromUri(slot: Int, uri: Uri, persist: Boolean, announce: Boolean = false) {
         val s = modelState(slot)
         val isPedal = isPedalSlot(slot)
         s.loading = true
         lifecycleScope.launch {
             var kept: Uri? = null // copia nella libreria dell'app, se il file veniva da fuori
+            var cab = false // il file dice di avere già la cassa
             val error = withContext(Dispatchers.IO) {
                 try {
                     val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: return@withContext T.s(R.string.cant_open_file)
                     if (bytes.size > 64 * 1024 * 1024) return@withContext T.s(R.string.file_too_large_be_nam)
+                    if (!isPedal) cab = org.nama2.android.rig.NamGear.hasCab(bytes)
                     EngineText.localize(EngineCommands.queue.await(if (isPedal) "carica pedale NAM" else "carica modello ${slot + 1}") {
                         if (isPedal) NativeEngine.nativeLoadPedalAt(pedalInst(slot), bytes) else NativeEngine.nativeLoadModel(slot, bytes)
                     }).also { // parse + costruzione rete + prewarm (fuori dal thread audio)
@@ -2648,6 +2701,12 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
                     prefs.edit().putString("model_uri_$slot", stored.toString()).apply()
                 }
                 s.fileName = displayName(stored)
+                s.hasCab = cab
+                if (cab && announce && slot in 0..1) {
+                    // la IR non serve: si spegne da sola (si può riaccendere) e un avviso dice perché
+                    setParam(if (slot == 0) Param.AMP1_IR_ON else Param.AMP2_IR_ON, 0f)
+                    android.widget.Toast.makeText(this@MainActivity, T.s(R.string.cab_included_ir_off), android.widget.Toast.LENGTH_SHORT).show()
+                }
                 if (isPedal && s.full) EngineCommands.queue.submit("dimensione pedale NAM", op = { NativeEngine.nativeSetPedalSizeAt(pedalInst(slot), 1f) })
                 refreshSlotInfo(slot)
             } else {
@@ -2661,7 +2720,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         lifecycleScope.launch {
             EngineCommands.queue.await("svuota modello ${slot + 1}") { if (isPedalSlot(slot)) NativeEngine.nativeClearPedalAt(pedalInst(slot)) else NativeEngine.nativeClearModel(slot) }
             prefs.edit().remove("model_uri_$slot").apply()
-            modelState(slot).apply { fileName = null; info = ""; slimmable = false; pnam = null }
+            modelState(slot).apply { fileName = null; info = ""; slimmable = false; pnam = null; hasCab = false }
         }
     }
 
@@ -2802,7 +2861,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
 
     override fun loadFromLibrary(slot: Int, ir: Boolean, item: LibItem) {
         val u = Uri.fromFile(item.file)
-        if (ir) loadIrFromUri(slot, u, persist = true) else loadModelFromUri(slot, u, persist = true)
+        if (ir) loadIrFromUri(slot, u, persist = true) else loadModelFromUri(slot, u, persist = true, announce = true)
     }
 
     override fun deleteFromLibrary(item: LibItem): Boolean = library.delete(item)

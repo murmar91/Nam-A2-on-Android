@@ -135,7 +135,7 @@ fun LibraryDialog(host: PlayerHost, slot: Int, ir: Boolean, onDismiss: () -> Uni
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf<Pair<Any?, String>>(
                         null to T.s(R.string.cat_all), LibCategory.GUITAR to T.s(R.string.cat_guitar), LibCategory.BASS to T.s(R.string.cat_bass),
-                        LibCategory.OTHER to T.s(R.string.cat_other), LibCategory.PEDAL to T.s(R.string.cat_pedal), NO_CATEGORY to T.s(R.string.cat_none),
+                        LibCategory.OTHER to T.s(R.string.cat_other), LibCategory.PEDAL to T.s(R.string.cat_pedal), LibCategory.MATTFIG to T.s(R.string.cat_mattfig), NO_CATEGORY to T.s(R.string.cat_none),
                     ).forEach { (key, label) -> NeuChip(label, filter == key, { filter = key }) }
                 }
                 if (rows.isEmpty()) NeuText(T.s(R.string.library_no_results), size = 13, alpha = 0.7f)
@@ -287,6 +287,7 @@ private fun categoryName(c: LibCategory): String = when (c) {
     LibCategory.BASS -> T.s(R.string.cat_bass)
     LibCategory.OTHER -> T.s(R.string.cat_other)
     LibCategory.PEDAL -> T.s(R.string.cat_pedal)
+    LibCategory.MATTFIG -> T.s(R.string.cat_mattfig)
 }
 
 private fun categoryText(cats: Set<LibCategory>): String =

@@ -596,9 +596,9 @@
     <string name="cat_guitar">Guitar</string>
     <string name="cat_bass">Bass</string>
     <string name="cat_other">Other</string>
-    <string name="cat_none">No category</string>
-    <string name="category">Category</string>
-    <string name="category_title">Profile category</string>
+    <string name="cat_none">No tags</string>
+    <string name="category">Tag</string>
+    <string name="category_title">Profile tags</string>
     <string name="library_nothing_in_category">Nothing in this category</string>
     <string name="save_preset">Save preset</string>
     <string name="preset_n_0">Preset %1$s</string>
@@ -689,6 +689,9 @@
     <string name="tone3000_pnam_pedal">TONE3000 → Parametric NAM Pedal</string>
     <string name="pick_pnam_tap_download_file">Pick a parametric capture (.pnam)</string>
     <string name="cat_pedal">Pedals</string>
+    <string name="cat_mattfig">mattfig pack</string>
+    <string name="cab_included_ir_off">Cab included: IR off</string>
+    <string name="cab_included_ir_on">Profile already has the cab</string>
     <string name="rec_on_backing">Record over “%1$s”</string>
     <string name="restart_from_start">Restart from the beginning</string>
     <string name="gate_auto">Auto</string>

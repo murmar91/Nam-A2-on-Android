@@ -3102,6 +3102,17 @@ uno appena chiuso (resta) e sul primo giro. JUnit 312 (gesti del 1 switch e dell
 **Da provare sul telefono.** Doppio tocco col tasto Bluetooth (0,4 s bastano?); tenuta a loop fermo; il ⟳ in alto come
 spia; STOP tenuto; looper a 1 switch con la Performance aperta e gli altri tre tasti.
 
+## 7z48. Profili di mattfig, 27 preset, tag «mattfig pack», avviso cassa (18/12)
+
+- 32 profili NAM A2 di mattfig (uso gratuito, accordo con l'autore) in `assets/mattfig/`, cartella per ampli; 27 preset globali,
+  uno per profilo con cassa.
+- Testata o cassa lo dice il file (`metadata.gear_type`), non il nome. Caricando un profilo con cassa inclusa la IR del blocco
+  NAM si spegne da sola, con un avviso.
+- Libreria: «categoria» diventa «tag»; nuovo tag «mattfig pack».
+- Installazione all'avvio, solo in aggiunta: preset con id fissi in fondo all'elenco; ciò che l'utente cancella non torna e il
+  suono attuale non cambia.
+- Prove: `NamGearTest`, `MattfigPackTest`.
+
 ## 7z49. Crash del 18-19/12 (Tab S6 Lite + UR22mkII): cupola della Board, MIDI USB, Activity ricreata — FATTO (19/12), da provare sul telefono
 
 **Rapporto.** 19/12, Samsung SM-P613 (Galaxy Tab S6 Lite 2022, Android 14) con Steinberg UR22mkII col driver dell'app e

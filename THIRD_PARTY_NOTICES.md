@@ -12,6 +12,12 @@ Il codice di questo repository è distribuito con licenza GPLv3 (vedi [`LICENSE`
 
 ## File di terze parti presenti nel repository
 
+### `app/src/main/assets/mattfig/` (profili «mattfig pack»)
+
+32 profili NAM A2 di **mattfig** (<https://www.mattfig.com>), a uso gratuito, inclusi nell'app per accordo con l'autore.
+Restano suoi: la licenza GPLv3 di questo repository non si applica ai file `.nam`. / 32 NAM A2 profiles by **mattfig**, free to
+use, bundled by agreement with the author. They remain his: the repository's GPLv3 license does not apply to the `.nam` files.
+
 ### `app/src/main/assets/factory/amp_a2.nam`
 
 Copia identica di `example_models/A2.nam` di [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore)

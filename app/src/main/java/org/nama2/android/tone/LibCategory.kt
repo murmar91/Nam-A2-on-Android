@@ -2,7 +2,7 @@ package org.nama2.android.tone
 
 /** Per quale strumento è pensato un profilo della libreria. Un profilo senza indicazione non ha categoria. */
 enum class LibCategory(val id: String) {
-    GUITAR("guitar"), BASS("bass"), OTHER("other"), PEDAL("pedal");
+    GUITAR("guitar"), BASS("bass"), OTHER("other"), PEDAL("pedal"), MATTFIG("mattfig");
 
     companion object {
         fun fromId(id: String): LibCategory? = entries.firstOrNull { it.id == id }
