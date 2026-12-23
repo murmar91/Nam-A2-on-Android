@@ -26,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -380,8 +381,11 @@ private fun LiveRig(host: PlayerHost, landscape: Boolean, edit: Boolean, learn: 
                 )
             } else {
                 val fx = FxId.ofBlock(editing)
-                if (landscape) Box(Modifier.fillMaxSize()) { FxPage(host, fx, true) }
-                else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 76.dp)) { FxPage(host, fx, false) }
+                // pannello delle manopole nel colore del pedale della Live (il Chorus qui è viola)
+                CompositionLocalProvider(LocalPedalEnamel provides ::pedalEnamel) {
+                    if (landscape) Box(Modifier.fillMaxSize()) { FxPage(host, fx, true) }
+                    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 76.dp)) { FxPage(host, fx, false) }
+                }
             }
             Box(
                 Modifier

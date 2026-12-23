@@ -53,7 +53,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.nama2.android.Block
 import org.nama2.android.Choices
@@ -70,24 +69,10 @@ import kotlin.math.roundToInt
 import org.nama2.android.R
 import org.nama2.android.T
 
-/** Dimensione delle manopole in base a quante ne servono e all'orientamento. */
-private fun knobSize(count: Int, landscape: Boolean): Dp = when {
-    landscape -> if (count <= 3) 96.dp else 84.dp
-    else -> if (count <= 3) 104.dp else 80.dp
-}
-
-@Composable
-private fun KnobGrid(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    FlowRow(
-        modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) { content() }
-}
-
 /**
  * Cornice comune di un effetto: intestazione con interruttore, colonna "scelte" e area manopole.
  * In verticale tutto in colonna (scorre la pagina); in orizzontale due colonne affiancate.
+ * Le manopole stanno in un pannello dello stesso colore del pedale ([KnobPanel], §7z55).
  */
 @Composable
 private fun FxFrame(
@@ -109,22 +94,31 @@ private fun FxFrame(
         host.isBlockPresent(second) -> second
         else -> null
     }
+    // il blocco com'è nella fila: il primo esemplare o il secondo
+    val shown = block?.let { if (inst == 1) Block.secondOf(it) else it }
     var presets by remember { mutableStateOf(false) }
     if (presets && block != null) PresetDialog(host, PresetKind.EFFECT, block, onDismiss = { presets = false })
+    // con «Copia su…» la riga è piena: chip più stretti, altrimenti l'interruttore si schiaccia (§7z55)
+    val tight = copyTo != null
+    val chipPad = if (tight) 12.dp else 14.dp
     // Titolo della pagina su una riga tutta sua (§7z30): grande, non si tronca più accanto a Preset e all'interruttore
     val head: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeuPageTitle(title + (block?.let { Blocks.suffix(if (inst == 1) Block.secondOf(it) else it, host.topology) } ?: ""), Modifier.fillMaxWidth(), size = if (landscape) 32 else 40)
+            NeuPageTitle(
+                title + (shown?.let { Blocks.suffix(it, host.topology) } ?: ""), Modifier.fillMaxWidth(),
+                // «Drive / Saturazione» a 40 non entra per 2 dp in un telefono largo 360
+                size = if (landscape) 32 else if (block == Block.DRIVE) 39 else 40,
+            )
             if (block != null || onParam != null) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (block != null) NeuChip("Preset", false, { presets = true })
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (tight) 8.dp else 10.dp)) {
+                    if (block != null) NeuChip("Preset", false, { presets = true }, sidePadding = chipPad)
                     if (block != null && copyTo != null) {
-                        NeuChip(T.s(R.string.copy_to_0, Blocks.shownName(copyTo, host.topology)), false, { host.copyEffect(block, inst) })
+                        NeuChip(T.s(R.string.copy_to_0, Blocks.shownName(copyTo, host.topology)), false, { host.copyEffect(block, inst) }, sidePadding = chipPad)
                     }
                     Spacer(Modifier.weight(1f))
                     if (onParam != null) {
                         // stessa larghezza acceso o spento: la spia dell'interruttore non si sposta
-                        NeuLabel(
+                        if (!(tight && landscape)) NeuLabel(
                             if (on) T.s(R.string.on) else T.s(R.string.off), alpha = 0.7f, textAlign = TextAlign.End,
                             reserve = listOf(T.s(R.string.on), T.s(R.string.off)),
                         )
@@ -133,6 +127,9 @@ private fun FxFrame(
                 }
             }
         }
+    }
+    val panel: @Composable () -> Unit = {
+        if (shown == null) knobs() else KnobPanel(LocalPedalEnamel.current(shown), on) { knobs() }
     }
     if (landscape) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -143,11 +140,11 @@ private fun FxFrame(
             Box(
                 Modifier.weight(1.15f).fillMaxHeight().verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.Center,
-            ) { knobs() }
+            ) { panel() }
         }
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            head(); left(); knobs()
+            head(); left(); panel()
         }
     }
 }
@@ -219,7 +216,6 @@ fun FxScreen(
 private fun GatePage(host: PlayerHost, landscape: Boolean) {
     val on = host.params[Param.GATE_ON] > 0.5f
     val open = host.stats[Stat.GATE_OPEN] > 0.5f
-    val ks = knobSize(3, landscape)
     var calibrating by remember { mutableStateOf(false) }
     if (calibrating) GateCalibrationDialog(host) { calibrating = false }
     FxFrame(host, "Noise Gate", Param.GATE_ON, landscape,
@@ -235,10 +231,10 @@ private fun GatePage(host: PlayerHost, landscape: Boolean) {
             )
         },
         knobs = {
-            KnobGrid {
-                ParamKnob(host, Specs.inputGain, size = ks)
-                ParamKnob(host, Specs.gateThreshold, size = ks, enabled = on)
-                ParamKnob(host, Specs.gateRelease, size = ks, enabled = on)
+            KnobGrid(host, landscape) {
+                knob(Specs.inputGain)
+                knob(Specs.gateThreshold, on)
+                knob(Specs.gateRelease, on)
             }
         })
 }
@@ -263,18 +259,16 @@ private fun CompPage(host: PlayerHost, landscape: Boolean) {
             }
         },
         knobs = {
-            KnobGrid {
+            KnobGrid(host, landscape) {
                 if (!advanced) {
-                    val ks = knobSize(3, landscape)
-                    ParamKnob(host, Specs.compSustain, size = ks, enabled = on)
-                    ParamKnob(host, Specs.compLevel, size = ks, enabled = on)
-                    ParamKnob(host, Specs.compBlend, size = ks, enabled = on)
+                    knob(Specs.compSustain, on)
+                    knob(Specs.compLevel, on)
+                    knob(Specs.compBlend, on)
                 } else {
-                    val ks = if (landscape) 72.dp else 78.dp
                     listOf(
                         Specs.compThreshold, Specs.compRatio, Specs.compAttack, Specs.compRelease,
                         Specs.compKnee, Specs.compMakeup, Specs.compMix, Specs.compScHpf,
-                    ).forEach { ParamKnob(host, it, size = ks, enabled = on) }
+                    ).forEach { knob(it, on) }
                 }
             }
         })
@@ -333,23 +327,22 @@ private fun BoostPage(host: PlayerHost, landscape: Boolean) {
             choiceRow(host, Choices.boostType, Param.BOOST_TYPE)
             Hint(T.s(R.string.clean_clean_gain_treble_lifts))
         },
-        knobs = { KnobGrid { ParamKnob(host, Specs.boostGain, size = knobSize(1, landscape), enabled = host.params[Param.BOOST_ON] > 0.5f) } })
+        knobs = { KnobGrid(host, landscape) { knob(Specs.boostGain, host.params[Param.BOOST_ON] > 0.5f) } })
 }
 
 @Composable
 private fun DrivePage(host: PlayerHost, landscape: Boolean) {
     val on = host.params[Param.DRIVE_ON] > 0.5f
-    val ks = knobSize(4, landscape)
     FxFrame(host, T.s(R.string.drive_saturation), Param.DRIVE_ON, landscape,
         left = {
             choiceRow(host, Choices.driveType, Param.DRIVE_TYPE)
         },
         knobs = {
-            KnobGrid {
-                ParamKnob(host, Specs.driveGain, size = ks, enabled = on)
-                ParamKnob(host, Specs.driveTone, size = ks, enabled = on)
-                ParamKnob(host, Specs.driveLevel, size = ks, enabled = on)
-                ParamKnob(host, Specs.driveMix, size = ks, enabled = on)
+            KnobGrid(host, landscape) {
+                knob(Specs.driveGain, on)
+                knob(Specs.driveTone, on)
+                knob(Specs.driveLevel, on)
+                knob(Specs.driveMix, on)
             }
         })
 }
@@ -358,7 +351,6 @@ private fun DrivePage(host: PlayerHost, landscape: Boolean) {
 private fun EqPage(host: PlayerHost, landscape: Boolean) {
     val on = host.params[Param.EQ_ON] > 0.5f
     val parametric = host.params[Param.EQ_MODE] > 0.5f
-    val ks = knobSize(4, landscape)
     FxFrame(host, T.s(R.string.equalizer), Param.EQ_ON, landscape,
         left = {
             choiceRow(host, Choices.eqMode, Param.EQ_MODE)
@@ -367,33 +359,18 @@ private fun EqPage(host: PlayerHost, landscape: Boolean) {
             } else Hint(T.s(R.string.bass_at_120_hz_mids))
         },
         knobs = {
-            if (!parametric) KnobGrid {
-                ParamKnob(host, Specs.eqBass, size = ks, enabled = on)
-                ParamKnob(host, Specs.eqMid, size = ks, enabled = on)
-                ParamKnob(host, Specs.eqMidHz, size = ks, enabled = on)
-                ParamKnob(host, Specs.eqTreble, size = ks, enabled = on)
-            } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                KnobGrid {
-                    ParamKnob(host, Specs.eqHpf, size = ks, enabled = on)
-                    ParamKnob(host, Specs.eqLsDb, size = ks, enabled = on)
-                    ParamKnob(host, Specs.eqLsHz, size = ks, enabled = on)
-                    ParamKnob(host, Specs.eqLevel, size = ks, enabled = on)
-                }
-                KnobGrid {
-                    ParamKnob(host, Specs.eqP1Db, size = ks, enabled = on)
-                    ParamKnob(host, Specs.eqP1Hz, size = ks, enabled = on)
-                    ParamKnob(host, Specs.eqP1Q, size = ks, enabled = on)
-                }
-                KnobGrid {
-                    ParamKnob(host, Specs.eqP2Db, size = ks, enabled = on)
-                    ParamKnob(host, Specs.eqP2Hz, size = ks, enabled = on)
-                    ParamKnob(host, Specs.eqP2Q, size = ks, enabled = on)
-                }
-                KnobGrid {
-                    ParamKnob(host, Specs.eqHsDb, size = ks, enabled = on)
-                    ParamKnob(host, Specs.eqHsHz, size = ks, enabled = on)
-                    ParamKnob(host, Specs.eqLpf, size = ks, enabled = on)
-                }
+            if (!parametric) KnobGrid(host, landscape) {
+                knob(Specs.eqBass, on)
+                knob(Specs.eqMid, on)
+                knob(Specs.eqMidHz, on)
+                knob(Specs.eqTreble, on)
+            } else KnobGrid(host, landscape, rows = { listOf(4, 3, 3, 3) }, spread = true) {
+                listOf(
+                    Specs.eqHpf, Specs.eqLsDb, Specs.eqLsHz, Specs.eqLevel,
+                    Specs.eqP1Db, Specs.eqP1Hz, Specs.eqP1Q,
+                    Specs.eqP2Db, Specs.eqP2Hz, Specs.eqP2Q,
+                    Specs.eqHsDb, Specs.eqHsHz, Specs.eqLpf,
+                ).forEach { knob(it, on) }
             }
         })
 }
@@ -430,7 +407,6 @@ private fun EqCurve(host: PlayerHost, on: Boolean) {
 private fun PitchPage(host: PlayerHost, landscape: Boolean) {
     val on = host.params[Param.PITCH_ON] > 0.5f
     val mode = host.params[Param.PITCH_MODE].roundToInt().coerceIn(0, Choices.pitchMode.lastIndex)
-    val ks = knobSize(5, landscape)
     FxFrame(host, "Pitch", Param.PITCH_ON, landscape,
         left = {
             choiceRow(host, Choices.pitchMode, Param.PITCH_MODE)
@@ -439,19 +415,19 @@ private fun PitchPage(host: PlayerHost, landscape: Boolean) {
             if (mode == 0) choiceRow(host, Choices.pitchDryFx, Param.PITCH_DRY_FX)
         },
         knobs = {
-            KnobGrid {
-                if (mode != 4) ParamKnob(host, Specs.pitchDry, size = ks, enabled = on)
-                if (mode == 0) ParamKnob(host, Specs.pitchP2, size = ks, enabled = on)
-                if (mode == 0) ParamKnob(host, Specs.pitchP1, size = ks, enabled = on)
-                if (mode != 4) ParamKnob(host, Specs.pitchM1, size = ks, enabled = on)
-                if (mode != 4) ParamKnob(host, Specs.pitchM2, size = ks, enabled = on)
-                if (mode == 3) ParamKnob(host, Specs.pitchDrive, size = ks, enabled = on)
-                if (mode == 4) ParamKnob(host, Specs.pitchShift, size = ks, enabled = on)
-                if (mode == 4) ParamKnob(host, Specs.pitchShiftMix, size = ks, enabled = on)
-                if (mode == 0 || mode == 4) ParamKnob(host, Specs.pitchDetune, size = ks, enabled = on)
-                if (mode == 0 || mode == 1 || mode == 3) ParamKnob(host, Specs.pitchAttack, size = ks, enabled = on)
-                ParamKnob(host, Specs.pitchFilter, size = ks, enabled = on)
-                if (mode == 0) ParamKnob(host, Specs.pitchQ, size = ks, enabled = on && host.params[Param.PITCH_FILTER] < 0.99f)
+            KnobGrid(host, landscape) {
+                if (mode != 4) knob(Specs.pitchDry, on)
+                if (mode == 0) knob(Specs.pitchP2, on)
+                if (mode == 0) knob(Specs.pitchP1, on)
+                if (mode != 4) knob(Specs.pitchM1, on)
+                if (mode != 4) knob(Specs.pitchM2, on)
+                if (mode == 3) knob(Specs.pitchDrive, on)
+                if (mode == 4) knob(Specs.pitchShift, on)
+                if (mode == 4) knob(Specs.pitchShiftMix, on)
+                if (mode == 0 || mode == 4) knob(Specs.pitchDetune, on)
+                if (mode == 0 || mode == 1 || mode == 3) knob(Specs.pitchAttack, on)
+                knob(Specs.pitchFilter, on)
+                if (mode == 0) knob(Specs.pitchQ, on && host.params[Param.PITCH_FILTER] < 0.99f)
             }
         })
 }
@@ -460,7 +436,6 @@ private fun PitchPage(host: PlayerHost, landscape: Boolean) {
 private fun WahPage(host: PlayerHost, landscape: Boolean) {
     val on = host.params[Param.WAH_ON] > 0.5f
     val mode = host.params[Param.WAH_MODE].roundToInt().coerceIn(0, Choices.wahMode.lastIndex)
-    val ks = knobSize(4, landscape)
     FxFrame(host, "Wah", Param.WAH_ON, landscape,
         left = {
             choiceRow(host, Choices.wahVoice, Param.WAH_VOICE)
@@ -470,15 +445,15 @@ private fun WahPage(host: PlayerHost, landscape: Boolean) {
             if (mode != 2) choiceRow(host, Choices.wahDirection, Param.WAH_DIRECTION)
         },
         knobs = {
-            KnobGrid {
-                ParamKnob(host, Specs.wahFreq, size = ks, enabled = on)
-                if (mode != 2) ParamKnob(host, Specs.wahRange, size = ks, enabled = on)
-                if (mode == 0) ParamKnob(host, Specs.wahSens, size = ks, enabled = on)
-                if (mode == 0) ParamKnob(host, Specs.wahAttack, size = ks, enabled = on)
-                if (mode == 0) ParamKnob(host, Specs.wahDecay, size = ks, enabled = on)
-                if (mode == 1) ParamKnob(host, Specs.wahRate, size = ks, enabled = on)
-                ParamKnob(host, Specs.wahQ, size = ks, enabled = on)
-                ParamKnob(host, Specs.wahMix, size = ks, enabled = on)
+            KnobGrid(host, landscape) {
+                knob(Specs.wahFreq, on)
+                if (mode != 2) knob(Specs.wahRange, on)
+                if (mode == 0) knob(Specs.wahSens, on)
+                if (mode == 0) knob(Specs.wahAttack, on)
+                if (mode == 0) knob(Specs.wahDecay, on)
+                if (mode == 1) knob(Specs.wahRate, on)
+                knob(Specs.wahQ, on)
+                knob(Specs.wahMix, on)
             }
         })
 }
@@ -486,14 +461,13 @@ private fun WahPage(host: PlayerHost, landscape: Boolean) {
 @Composable
 private fun ChorusPage(host: PlayerHost, landscape: Boolean) {
     val on = host.params[Param.CHORUS_ON] > 0.5f
-    val ks = knobSize(3, landscape)
     FxFrame(host, "Chorus", Param.CHORUS_ON, landscape,
         left = { choiceRow(host, Choices.chorusMode, Param.CHORUS_MODE) },
         knobs = {
-            KnobGrid {
-                ParamKnob(host, Specs.chorusRate, size = ks, enabled = on)
-                ParamKnob(host, Specs.chorusDepth, size = ks, enabled = on)
-                ParamKnob(host, Specs.chorusMix, size = ks, enabled = on)
+            KnobGrid(host, landscape) {
+                knob(Specs.chorusRate, on)
+                knob(Specs.chorusDepth, on)
+                knob(Specs.chorusMix, on)
             }
         })
 }
@@ -501,15 +475,14 @@ private fun ChorusPage(host: PlayerHost, landscape: Boolean) {
 @Composable
 private fun PhaserPage(host: PlayerHost, landscape: Boolean) {
     val on = host.params[Param.PHASER_ON] > 0.5f
-    val ks = knobSize(4, landscape)
     FxFrame(host, "Phaser", Param.PHASER_ON, landscape,
         left = { choiceRow(host, Choices.phaserStages, Param.PHASER_STAGES) },
         knobs = {
-            KnobGrid {
-                ParamKnob(host, Specs.phaserRate, size = ks, enabled = on)
-                ParamKnob(host, Specs.phaserDepth, size = ks, enabled = on)
-                ParamKnob(host, Specs.phaserFeedback, size = ks, enabled = on)
-                ParamKnob(host, Specs.phaserMix, size = ks, enabled = on)
+            KnobGrid(host, landscape) {
+                knob(Specs.phaserRate, on)
+                knob(Specs.phaserDepth, on)
+                knob(Specs.phaserFeedback, on)
+                knob(Specs.phaserMix, on)
             }
         })
 }
@@ -520,7 +493,6 @@ private fun TremoloPage(host: PlayerHost, landscape: Boolean) {
     val mode = host.params[Param.TREMOLO_MODE].roundToInt().coerceIn(0, Choices.tremoloMode.lastIndex)
     val wave = host.params[Param.TREMOLO_WAVE].roundToInt().coerceIn(0, Choices.tremoloWave.lastIndex)
     val bpm = host.params[Param.DELAY_BPM]
-    val ks = knobSize(5, landscape)
     FxFrame(host, "Tremolo", Param.TREMOLO_ON, landscape,
         left = {
             choiceRow(host, Choices.tremoloMode, Param.TREMOLO_MODE)
@@ -546,12 +518,12 @@ private fun TremoloPage(host: PlayerHost, landscape: Boolean) {
             }
         },
         knobs = {
-            KnobGrid {
-                ParamKnob(host, Specs.tremoloRate, size = ks, enabled = on)
-                ParamKnob(host, Specs.tremoloDepth, size = ks, enabled = on)
-                ParamKnob(host, Specs.tremoloSmooth, size = ks, enabled = on && Choices.tremoloWaveHasEdges(wave))
-                ParamKnob(host, Specs.tremoloDuty, size = ks, enabled = on)
-                ParamKnob(host, Specs.tremoloStereo, size = ks, enabled = on && mode != 2)
+            KnobGrid(host, landscape) {
+                knob(Specs.tremoloRate, on)
+                knob(Specs.tremoloDepth, on)
+                knob(Specs.tremoloSmooth, on && Choices.tremoloWaveHasEdges(wave))
+                knob(Specs.tremoloDuty, on)
+                knob(Specs.tremoloStereo, on && mode != 2)
             }
         })
 }
@@ -564,7 +536,6 @@ private fun TremoloPage(host: PlayerHost, landscape: Boolean) {
 private fun RotaryPage(host: PlayerHost, landscape: Boolean) {
     val on = host.params[Param.ROTARY_ON] > 0.5f
     val speed = host.params[Param.ROTARY_SPEED].roundToInt().coerceIn(0, Choices.rotarySpeed.lastIndex)
-    val ks = knobSize(3, landscape)
     FxFrame(host, "Rotary", Param.ROTARY_ON, landscape,
         left = {
             RotarySpeedSwitch(speed) { host.setParam(Param.ROTARY_SPEED, it.toFloat()) }
@@ -575,11 +546,11 @@ private fun RotaryPage(host: PlayerHost, landscape: Boolean) {
             Hint(T.s(R.string.rotary_midi_hint))
         },
         knobs = {
-            KnobGrid {
-                ParamKnob(host, Specs.rotaryDrive, size = ks, enabled = on)
-                ParamKnob(host, Specs.rotaryVolume, size = ks, enabled = on)
-                ParamKnob(host, Specs.rotaryBalance, size = ks, enabled = on)
-                ParamKnob(host, Specs.rotaryMix, size = ks, enabled = on)
+            KnobGrid(host, landscape) {
+                knob(Specs.rotaryDrive, on)
+                knob(Specs.rotaryVolume, on)
+                knob(Specs.rotaryBalance, on)
+                knob(Specs.rotaryMix, on)
             }
         })
 }
@@ -621,7 +592,6 @@ private fun PadPage(host: PlayerHost, landscape: Boolean) {
     val mode = host.params[Param.PAD_MODE].roundToInt().coerceIn(0, Choices.padMode.lastIndex)
     val autoAttack = host.params[Param.PAD_AUTO_ATTACK] > 0.5f
     val layers = padLayers(host)
-    val ks = knobSize(4, landscape)
     FxFrame(host, "Pad", Param.PAD_ON, landscape,
         left = {
             choiceRow(host, Choices.padMode, Param.PAD_MODE)
@@ -659,18 +629,18 @@ private fun PadPage(host: PlayerHost, landscape: Boolean) {
         },
         knobs = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                KnobGrid {
-                    ParamKnob(host, Specs.padDry, size = ks)
-                    ParamKnob(host, Specs.padEffect, size = ks)
-                    ParamKnob(host, Specs.padSpeed(mode, autoAttack), size = ks)
-                    ParamKnob(host, Specs.padGliss, size = ks, enabled = mode != PadMode.MOMENT)
+                KnobGrid(host, landscape) {
+                    knob(Specs.padDry)
+                    knob(Specs.padEffect)
+                    knob(Specs.padSpeed(mode, autoAttack))
+                    knob(Specs.padGliss, mode != PadMode.MOMENT)
                 }
-                NeuSection(T.s(R.string.pad_advanced), Modifier.padding(horizontal = 4.dp))
-                KnobGrid {
-                    ParamKnob(host, Specs.padSens, size = ks, enabled = mode == PadMode.AUTO)
-                    ParamKnob(host, Specs.padMemory, size = ks, enabled = mode != PadMode.AUTO)
-                    ParamKnob(host, Specs.padCharacter, size = ks)
-                    ParamKnob(host, Specs.padTone, size = ks)
+                NeuCardTitle(T.s(R.string.pad_advanced), Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp))
+                KnobGrid(host, landscape) {
+                    knob(Specs.padSens, mode == PadMode.AUTO)
+                    knob(Specs.padMemory, mode != PadMode.AUTO)
+                    knob(Specs.padCharacter)
+                    knob(Specs.padTone)
                 }
             }
         })
@@ -680,7 +650,6 @@ private fun PadPage(host: PlayerHost, landscape: Boolean) {
 private fun DelayPage(host: PlayerHost, landscape: Boolean) {
     val t = LocalNeu.current
     val on = host.params[Param.DELAY_ON] > 0.5f
-    val ks = knobSize(9, landscape)
     val multi = host.params[Param.DELAY_MULTI] > 0.5f
     val reverse = host.params[Param.DELAY_MODEL].roundToInt() == 3
     FxFrame(host, "Delay", Param.DELAY_ON, landscape,
@@ -715,17 +684,17 @@ private fun DelayPage(host: PlayerHost, landscape: Boolean) {
             Hint(T.s(R.string.delay_hold_hint))
         },
         knobs = {
-            KnobGrid {
+            KnobGrid(host, landscape) {
                 // muovere il tempo a mano = tempo libero (azzera il BPM del tap)
-                ParamKnob(host, Specs.delayTime, size = ks, enabled = on, onUserChange = { host.setParam(Param.DELAY_BPM, 0f) })
-                ParamKnob(host, Specs.delayFeedback, size = ks, enabled = on)
-                ParamKnob(host, Specs.delayMix, size = ks, enabled = on)
-                ParamKnob(host, Specs.delayBlend, size = ks, enabled = on)
-                ParamKnob(host, Specs.delayTone, size = ks, enabled = on)
-                ParamKnob(host, Specs.delayMod, size = ks, enabled = on)
-                ParamKnob(host, Specs.delayShimmer, size = ks, enabled = on)
-                ParamKnob(host, Specs.delayDuck, size = ks, enabled = on)
-                ParamKnob(host, Specs.delayDuckRelease, size = ks, enabled = on && host.params[Param.DELAY_DUCK] > 0.001f)
+                knob(Specs.delayTime, on) { host.setParam(Param.DELAY_BPM, 0f) }
+                knob(Specs.delayFeedback, on)
+                knob(Specs.delayMix, on)
+                knob(Specs.delayBlend, on)
+                knob(Specs.delayTone, on)
+                knob(Specs.delayMod, on)
+                knob(Specs.delayShimmer, on)
+                knob(Specs.delayDuck, on)
+                knob(Specs.delayDuckRelease, on && host.params[Param.DELAY_DUCK] > 0.001f)
             }
         })
 }
@@ -781,7 +750,6 @@ private fun HoldButton(host: PlayerHost, modifier: Modifier = Modifier) {
 private fun IrPage(host: PlayerHost, landscape: Boolean) {
     val on = host.params[Param.IR_FX_ON] > 0.5f
     val s = host.irFx
-    val ks = knobSize(2, landscape)
     var library by remember { mutableStateOf(false) }
     if (library) LibraryDialog(host, org.nama2.android.IR_FX_SLOT, true) { library = false }
     FxFrame(host, T.s(R.string.ir_pedal_title), Param.IR_FX_ON, landscape,
@@ -802,9 +770,9 @@ private fun IrPage(host: PlayerHost, landscape: Boolean) {
             Hint(T.s(R.string.ir_pedal_hint))
         },
         knobs = {
-            KnobGrid {
-                ParamKnob(host, Specs.irFxMix, size = ks, enabled = on)
-                ParamKnob(host, Specs.irFxLevel, size = ks, enabled = on)
+            KnobGrid(host, landscape) {
+                knob(Specs.irFxMix, on)
+                knob(Specs.irFxLevel, on)
             }
         })
 }
@@ -848,15 +816,15 @@ private fun PnamPage(host: PlayerHost, landscape: Boolean) {
                     listOf(T.s(R.string.maximum_fidelity_more_cpu), T.s(R.string.low_cpu_latency)),
                 )
             }
+            // gli interruttori a posizioni del file sono tasti: fuori dal pannello, come i tipi degli altri effetti
+            if (info != null) PnamSwitches(host, info, org.nama2.android.rig.PnamInfo.PEDAL_INSTANCE, on)
         },
         knobs = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (info != null) PnamControls(host, info, org.nama2.android.rig.PnamInfo.PEDAL_INSTANCE, on, landscape)
-                val ks = knobSize(2, landscape)
-                KnobGrid {
-                    ParamKnob(host, Specs.pnamFxIn, size = ks, enabled = on)
-                    ParamKnob(host, Specs.pnamFxOut, size = ks, enabled = on)
-                }
+            // una riga sua per ingresso e uscita, sotto le manopole del file
+            KnobGrid(host, landscape, rows = { n -> knobRows(n - 2) + 2 }) {
+                if (info != null) pnamKnobs(host, info, org.nama2.android.rig.PnamInfo.PEDAL_INSTANCE, on)
+                knob(Specs.pnamFxIn, on)
+                knob(Specs.pnamFxOut, on)
             }
         })
 }
@@ -865,7 +833,6 @@ private fun PnamPage(host: PlayerHost, landscape: Boolean) {
 private fun ReverbPage(host: PlayerHost, landscape: Boolean) {
     val on = host.params[Param.REVERB_ON] > 0.5f
     val shimmer = host.params[Param.REVERB_TYPE].roundToInt() == 4
-    val ks = knobSize(if (shimmer) 9 else 6, landscape)
     FxFrame(host, T.s(R.string.reverb), Param.REVERB_ON, landscape,
         left = {
             choiceRow(host, Choices.reverbType, Param.REVERB_TYPE)
@@ -876,16 +843,16 @@ private fun ReverbPage(host: PlayerHost, landscape: Boolean) {
             }
         },
         knobs = {
-            KnobGrid {
-                ParamKnob(host, Specs.reverbMix, size = ks, enabled = on)
-                ParamKnob(host, Specs.reverbBlend, size = ks, enabled = on)
-                ParamKnob(host, Specs.reverbDecay, size = ks, enabled = on)
-                ParamKnob(host, Specs.reverbSize, size = ks, enabled = on)
-                ParamKnob(host, Specs.reverbDamp, size = ks, enabled = on)
-                ParamKnob(host, Specs.reverbPredelay, size = ks, enabled = on)
-                if (shimmer) ParamKnob(host, Specs.reverbShimmer, size = ks, enabled = on)
-                if (shimmer) ParamKnob(host, Specs.reverbSwell, size = ks, enabled = on)
-                if (shimmer) ParamKnob(host, Specs.reverbMod, size = ks, enabled = on)
+            KnobGrid(host, landscape) {
+                knob(Specs.reverbMix, on)
+                knob(Specs.reverbBlend, on)
+                knob(Specs.reverbDecay, on)
+                knob(Specs.reverbSize, on)
+                knob(Specs.reverbDamp, on)
+                knob(Specs.reverbPredelay, on)
+                if (shimmer) knob(Specs.reverbShimmer, on)
+                if (shimmer) knob(Specs.reverbSwell, on)
+                if (shimmer) knob(Specs.reverbMod, on)
             }
         })
 }

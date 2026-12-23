@@ -3346,3 +3346,41 @@ telefono.
 
 **Da provare sul telefono.** Aggiornamento sopra una versione con i nomi italiani: elenco dei global preset e dei preset di un
 effetto in inglese, numeri invariati, un preset rinominato a mano uguale a prima.
+
+## 7z55. Manopole in un pannello del colore del pedale — FATTO (23/12), da provare sul telefono
+
+**Richiesta.** «Vorrei che i potenziometri fossero contenuti all'interno di una tab che sia dello stesso colore del pedale di
+quell'effetto. Per esempio, se il distorsore è verde, allora la tab dove sono contenuti i potenziometri sarà verde.»
+
+**Com'è.** In ogni pagina di effetto le manopole, con valori ed etichette, stanno in un pannello smaltato dello stesso colore del
+riquadro della Board: bordo nero, raggio del pedale (12 in Classic M, 8 in Classic F). Titolo, Preset, interruttore, tipi e
+spiegazioni restano fuori. La pagina Amp non cambia. Aperta dalla Live, la pagina prende il colore che il pedale ha lì (il Chorus è
+viola). EQ, Pad, IR e NAM parametrico hanno lo stesso grigio, come sulla Board.
+
+**Scritte.** Scure (`#15110A`) su Comp, Chorus, Delay, Riverbero, EQ, Pad, IR e NAM parametrico; bianche sugli altri. Sempre piene,
+contrasto almeno 4,5:1 (`KnobPanelTest`). Le miscele sono sui valori sRGB: il `lerp` di Compose scurisce di più.
+
+**Spento.** Lo smalto si scurisce del 58 % e le manopole restano piene ma a luce bassa: con la trasparenza lo smalto ci passava
+attraverso. Restano accese quelle che lavorano sempre: «Ingresso» del Gate e quelle del Pad. Una manopola esclusa da sola a pedale
+acceso resta trasparente (45 %).
+
+**Righe fisse.** Fino a 4 su una riga, poi 3+2, 3+3, 4+3, 4+4, 3+3+3; EQ parametrico 4+3+3+3; Pad 4, «Avanzate», 4. Se una scritta
+non entra nella sua colonna la riga si ridivide secondo il bisogno e le scritte non si accavallano. Manopole da 104, 96, 80 o 72 dp
+in verticale, 96, 92, 80 o 72 in orizzontale.
+
+**NAM parametrico.** Le manopole del file e Ingresso/Uscita sono nello stesso pannello; gli interruttori a posizioni sono tasti e
+stanno sopra, fuori dal pannello.
+
+**Sistemati intanto.** Con «Copia su…» l'interruttore si schiacciava sui telefoni larghi 360 dp: tasti un po' più stretti; in
+orizzontale, in quel caso, non c'è la scritta Acceso/Spento. «Drive / Saturazione» a 39 sp invece di 40, così entra.
+
+**Codice.** `ui/KnobPanel.kt` (nuovo): `KnobPanel`, `KnobGrid`, `knobRows`, `knobSlots`, `panelColors`; `FxFrame` avvolge le
+manopole; `NeuKnob` legge `LocalKnobPanel`. Le skin non più offerte (Minimal, Notte) non hanno il pannello.
+
+**Non toccato.** I riquadri spenti della Board (scuriti del 28 %).
+
+**Verifiche.** `check_strings.py`, `check_params.py`, conti di contrasto e posti rifatti a parte. Compilazione e JUnit nella CI. Mai
+provato sul telefono.
+
+**Da provare sul telefono.** Le 16 pagine accese e spente, in verticale e orizzontale; EQ parametrico e Delay con le etichette
+lunghe; un effetto doppio con «Copia su…»; il Chorus aperto dalla Live.

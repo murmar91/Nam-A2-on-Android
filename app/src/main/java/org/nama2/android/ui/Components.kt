@@ -519,7 +519,10 @@ private fun ChipText(text: String, selected: Boolean, size: Int, color: Color, r
 
 /** Chip di scelta: selezionato = incavato con testo verde; altrimenti in rilievo. [reserve]: le altre scritte che può avere. */
 @Composable
-fun NeuChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, reserve: List<String> = emptyList()) {
+fun NeuChip(
+    text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, reserve: List<String> = emptyList(),
+    sidePadding: Dp = 14.dp,
+) {
     val t = LocalNeu.current
     val shape = RoundedCornerShape(18.dp)
     Box(
@@ -531,7 +534,7 @@ fun NeuChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modi
             )
             .clickable(role = Role.RadioButton, onClick = onClick)
             .semantics { stateDescription = if (selected) "selezionato" else T.s(R.string.not_selected) }
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = sidePadding),
         contentAlignment = Alignment.Center,
     ) {
         ChipText(text, selected, 13, if (selected) t.primary else t.ink, reserve)
@@ -760,9 +763,14 @@ fun NeuKnob(
     val onFracRef by rememberUpdatedState(onFraction)
     val resetRef by rememberUpdatedState(onReset)
     val f = fraction.coerceIn(0f, 1f)
+    // nel pannello colorato (§7z55) a pedale spento la manopola resta piena ma a luce bassa; la trasparenza resta per quelle
+    // escluse una per una a pedale acceso, e fuori dal pannello
+    val panel = LocalKnobPanel.current
+    val low = !enabled && panel == false
+    fun lit(c: Color) = if (low) lowLight(c) else c
 
     Column(
-        modifier.alpha(if (enabled) 1f else 0.4f),
+        modifier.alpha(if (enabled || low) 1f else if (panel == true) 0.45f else 0.4f),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -807,7 +815,7 @@ fun NeuKnob(
                         val a = Math.toRadians((-135.0 + 27.0 * i) - 90.0)
                         val len = if (i % 5 == 0) 7.dp.toPx() else 5.dp.toPx()
                         drawLine(
-                            t.ink.copy(alpha = 0.85f),
+                            t.ink.copy(alpha = if (panel == null) 0.85f else if (low) 0.5f else 0.9f),
                             Offset(c.x + (rOuter - len) * Math.cos(a).toFloat(), c.y + (rOuter - len) * Math.sin(a).toFloat()),
                             Offset(c.x + rOuter * Math.cos(a).toFloat(), c.y + rOuter * Math.sin(a).toFloat()),
                             strokeWidth = 1.7.dp.toPx(), cap = StrokeCap.Round,
@@ -817,14 +825,14 @@ fun NeuKnob(
                     drawCircle(Color.Black, body + 2.dp.toPx())
                     drawCircle(
                         Brush.radialGradient(
-                            listOf(if (m) Color(0xFF54493B) else Color(0xFF4C4E4E), if (m) Color(0xFF1D1913) else Color(0xFF1B1C1C), Color(0xFF080808)),
+                            listOf(if (m) Color(0xFF54493B) else Color(0xFF4C4E4E), if (m) Color(0xFF1D1913) else Color(0xFF1B1C1C), Color(0xFF080808)).map { lit(it) },
                             Offset(c.x - body * 0.3f, c.y - body * 0.4f), body * 1.7f,
                         ),
                         body,
                     )
                     rotate(degrees = -135f + 270f * f, pivot = c) {
                         drawRoundRect(
-                            if (m) Color(0xFFF3ECD8) else Color.White,
+                            lit(if (m) Color(0xFFF3ECD8) else Color.White),
                             topLeft = Offset(c.x - 1.5.dp.toPx(), c.y - body + 3.dp.toPx()),
                             size = Size(3.dp.toPx(), body * 0.5f),
                             cornerRadius = CornerRadiusOf(1.5.dp.toPx()),
@@ -832,7 +840,7 @@ fun NeuKnob(
                     }
                     val metal = if (m) listOf(Color(0xFFECD08A), Color(0xFFA98233), Color(0xFFECD08A), Color(0xFFA98233), Color(0xFFECD08A))
                     else listOf(Color(0xFFFAFAFA), Color(0xFF8A8D8B), Color(0xFFFAFAFA), Color(0xFF8A8D8B), Color(0xFFFAFAFA))
-                    drawCircle(Brush.sweepGradient(metal, c), s * 0.14f)
+                    drawCircle(Brush.sweepGradient(metal.map { lit(it) }, c), s * 0.14f)
                     drawCircle(Color.Black.copy(alpha = 0.35f), s * 0.14f, style = Stroke(1.dp.toPx()))
                 }
             } else {
@@ -863,8 +871,11 @@ fun NeuKnob(
         }
         if (showText) {
             // valore nello spazio della scritta più lunga: la colonna non si allarga e le manopole accanto non si spostano
-            NeuText(valueText, size = 15, weight = FontWeight.Medium, maxLines = 1, textAlign = TextAlign.Center, reserve = valueReserve)
-            NeuLabel(label)
+            NeuText(
+                valueText, size = 15, weight = if (panel == null) FontWeight.Medium else FontWeight.SemiBold, maxLines = 1,
+                textAlign = TextAlign.Center, reserve = valueReserve,
+            )
+            NeuLabel(label, alpha = if (panel == null) 0.82f else 1f)
         }
     }
 }

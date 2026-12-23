@@ -49,6 +49,20 @@ fun PnamControls(host: PlayerHost, info: PnamInfo, instance: Int, enabled: Boole
     }
 }
 
+/** Le manopole del file nel pannello del pedale (§7z55), insieme a ingresso e uscita. */
+internal fun KnobSet.pnamKnobs(host: PlayerHost, info: PnamInfo, instance: Int, enabled: Boolean) {
+    info.controls.forEachIndexed { i, c ->
+        val id = Param.pnamControl(instance, i)
+        if (!c.isSwitch) item(id) { size -> PnamKnob(host, c, id, size, enabled) }
+    }
+}
+
+/** Gli interruttori a posizioni del file, da soli (nel pedale stanno sopra il pannello delle manopole). */
+@Composable
+internal fun PnamSwitches(host: PlayerHost, info: PnamInfo, instance: Int, enabled: Boolean) {
+    info.controls.forEachIndexed { i, c -> if (c.isSwitch) PnamSwitch(host, c, Param.pnamControl(instance, i), enabled) }
+}
+
 @Composable
 private fun PnamKnob(host: PlayerHost, c: PnamControl, id: Int, size: Dp, enabled: Boolean) {
     val v = host.params[id].coerceIn(c.min, c.max)
