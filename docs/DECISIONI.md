@@ -3243,3 +3243,64 @@ Con i caratteri ingranditi sono usciti due difetti, corretti prima del commit: r
 
 **Da provare sul telefono.** Tieni premuto e trascina, anche fino in fondo all'elenco; tastiera che si apre da sola con *Salva
 nuovo* e *Rinomina*; un Program Change dalla pedaliera dopo aver spostato un preset; orizzontale.
+
+## 7z53. Preset del mattfig pack: il profilo nudo — FATTO (23/12), da provare sul telefono
+
+**Richiesta.** Ricontrollare profili e preset del mattfig pack, con piccole modifiche o preset nuovi se stanno meglio.
+Sistemare «Edge» e la ritmica dei Pink Floyd, che erano brutti. In tutti i preset non lavorare sul Drive, cioè sul gain del
+profilo NAM: «Devono essere profili nudi e crudi così come sono stati progettati».
+
+Cambia due cose del §7z48: i preset e la regola «lo dice il file», che ora ha due eccezioni.
+
+**Regola.** Il profilo suona com'è stato catturato: Drive e Volume del NAM a 0 dB, Boost e Drive spenti, IR del modello spenta
+(la cassa è nella cattura), davanti all'ampli solo il Gate. EQ, compressore e ambiente stanno dopo l'ampli e solo dove servono.
+L'Ingresso non è nel preset: è la taratura dello strumento. `MattfigPackTest` controlla tutto questo sull'indice vero.
+
+**Cosa non andava** (misurato con il motore dell'app su PC, con frasi di chitarra registrata in diretta).
+
+- 25 preset su 27 cambiavano il gain della cattura: Drive del NAM diverso da 0 in sette (da −8 a +3 dB), Boost davanti
+  all'ampli in venti, compressore davanti in otto, pedale Drive nel basso. Nudi solo «Surf» e «Anni '80».
+- «Pink Floyd · ritmica e arpeggi»: l'Hiwatt «HW DR Hot» a −8 dB di Drive usciva scuro e circa 7 dB più piano degli altri. A
+  gain di serie si sporca sugli accordi forti: non è un profilo da ritmica pulita.
+- «Edge»: la cattura «Acey30 TB MG» dell'AC30 è già satura e gli accordi si impastano. Fra le note e i prodotti di
+  intermodulazione ci sono 8 dB; nelle catture di un Vox AC15 pulito usate come confronto sono 17-22.
+- «JCM800 · hard rock più sporco» usava «RMonster MG DI»: il file si dice `amp_cab`, ma è una testata senza cassa. «Stealth
+  Ch2 MG 412-2» si dice `amp` e la cassa ce l'ha. Gli altri 30 file dicono il vero.
+- Caricare un preset riportava l'Ingresso a 0 dB. Riverberi «room» quasi muti, 23-27 dB sotto il suono diretto. «Shiva» con il
+  delay a 420 ms invece di 409 (croma puntata a 110 BPM).
+
+**Preset.** Ora sono 29, uno almeno per ogni profilo con la cassa; senza preset restano le cinque testate (DI).
+
+- **2, «Pink Floyd · ritmica pulita»**: passa a Sir Hedgie MG 212, il profilo più pulito del pacchetto. EQ, compressore
+  leggero, chorus, nastro in croma puntata, plate.
+- **6, «Edge · chime e delay puntato»**: passa a Royalish 1967 Low Gain 212, pulito e brillante (fra le note e i prodotti di
+  intermodulazione circa 20 dB). Meno bassi, compressore leggero, delay digitale in croma puntata a 120 BPM ben in vista, hall.
+- **28, «Edge · AC30 spinto e delay»** (nuovo): l'Acey30 di prima, nudo, per chi vuole il suono più sporco.
+- **29, «Pink Floyd · arpeggi e phaser (HW 212)»** (nuovo): l'HW DR Hot a gain di serie, un po' di acuti, phaser lento.
+- **4, «JCM800 hot-rod · hard rock più sporco»**: passa a Stealth Ch2 MG 412-2, la JCM800 modificata da Lee Jackson.
+- EQ e compressore ci sono solo in 2, 6 e 29. Gli altri hanno solo ambiente, phaser o tremolo; 18, 21, 22 e 27 solo il gate.
+- Nomi cambiati perché il boost non c'è più: 7 «Queen · assolo in stile May», 15 «Wizard · assolo (lead boost dell'ampli)», 26
+  «Orange OR120 · crunch caldo '70». Stanno tutti su due righe nella pagina «Global preset».
+- Volume: su nove frasi la media di ogni preset resta entro 0,6 dB dalla mediana di tutti.
+
+**Preset già installati.** Una copia mai toccata prende i valori nuovi con l'aggiornamento dell'app, al suo posto nell'elenco
+(stesso Program Change). Una ritoccata e salvata, rinominata o cancellata resta com'è. Per riconoscere quelle intatte l'indice
+porta i valori della versione di prima (`previous`). 28 e 29 si aggiungono in fondo.
+
+**Codice.** `scripts/mattfig_pack.py` (nuovo) contiene i preset e riscrive `index.json`. `MattfigPack.PackPreset.renews` e
+`MainActivity.installMattfigPack` rinnovano le copie intatte. `NamGear.CORRECTED` corregge i due file, riconosciuti dall'id
+TONE3000. `Rig.apply`: un global preset senza l'Ingresso lo lascia com'è, scene comprese; quelli salvati dall'utente ce l'hanno
+e lo portano con sé, come prima.
+
+**Non toccato.** I suoni di fabbrica (`FactorySounds`) hanno ancora l'Ingresso a 0 dB. I profili restano in versione Lite: la Full
+suona quasi uguale (scarti di 1-3 dB nello spettro) e costa circa quattro volte la CPU.
+
+**Verifiche.** Spenti gli effetti dopo l'ampli, ogni preset dà gli stessi identici campioni del profilo caricato da solo;
+prima succedeva in 2 casi su 27. App intera compilata con Kotlin, Compose e AndroidX veri; 357 JUnit, 6 nuovi.
+Aggiornamento simulato su PC con il codice dell'app: preset intatti rinnovati, uno ritoccato, uno rinominato, uno
+risalvato e uno cancellato rispettati. `check_params.py`, `check_strings.py`. Mai provato sul telefono né giudicato a
+orecchio con una chitarra vera.
+
+**Da provare sul telefono.** I due Edge e i tre Pink Floyd con la propria chitarra: quantità di delay, acuti, volume fra un preset
+e l'altro. Aggiornamento sopra una versione con i preset vecchi: i nomi nuovi al posto giusto, i preset ritoccati uguali a prima.
+Ingresso regolato, poi un preset del pacchetto: la regolazione resta.

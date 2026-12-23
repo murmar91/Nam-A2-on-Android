@@ -90,6 +90,21 @@ class SceneLogicTest {
         assertEquals(2, h.select(0)) // riverbero e chorus: l'ingresso non cambia con la scena
     }
 
+    /** L'ingresso è la taratura dello strumento: un preset che non lo dice (mattfig pack, 7z53) lo lascia com'è, scene comprese. */
+    @Test fun presetSenzaIngressoLasciaLaTaratura() {
+        val h = Host()
+        h.edit(Param.INPUT_GAIN_DB, 5f)
+        fun preset(params: Map<String, Any?>) = Preset("x", PresetKind.GLOBAL, "x", -1, mapOf("params" to params, "order" to Block.DEFAULT_ORDER))
+        Rig(h).apply(preset(mapOf(Param.MASTER_DB.toString() to -3.0)), h.scenes)
+        assertEquals(5f, h.p[Param.INPUT_GAIN_DB])
+        assertEquals(-3f, h.p[Param.MASTER_DB])
+        assertTrue(h.scenes.scenes.all { it.value(Param.INPUT_GAIN_DB) == 5f })
+        // uno salvato dall'utente ha il suo ingresso e lo porta con sé
+        Rig(h).apply(preset(mapOf(Param.INPUT_GAIN_DB.toString() to 2.0)), h.scenes)
+        assertEquals(2f, h.p[Param.INPUT_GAIN_DB])
+        assertTrue(h.scenes.scenes.all { it.value(Param.INPUT_GAIN_DB) == 2f })
+    }
+
     @Test fun ilTempoBattutoRestaCambiandoScena() {
         val h = Host()
         // scena 1: delay a tempo, 1/4 a 120

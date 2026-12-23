@@ -29,7 +29,7 @@ Ogni modello può avere la sua cassa (IR): nella pagina del modello premi **Cari
 
 Se una IR è lunga puoi accorciarla con il selettore di lunghezza, anche mentre suoni. Alcuni file hanno un difetto che si sente come una piccola eco dopo il colpo: l'app lo toglie da sola e te lo segnala con «eco tolta». La IR va caricata dopo il modello, e l'app la salva nei global preset.
 
-L'app include il **mattfig pack**: 32 profili NAM A2 gratuiti di [mattfig](https://www.mattfig.com) e 27 global preset pronti,
+L'app include il **mattfig pack**: 32 profili NAM A2 gratuiti di [mattfig](https://www.mattfig.com) e 29 global preset pronti,
 aggiunti alla Libreria all'avvio senza toccare i tuoi (vedi le [note di terze parti](THIRD_PARTY_NOTICES.md)).
 
 ## La pedaliera
@@ -189,6 +189,7 @@ Nam-A2-on-Android/
 ├── .github/workflows/android.yml     CI: test su PC e della logica Kotlin; APK di debug solo su richiesta
 ├── scripts/setup_deps.sh             scarica NAM Core v0.6.0 + Eigen + Signalsmith Stretch/Linear
 ├── scripts/fetch_fonts.sh            scarica i font dell'interfaccia (Big Shoulders, Atkinson Hyperlegible Next)
+├── scripts/mattfig_pack.py           scrive i preset del mattfig pack (app/src/main/assets/mattfig/index.json)
 ├── docs/                             decisioni tecniche e design dell'interfaccia
 ├── LICENSE / THIRD_PARTY_NOTICES.md  licenza del progetto (GPLv3; MIT fino alla v0.2.0, in `LICENSE.MIT`) e componenti di terze parti
 ├── tests/check_strings.py            verifica i testi: stesse chiavi e segnaposto in inglese e italiano, argomenti di ogni T.s(...)

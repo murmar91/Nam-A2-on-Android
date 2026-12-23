@@ -30,4 +30,11 @@ class NamGearTest {
         // «DI» nel nome ma cassa nei metadati: vale il file
         assertTrue(NamGear.hasCab(nam(""""name":"Fig RMonster MG DI","gear_type":"amp_cab"""")))
     }
+
+    @Test fun iDueFileCheSiDichiaranoAlContrario() {
+        // misurato sullo spettro (§7z53): RMonster MG DI è una testata, Stealth Ch2 MG 412-2 ha la cassa
+        assertFalse(NamGear.hasCab(nam(""""name":"Fig RMonster MG DI","gear_type":"amp_cab","t3k_id":427152""")))
+        assertTrue(NamGear.hasCab(nam(""""gear_type":"amp","tone_type":"hi_gain","t3k_id": 581486""")))
+        assertTrue(NamGear.hasCab(nam(""""gear_type":"amp_cab","t3k_id":427151"""))) // RMonster MG 212: è giusto com'è
+    }
 }

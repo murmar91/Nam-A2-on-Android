@@ -182,8 +182,9 @@ class Rig(private val host: RigHost) {
     }
 
     /**
-     * Applica un preset: i parametri mancanti (preset vecchi) tornano ai valori predefiniti. Preset globale: [scenes]
-     * prende le sue scene prima dei valori, così i valori scritti (quelli della prima scena) finiscono nella scena giusta.
+     * Applica un preset: i parametri mancanti (preset vecchi) tornano ai valori predefiniti, tranne l'ingresso, che resta
+     * com'è. Preset globale: [scenes] prende le sue scene prima dei valori, così i valori scritti (quelli della prima scena)
+     * finiscono nella scena giusta.
      */
     fun apply(p: Preset, scenes: SceneSet? = null, inst: Int = 0) {
         val params = p.data.obj("params") ?: emptyMap()
@@ -203,7 +204,10 @@ class Rig(private val host: RigHost) {
             PresetKind.GLOBAL -> {
                 scenes?.loadPreset(p.data)
                 setAll(Blocks.BOARD_PARAMS)
-                setAll(Blocks.GLOBAL_ONLY)
+                setAll(Blocks.GLOBAL_ONLY - Param.INPUT_GAIN_DB)
+                // l'ingresso è la taratura dello strumento: un preset che non lo dice (mattfig pack, 7z53) lo lascia com'è;
+                // si riscrive comunque, così entra anche nelle scene appena caricate
+                host.setParamRaw(Param.INPUT_GAIN_DB, params.float(Param.INPUT_GAIN_DB.toString(), host.param(Param.INPUT_GAIN_DB)))
                 val order = (p.data.list("order"))?.mapNotNull { (it as? Number)?.toInt() }
                 // split (7z31): la fila salvata; i preset di prima hanno solo l'ordine e tornano senza split
                 val topo = p.data.list("topo")?.mapNotNull { (it as? Number)?.toInt() }?.let { Topology.of(it, p.data["split"] == true) }

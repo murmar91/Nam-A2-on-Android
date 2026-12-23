@@ -1256,6 +1256,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
      * (cartella per ampli, tag «mattfig pack»; lo stesso contenuto non si duplica, uno diverso con lo stesso nome prende un
      * numero), i preset in fondo all'elenco con id fissi, e il suono attuale non cambia. Ogni profilo e ogni preset si offre
      * una volta sola: chi li toglie non li ritrova, chi li ha modificati li tiene (un preset con lo stesso id non si sostituisce).
+     * Un preset del pacchetto cambiato da un aggiornamento e mai toccato prende i valori nuovi, al suo posto nell'elenco.
      */
     private fun installMattfigPack() {
         lifecycleScope.launch {
@@ -1286,9 +1287,17 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             val (index, files) = saved
             var added = 0
             for (pp in index.presets) {
+                val stored = presetStore.get(PresetKind.GLOBAL, pp.id)
+                if (stored != null && pp.renews(stored)) {
+                    val f = files[pp.modelPath] ?: continue // profilo tolto dalla Libreria: resta il preset di prima
+                    presetStore.save(org.nama2.android.rig.MattfigPack.toPreset(pp, Uri.fromFile(f).toString(), f.name))
+                    added++
+                    offered += pp.key
+                    continue
+                }
                 if (pp.key in offered) continue
                 val file = files[pp.modelPath] ?: continue // profilo non disponibile: si riprova alla prossima apertura
-                if (presetStore.get(PresetKind.GLOBAL, pp.id) == null) {
+                if (stored == null) {
                     presetStore.save(org.nama2.android.rig.MattfigPack.toPreset(pp, Uri.fromFile(file).toString(), file.name))
                     added++
                 }
