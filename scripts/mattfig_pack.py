@@ -7,6 +7,8 @@ Regola: il profilo suona com'è stato catturato. Drive e Volume del NAM a 0 dB, 
 (la cassa è nella cattura), niente prima dell'ampli tranne il Gate. EQ, compressore e ambiente stanno dopo e servono solo
 dove il suono li chiede. L'ingresso generale non è nel preset: resta la taratura dell'utente.
 
+I nomi sono in inglese in ogni lingua dell'app (§7z54).
+
 Per cambiare i preset: si modifica qui, si alza VERSION se quella nell'indice è già uscita in una build, si rilancia. Con
 VERSION più alta la versione di prima va in «previous»: serve all'app per rinnovare le copie mai toccate.
 """
@@ -95,60 +97,60 @@ def preset(number, name, folder, profile, *blocks, order=STANDARD):
     PRESETS.append(dict(id=f"mattfig-{number:02d}", name=name, model=f"{folder}/{profile}{SUFFIX}", order=order, values=values))
 
 
-preset(1, "Pink Floyd · assolo (HW 412)", "HW", "HW C50 MG 412", gate(-60),
+preset(1, "Pink Floyd · solo (HW 412)", "HW", "HW C50 MG 412", gate(-60),
        delay(TAPE, .30, .34, .40, .25, note=QUARTER, bpm=100), reverb(HALL, .22, .6, .6))
-preset(2, "Pink Floyd · ritmica pulita", "Sir Hedgie", "Sir Hedgie MG 212", gate(-66, 150), eq(-2, -4, 280, 5), dcomp(.30, 5),
+preset(2, "Pink Floyd · clean rhythm", "Sir Hedgie", "Sir Hedgie MG 212", gate(-66, 150), eq(-2, -4, 280, 5), dcomp(.30, 5),
        chorus(.6, .45, .38), delay(TAPE, .28, .30, .50, .20, note=DOTTED, bpm=100), reverb(PLATE, .42, .6, .5, .35, 25),
        order=COMP_AFTER)
-preset(3, "JCM800 · rock classico", "RockMonster800", "RMonster MG 212", gate(-56),
+preset(3, "JCM800 · classic rock", "RockMonster800", "RMonster MG 212", gate(-56),
        delay(DIGITAL, .16, .08, .55, ms=120), reverb(ROOM, .26, .4, .35))
 # prima usava «RMonster MG DI», che non ha la cassa: ora la JCM800 modificata di Lee Jackson, che ce l'ha
-preset(4, "JCM800 hot-rod · hard rock più sporco", "Stealth", "Stealth Ch2 MG 412-2", gate(-54),
+preset(4, "JCM800 hot-rod · dirtier hard rock", "Stealth", "Stealth Ch2 MG 412-2", gate(-54),
        delay(TAPE, .14, .06, .55, ms=110), reverb(ROOM, .26, .4, .35))
 preset(5, "Wizard 800 · hard rock", "Wiz800", "Wiz800 MG 412.1", gate(-56),
        delay(TAPE, .15, .08, .55, ms=120), reverb(ROOM, .26, .4, .35))
-preset(6, "Edge · chime e delay puntato", "Royalish", "Royalish Ch2 1967 Low Gain 212", gate(-64, 120), eq(-5, -2, 250, 2.5),
+preset(6, "Edge · chime and dotted delay", "Royalish", "Royalish Ch2 1967 Low Gain 212", gate(-64, 120), eq(-5, -2, 250, 2.5),
        dcomp(.25, 1.5), delay(DIGITAL, .55, .32, .45, .45, note=DOTTED, bpm=120), reverb(HALL, .30, .6, .5, .4, 30),
        order=COMP_AFTER)
-preset(7, "Queen · assolo in stile May", "VXThirty", "VXThirty Nrm Nrm Pushed 212", gate(-58),
+preset(7, "Queen · May-style solo", "VXThirty", "VXThirty Nrm Nrm Pushed 212", gate(-58),
        delay(ANALOG, .20, .30, .50, .10, ms=380), reverb(ROOM, .26, .45, .4))
-preset(8, "Santana · assolo cantato", "Dumbell", "Dumbell OD MG 212", gate(-60),
+preset(8, "Santana · singing solo", "Dumbell", "Dumbell OD MG 212", gate(-60),
        delay(ANALOG, .22, .35, .40, .15, ms=450), reverb(HALL, .25, .6, .65))
-preset(9, "Mayer · blues trasparente", "Sir Hedgie", "Sir Hedgie MG 212", gate(-64, 120),
+preset(9, "Mayer · transparent blues", "Sir Hedgie", "Sir Hedgie MG 212", gate(-64, 120),
        delay(ANALOG, .18, .22, .45, ms=340), reverb(SPRING, .28), master(-5))
-preset(10, "Blues · tremolo e spring", "Imperial", "Imperial Ch2 MG 212", gate(-62), tremolo(SINE, 4.5, .35),
+preset(10, "Blues · tremolo and spring", "Imperial", "Imperial Ch2 MG 212", gate(-62), tremolo(SINE, 4.5, .35),
        reverb(SPRING, .30, .5, .55), master(-4.5))
-preset(11, "Surf · spring e tremolo", "Royalish", "Royalish Ch2 1967 Low Gain 212", gate(-64), tremolo(TRIANGLE, 8, .40),
+preset(11, "Surf · spring and tremolo", "Royalish", "Royalish Ch2 1967 Low Gain 212", gate(-64), tremolo(TRIANGLE, 8, .40),
        reverb(SPRING, .45, .6, .65), master(-5))
-preset(12, "Plexi anni '70 · hard rock", "JMPee", "JMPee MG 412", gate(-56),
+preset(12, "'70s Plexi · hard rock", "JMPee", "JMPee MG 412", gate(-56),
        delay(TAPE, .14, .06, .55, ms=110), reverb(ROOM, .22, .4, .35))
-preset(13, "Hard rock '70 · plexi", "Healios", "H-Lios 70s Plex MG 412", gate(-60),
+preset(13, "'70s hard rock · Plexi", "Healios", "H-Lios 70s Plex MG 412", gate(-60),
        delay(TAPE, .14, .28, .45, note=QUARTER, bpm=100), reverb(ROOM, .26, .45, .4))
-preset(14, "Anni '80 · hot-rod con phaser", "Healios", "H-Lios 80s Hot MG 212", gate(-52, 60), phaser4(.4, .7, .2, .40),
+preset(14, "'80s · hot-rod with phaser", "Healios", "H-Lios 80s Hot MG 212", gate(-52, 60), phaser4(.4, .7, .2, .40),
        reverb(PLATE, .24, .5, .45), master(-4.5))
-preset(15, "Wizard · assolo (lead boost dell'ampli)", "Wiz", "Wiz LeadBst LG 412", gate(-56),
+preset(15, "Wizard · solo (amp lead boost)", "Wiz", "Wiz LeadBst LG 412", gate(-56),
        delay(DIGITAL, .24, .36, .55, note=DOTTED, bpm=110), reverb(HALL, .20, .55, .55))
-preset(16, "Jubilee · assolo rock (stile Slash)", "2555X", "2555X Ch2 MG 412-2", gate(-56),
+preset(16, "Jubilee · rock solo (Slash style)", "2555X", "2555X Ch2 MG 412-2", gate(-56),
        delay(ANALOG, .20, .30, .45, .10, ms=380), reverb(HALL, .18))
-preset(17, "Butterslax · assolo hi-gain", "Bslx", "Bslx Ch2 HG 412-2", gate(-52),
+preset(17, "Butterslax · hi-gain solo", "Bslx", "Bslx Ch2 HG 412-2", gate(-52),
        delay(DIGITAL, .22, .34, .55, note=DOTTED, bpm=110), reverb(HALL, .18, .55, .55))
-preset(18, "CCV · ritmica metal moderna", "CCV", "CCV Nrm MG 412", gate(-50, 40))
+preset(18, "CCV · modern metal rhythm", "CCV", "CCV Nrm MG 412", gate(-50, 40))
 preset(19, "Dirty Shirley · hard rock crunch", "DShirl", "DShirl L MG 212", gate(-58),
        delay(TAPE, .14, .08, .55, ms=120), reverb(ROOM, .26, .4, .35))
-preset(20, "Shiva · lead con sustain", "Sheeva", "Sheeva 2 MG 412", gate(-52),
+preset(20, "Shiva · lead with sustain", "Sheeva", "Sheeva 2 MG 412", gate(-52),
        delay(DIGITAL, .24, .36, .50, note=DOTTED, bpm=110), reverb(HALL, .22, .6, .6))
-preset(21, "6505 · metal ritmica", "SixFive+", "SixFive+ Rtm MG 412-2", gate(-50, 40))
-preset(22, "Recto · heavy e nu-metal", "BL Recto", "BL Recto Crush MG 412", gate(-50, 50))
-preset(23, "Rockerverb · stoner e heavy", "Rverb", "Rverb Ch2 MG2 412", gate(-52, 60), reverb(ROOM, .22, .45, .4))
-preset(24, "Snorkler · assolo hi-gain", "Snork Blue", "Snork Blue HG 412", gate(-52),
+preset(21, "6505 · metal rhythm", "SixFive+", "SixFive+ Rtm MG 412-2", gate(-50, 40))
+preset(22, "Recto · heavy and nu-metal", "BL Recto", "BL Recto Crush MG 412", gate(-50, 50))
+preset(23, "Rockerverb · stoner and heavy", "Rverb", "Rverb Ch2 MG2 412", gate(-52, 60), reverb(ROOM, .22, .45, .4))
+preset(24, "Snorkler · hi-gain solo", "Snork Blue", "Snork Blue HG 412", gate(-52),
        delay(DIGITAL, .22, .34, .55, note=DOTTED, bpm=110), reverb(HALL, .20, .55, .55))
-preset(25, "JJ100 · hi-gain moderno", "V2 JJNR", "V2 JJ'NR BE MG 412", gate(-50, 50),
+preset(25, "JJ100 · modern hi-gain", "V2 JJNR", "V2 JJ'NR BE MG 412", gate(-50, 50),
        delay(DIGITAL, .16, .30, .55, note=DOTTED, bpm=120), reverb(HALL, .18))
-preset(26, "Orange OR120 · crunch caldo '70", "OR120", "OR120 Nrm LG 412", gate(-58), reverb(ROOM, .26, .45, .4))
-preset(27, "Basso · Orange OR120 rock", "OR120", "OR120 Bass LG 810", gate(-70, 100))
-preset(28, "Edge · AC30 spinto e delay", "Acey30", "Acey30 TB MG 212", gate(-60),
+preset(26, "Orange OR120 · warm '70s crunch", "OR120", "OR120 Nrm LG 412", gate(-58), reverb(ROOM, .26, .45, .4))
+preset(27, "Bass · Orange OR120 rock", "OR120", "OR120 Bass LG 810", gate(-70, 100))
+preset(28, "Edge · pushed AC30 and delay", "Acey30", "Acey30 TB MG 212", gate(-60),
        delay(DIGITAL, .36, .32, .62, .30, note=DOTTED, bpm=120), reverb(HALL, .26, .6, .5, .4, 30))
-preset(29, "Pink Floyd · arpeggi e phaser (HW 212)", "HW", "HW DR Hot 212", gate(-66, 200), eq(treble=6), dcomp(.30, 5.5),
+preset(29, "Pink Floyd · arpeggios and phaser (HW 212)", "HW", "HW DR Hot 212", gate(-66, 200), eq(treble=6), dcomp(.30, 5.5),
        phaser4(.18, .55, .1, .40), delay(TAPE, .30, .35, .45, .25, note=DOTTED, bpm=100), reverb(HALL, .34, .7, .6, .4, 30),
        order=COMP_AFTER)
 

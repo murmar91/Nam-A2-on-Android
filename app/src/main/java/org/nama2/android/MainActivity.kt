@@ -63,6 +63,7 @@ import org.nama2.android.rig.MiniJson
 import org.nama2.android.rig.Preset
 import org.nama2.android.rig.FactorySounds
 import org.nama2.android.rig.FactoryEffects
+import org.nama2.android.rig.PresetNames
 import org.nama2.android.tone.LibItem
 import org.nama2.android.tone.LibKind
 import org.nama2.android.tone.Library
@@ -1305,7 +1306,10 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
                 offered += pp.key
             }
             prefs.edit().putStringSet("mattfig_offered", offered).apply()
-            if (added > 0) presetsVersion++
+            // nomi sempre in inglese (§7z54), anche ai preset ritoccati e ai suoni di serie. Dopo il giro qui sopra, che riconosce
+            // le copie intatte dal nome di allora
+            val renamed = presetStore.renameAll(PresetKind.GLOBAL, PresetNames::english)
+            if (added > 0 || renamed) presetsVersion++
         }
     }
 
@@ -1322,6 +1326,8 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
                 val stored = presetStore.get(PresetKind.EFFECT, id) ?: continue
                 FactoryEffects.upgraded(stored)?.let { presetStore.save(it); renewed = true }
             }
+            // nomi sempre in inglese (§7z54): valori e posto non cambiano
+            if (presetStore.renameAll(PresetKind.EFFECT, PresetNames::english)) renewed = true
             if (renewed) presetsVersion++
         } catch (e: Exception) {
             AppLog.log("Preset di effetto di serie non aggiornati: ${e.message}")

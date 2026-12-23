@@ -501,7 +501,6 @@
     <string name="turn_pedalboard_on_in_bluetooth">Turn the pedalboard on in Bluetooth mode and keep it close…</string>
     <string name="type_0">Type %1$s</string>
     <string name="unavailable_0">unavailable (%1$s)</string>
-    <string name="unnamed">Unnamed</string>
     <string name="unreadable_file">Unreadable file</string>
     <string name="unreadable_zip_archive">Unreadable .zip archive</string>
     <string name="unsafe_download_https_required">Unsafe download (https required)</string>
@@ -552,9 +551,6 @@
     <string name="note_0_1_channel_2">Note %1$s %2$s · channel %3$s</string>
     <string name="note_pressed">pressed</string>
     <string name="note_released">released</string>
-    <string name="factory_base">Amp A2 · base</string>
-    <string name="factory_more_grit">Amp A2 · more grit</string>
-    <string name="factory_echo_reverb">Amp A2 · echo and reverb</string>
     <string name="engine_invalid_model">Invalid model</string>
     <string name="engine_not_nam_file">The file is not a .nam model (unreadable content)</string>
     <string name="engine_unknown_load_error">Unknown error while loading the model</string>

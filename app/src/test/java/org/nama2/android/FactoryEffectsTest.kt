@@ -128,7 +128,7 @@ class FactoryEffectsTest {
         val v12 = mapOf(Param.PITCH_MODE to 0f, Param.PITCH_DRY to 1f, Param.PITCH_P1 to 0.5f, Param.PITCH_DETUNE to 8f, Param.PITCH_FILTER to 0.8f)
         val up = FactoryEffects.upgraded(stored("POG · 12 corde (+1 ottava)", v12))
         assertNotNull(up)
-        assertEquals("Poly · 12 corde (+1 ottava)", up!!.name)
+        assertEquals("Poly · 12-string (+1 octave)", up!!.name)
         val p = up.data["params"] as Map<*, *>
         assertEquals(Blocks.def(Block.PITCH).params.size - 1, p.size)   // con Q e percorso del pulito
         assertEquals(7.0, (p[Param.PITCH_DETUNE.toString()] as Number).toDouble(), 1e-9)

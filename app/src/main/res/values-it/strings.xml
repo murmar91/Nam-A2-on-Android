@@ -500,7 +500,6 @@
     <string name="turn_pedalboard_on_in_bluetooth">Accendi la pedaliera in modalità Bluetooth e tienila vicina…</string>
     <string name="type_0">Tipo %1$s</string>
     <string name="unavailable_0">non disponibile (%1$s)</string>
-    <string name="unnamed">Senza nome</string>
     <string name="unreadable_file">File non leggibile</string>
     <string name="unreadable_zip_archive">Archivio .zip non leggibile</string>
     <string name="unsafe_download_https_required">Download non sicuro (serve https)</string>
@@ -551,9 +550,6 @@
     <string name="note_0_1_channel_2">Nota %1$s %2$s · canale %3$s</string>
     <string name="note_pressed">premuta</string>
     <string name="note_released">rilasciata</string>
-    <string name="factory_base">Amp A2 · base</string>
-    <string name="factory_more_grit">Amp A2 · più grinta</string>
-    <string name="factory_echo_reverb">Amp A2 · eco e riverbero</string>
     <string name="engine_invalid_model">Modello non valido</string>
     <string name="engine_not_nam_file">Il file non è un modello .nam (contenuto non leggibile)</string>
     <string name="engine_unknown_load_error">Errore sconosciuto durante il caricamento del modello</string>

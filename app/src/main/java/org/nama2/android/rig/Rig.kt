@@ -98,6 +98,9 @@ class Preset(
     companion object {
         const val VERSION = 1
 
+        /** Nome di un preset salvato senza scriverne uno: in inglese in ogni lingua, come tutti (§7z54). */
+        const val UNNAMED = "Unnamed"
+
         fun fromJson(m: Map<String, Any?>): Preset? {
             val kind = PresetKind.of(m.str("kind")) ?: return null
             val name = m.str("name") ?: return null
@@ -178,7 +181,7 @@ class Rig(private val host: RigHost) {
                 data["models"] = host.modelsSnapshot()
             }
         }
-        return Preset(id, kind, name.trim().ifEmpty { T.s(R.string.unnamed) }, if (kind == PresetKind.EFFECT) block else -1, data)
+        return Preset(id, kind, name.trim().ifEmpty { Preset.UNNAMED }, if (kind == PresetKind.EFFECT) block else -1, data)
     }
 
     /**
@@ -273,6 +276,19 @@ class PresetStore(private val dir: File) {
         if (i < 0) return
         l[i] = l[i].renamed(name.trim().ifEmpty { l[i].name })
         persist(k)
+    }
+
+    /** Cambia nome ai preset per cui [name] ne dà uno nuovo, con una scrittura sola. True se ne ha cambiato almeno uno. */
+    fun renameAll(k: PresetKind, name: (Preset) -> String?): Boolean {
+        val l = lists[k]!!
+        var changed = false
+        for (i in l.indices) {
+            val new = name(l[i]) ?: continue
+            l[i] = l[i].renamed(new)
+            changed = true
+        }
+        if (changed) persist(k)
+        return changed
     }
 
     fun delete(k: PresetKind, id: String) {

@@ -353,7 +353,7 @@ L'interfaccia è in **inglese e italiano**. Tutti i testi stavano scritti nel co
 - **Testi che seguono la lingua.** Elenchi che prima si calcolavano una volta (etichette delle manopole, tipi di effetto, nomi dei tipi di preset) ora si leggono a ogni uso o si rifanno quando cambia la lingua, così un cambio di lingua non lascia metà schermata nella lingua vecchia.
 - **Messaggi del motore C++.** Gli errori che l'utente può vedere (modello o IR non valida, file troppo lungo…) nascono in italiano nel C++. `EngineText.kt` li traduce con una tabella; un messaggio che non c'è nella tabella passa com'è. Il testo lungo del fallimento di avvio (i tentativi, con i dati tecnici) resta in italiano: è un dato per la diagnosi.
 - **Il rapporto di diagnosi resta in italiano**, come il registro dell'app: serve a me per leggerlo, e tradurlo non aiuta chi lo invia.
-- **Nomi che restano.** Termini tecnici uguali nelle due lingue (Boost, Drive, Chorus, Phaser, Delay, Reverb, Hall, Plate, Master, burst, xrun, ADPF) non sono stati spostati. Il file del modello di serie si chiama ancora «Amp A2 (di serie).nam» (è il nome con cui lo ritrovano i preset già salvati); i nomi dei tre suoni di serie si creano nella lingua del primo avvio.
+- **Nomi che restano.** Termini tecnici uguali nelle due lingue (Boost, Drive, Chorus, Phaser, Delay, Reverb, Hall, Plate, Master, burst, xrun, ADPF) non sono stati spostati. Il file del modello di serie si chiama ancora «Amp A2 (di serie).nam» (è il nome con cui lo ritrovano i preset già salvati); i nomi dei preset inclusi sono sempre in inglese (dal 23/12, §7z54).
 - **Cosa si perde cambiando lingua.** L'ingresso e l'uscita scelti si salvano per nome («Microfono interno» / «Built-in microphone»): dopo un cambio di lingua la prima scelta torna a quella predefinita.
 - **Controllo automatico** (`tests/check_strings.py`, in CI): stesse chiavi nelle due lingue, stessi segnaposto (`%1$s`…), numero di argomenti passati da ogni `T.s(...)` uguale a quello che il testo chiede (un argomento in meno farebbe chiudere l'app), nessuna chiave inesistente, `%` isolati. Nei test sul PC `T.s` restituisce il nome della risorsa, così i test non dipendono dalla lingua.
 - **Non provato sul telefono.** Un testo inglese è spesso più lungo o più corto dell'italiano: etichette di chip, schede e tab (per esempio «Backing», «Mid freq.») vanno guardate a occhio in tutte e due le lingue e nei due layout.
@@ -3285,16 +3285,16 @@ L'Ingresso non è nel preset: è la taratura dello strumento. `MattfigPackTest` 
 
 **Preset.** Ora sono 29, uno almeno per ogni profilo con la cassa; senza preset restano le cinque testate (DI).
 
-- **2, «Pink Floyd · ritmica pulita»**: passa a Sir Hedgie MG 212, il profilo più pulito del pacchetto. EQ, compressore
+- **2, «Pink Floyd · clean rhythm»**: passa a Sir Hedgie MG 212, il profilo più pulito del pacchetto. EQ, compressore
   leggero, chorus, nastro in croma puntata, plate.
-- **6, «Edge · chime e delay puntato»**: passa a Royalish 1967 Low Gain 212, pulito e brillante (fra le note e i prodotti di
+- **6, «Edge · chime and dotted delay»**: passa a Royalish 1967 Low Gain 212, pulito e brillante (fra le note e i prodotti di
   intermodulazione circa 20 dB). Meno bassi, compressore leggero, delay digitale in croma puntata a 120 BPM ben in vista, hall.
-- **28, «Edge · AC30 spinto e delay»** (nuovo): l'Acey30 di prima, nudo, per chi vuole il suono più sporco.
-- **29, «Pink Floyd · arpeggi e phaser (HW 212)»** (nuovo): l'HW DR Hot a gain di serie, un po' di acuti, phaser lento.
-- **4, «JCM800 hot-rod · hard rock più sporco»**: passa a Stealth Ch2 MG 412-2, la JCM800 modificata da Lee Jackson.
+- **28, «Edge · pushed AC30 and delay»** (nuovo): l'Acey30 di prima, nudo, per chi vuole il suono più sporco.
+- **29, «Pink Floyd · arpeggios and phaser (HW 212)»** (nuovo): l'HW DR Hot a gain di serie, un po' di acuti, phaser lento.
+- **4, «JCM800 hot-rod · dirtier hard rock»**: passa a Stealth Ch2 MG 412-2, la JCM800 modificata da Lee Jackson.
 - EQ e compressore ci sono solo in 2, 6 e 29. Gli altri hanno solo ambiente, phaser o tremolo; 18, 21, 22 e 27 solo il gate.
-- Nomi cambiati perché il boost non c'è più: 7 «Queen · assolo in stile May», 15 «Wizard · assolo (lead boost dell'ampli)», 26
-  «Orange OR120 · crunch caldo '70». Stanno tutti su due righe nella pagina «Global preset».
+- Nomi cambiati perché il boost non c'è più: 7 «Queen · May-style solo», 15 «Wizard · solo (amp lead boost)», 26 «Orange
+  OR120 · warm '70s crunch». Sono tutti in inglese (§7z54) e stanno su due righe nella pagina «Global preset».
 - Volume: su nove frasi la media di ogni preset resta entro 0,6 dB dalla mediana di tutti.
 
 **Preset già installati.** Una copia mai toccata prende i valori nuovi con l'aggiornamento dell'app, al suo posto nell'elenco
@@ -3318,3 +3318,31 @@ orecchio con una chitarra vera.
 **Da provare sul telefono.** I due Edge e i tre Pink Floyd con la propria chitarra: quantità di delay, acuti, volume fra un preset
 e l'altro. Aggiornamento sopra una versione con i preset vecchi: i nomi nuovi al posto giusto, i preset ritoccati uguali a prima.
 Ingresso regolato, poi un preset del pacchetto: la regolazione resta.
+
+## 7z54. Nomi dei preset sempre in inglese — FATTO (23/12), da provare sul telefono
+
+**Richiesta.** «I nomi devono essere ovviamente tutti in inglese […] a prescindere dalla versione […] deve essere sempre tutto in
+inglese per quanto riguarda i [preset].»
+
+**Regola.** Ogni preset incluso nell'app ha un nome solo, in inglese, uguale in tutte le lingue: i 29 del mattfig pack, i 129 degli
+effetti, i 3 suoni di serie. Il nome sta nel codice o in `scripts/mattfig_pack.py`, mai in `strings.xml`. Vale anche per i preset
+che si aggiungeranno: `PresetNamesTest` ferma lettere accentate e parole italiane. I termini sono quelli delle pagine degli effetti
+in inglese (dotted, tape, ramp up, dry, horn e drum). Un preset salvato senza scrivere il nome si chiama «Unnamed».
+
+**Chi li ha già.** All'avvio un preset dell'app che porta ancora il nome italiano prende quello inglese; valori, posto nell'elenco e
+Program Change non cambiano, anche se è stato ritoccato. Uno rinominato dall'utente resta com'è. Vale anche dopo il ripristino di
+un backup vecchio.
+
+**Codice.** `rig/PresetNames.kt` (nuovo): dal nome italiano a quello inglese, solo per gli id dell'app (`fx-`, `factory-`,
+`mattfig-`). `PresetStore.renameAll` cambia tutti i nomi con una scrittura sola. In `MainActivity.installMattfigPack` il cambio
+arriva dopo il rinnovo delle copie intatte, che si riconoscono dal nome di allora.
+
+**Restano tradotti** i testi dell'interfaccia attorno ai preset (pulsanti, messaggi, «Scena 1»). Il file del modello incluso si chiama
+ancora «Amp A2 (di serie).nam»: non è un preset, e i preset già salvati lo ritrovano con quel nome.
+
+**Verifiche.** `check_strings.py`, `check_params.py`; confronto automatico fra nomi vecchi e nuovi (156 coppie, nessun doppione,
+nessuna parola italiana, al massimo due righe nella pagina «Global preset»). Compilazione e JUnit nella CI. Mai provato sul
+telefono.
+
+**Da provare sul telefono.** Aggiornamento sopra una versione con i nomi italiani: elenco dei global preset e dei preset di un
+effetto in inglese, numeri invariati, un preset rinominato a mano uguale a prima.
