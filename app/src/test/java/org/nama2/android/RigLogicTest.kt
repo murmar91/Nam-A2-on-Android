@@ -360,6 +360,29 @@ class RigLogicTest {
         dir.deleteRecursively()
     }
 
+    /** Riga trascinata nella pagina dei preset (7z52): si sposta di più posti in un colpo solo, quelli in mezzo scorrono di uno. */
+    @Test fun presetSpostatoDiPiuPosti() {
+        val dir: File = Files.createTempDirectory("presets").toFile()
+        val rig = Rig(FakeHost())
+        val s = PresetStore(dir)
+        val ids = listOf("A", "B", "C", "D", "E").map { n -> rig.capture(PresetKind.GLOBAL, n).also { s.save(it) }.id }
+        fun order() = PresetStore(dir).list(PresetKind.GLOBAL).joinToString("") { it.name } // riletto dal disco
+        s.move(PresetKind.GLOBAL, ids[0], 3); assertEquals("BCDAE", order())
+        s.move(PresetKind.GLOBAL, ids[4], -4); assertEquals("EBCDA", order())
+        s.move(PresetKind.GLOBAL, ids[2], 1); assertEquals("EBDCA", order())
+        s.move(PresetKind.GLOBAL, ids[1], 99); assertEquals("oltre la fine resta l'ultimo", "EDCAB", order())
+        s.move(PresetKind.GLOBAL, ids[4], -1); assertEquals("il primo non sale più", "EDCAB", order())
+        s.move(PresetKind.GLOBAL, "non c'è", 1); assertEquals("EDCAB", order())
+
+        // i preset dei singoli effetti stanno nello stesso elenco: spostarne uno non tocca l'ordine degli altri effetti
+        val fx = listOf("d1" to Block.DELAY, "r1" to Block.REVERB, "d2" to Block.DELAY, "r2" to Block.REVERB, "d3" to Block.DELAY)
+            .map { (n, b) -> rig.capture(PresetKind.EFFECT, n, b).also { s.save(it) } }
+        s.move(PresetKind.EFFECT, fx[0].id, 2)
+        fun names(b: Int) = PresetStore(dir).list(PresetKind.EFFECT, b).map { it.name }
+        assertEquals(listOf("d2", "d3", "d1"), names(Block.DELAY)); assertEquals(listOf("r1", "r2"), names(Block.REVERB))
+        dir.deleteRecursively()
+    }
+
     @Test fun jsonAndataERitorno() {
         val v = mapOf("a" to 1.5, "b" to listOf(1, 2, "tre"), "c" to mapOf("x" to true, "y" to null), "s" to "virgolette \" e \\ e à")
         assertEquals(v.toString(), MiniJson.parse(MiniJson.write(v)).toString().replace("1.0", "1").replace("2.0", "2"))

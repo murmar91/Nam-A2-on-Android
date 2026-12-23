@@ -3205,3 +3205,41 @@ compila il Kotlin con Android vero ed esegue i JUnit. Mai provato sul telefono.
 5 poli: messaggi in «Ultimo messaggio» e assegnazioni che scattano; suono senza buchi mentre si preme; scheda staccata e
 riattaccata; Activity ricreata (lingua dell'app) con la pedaliera che continua a funzionare; scheda restituita ad Android
 (driver dell'app spento) e presa MIDI che torna ad Android senza ricollegare la scheda.
+
+## 7z52. Pagina «Global preset» — FATTO (23/12), da provare sul telefono
+
+**Problema.** Nella finestra dei preset i nomi non si leggevano. Ogni riga teneva insieme numero, nome e quattro pulsanti
+(↑ ↓ ✎ ✕), dentro un `AlertDialog`: su un telefono largo 360 dp al nome restavano 72 dp, una riga sola a 14 sp. In alto
+c'era anche una spiegazione che non serviva.
+
+**Scelta.** Una pagina a tutto schermo come la Libreria, con il nome al centro: 22 sp, circa 223 dp, fino a due righe pari
+(`LineBreak.Heading`). I 27 preset del mattfig pack ci stanno tutti senza puntini. Il preset attivo è una targa di metallo
+con la spia accesa, come nel resto dell'app, e la pagina si apre già lì. I comandi si vedono solo quando servono:
+
+- tocco = carica (la pagina resta aperta); **⋮** = *Rinomina* ed *Elimina*, che chiede un secondo tocco nello stesso punto;
+- tieni premuto = la riga si solleva e si sposta (vibrazione, le altre si fanno largo, i numeri si aggiornano, vicino ai bordi
+  l'elenco scorre da solo). Prende il posto delle frecce ↑ ↓: con il mattfig pack volevano decine di tocchi;
+- in basso *Salva nuovo* (finestra col nome, si scrive subito) e *Aggiorna attivo*, che risponde «✓ Aggiornato»: il messaggio
+  dell'app resta dietro la pagina e non si vedrebbe.
+
+Il numero resta il Program Change, e lo dice già la pagina MIDI. In orizzontale e sui tablet due colonne; sotto 480 dp di
+altezza i due pulsanti salgono accanto al titolo. I preset del singolo effetto usano la stessa pagina senza numero, spia né
+ordine; lì resta la riga «Non lo accende né lo spegne», che non si indovina guardando.
+
+Il nome nuovo vale ovunque in italiano: barra della Board, pagina MIDI, rapporto di diagnosi. In inglese era già così.
+
+**Dettagli.** `PresetStore.move` sposta di quanti posti si vuole e fa scorrere quelli in mezzo (prima scambiava due preset);
+i preset degli altri effetti, che stanno nello stesso file, non si muovono. I conti dei posti sono in `DragSlots` (Kotlin
+puro). L'altezza di una riga si calcola dal corpo del nome e non dall'interlinea: con i caratteri ingranditi Android fa
+crescere di meno le misure grandi, e due righe di nome non ci sarebbero più state. Con un lettore di schermo il
+trascinamento diventa due azioni, «Sposta su» e «Sposta giù».
+
+**Verifiche.** App intera compilata con Compose, AndroidX e `android.jar` veri. La pagina è stata provata con Robolectric
+e i font dell'app, guardando le immagini: 27 prove su tocco, menu, eliminazione in due tocchi, rinomina, salvataggio,
+aggiornamento, trascinamento con scorrimento automatico, orizzontale, tablet, inglese su 320 dp, caratteri a 0,85, 1,3 e 1,5.
+Con i caratteri ingranditi sono usciti due difetti, corretti prima del commit: riga troppo bassa per due righe di nome,
+«Aggiorna attivo» tagliato. JUnit: 351 superati, 5 nuovi (`DragSlotsTest`, `presetSpostatoDiPiuPosti`). `check_strings.py`,
+`check_params.py`. Mai provato sul telefono.
+
+**Da provare sul telefono.** Tieni premuto e trascina, anche fino in fondo all'elenco; tastiera che si apre da sola con *Salva
+nuovo* e *Rinomina*; un Program Change dalla pedaliera dopo aver spostato un preset; orizzontale.

@@ -163,6 +163,7 @@ interface PlayerHost {
     fun loadPreset(p: Preset)
     fun deletePreset(p: Preset)
     fun renamePreset(p: Preset, name: String)
+    /** Sposta [p] di [delta] posti nell'elenco: quelli in mezzo scorrono di uno (il numero è il Program Change). */
     fun movePreset(p: Preset, delta: Int)
     fun stepPreset(delta: Int)
     fun scanBluetoothMidi()

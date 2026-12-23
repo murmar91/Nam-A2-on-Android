@@ -728,7 +728,7 @@ class MidiController(
         is MidiOutcome.ModeAborted -> "niente (tasto della modalità rilasciato prima di ${perfMapper.modeHoldMs} ms)"
         is MidiOutcome.VeryLongAborted -> "niente (rilasciato fra la lunga e la molto lunga, ${perfMapper.veryLongAt} ms)"
         is MidiOutcome.TapEnded -> "fine del tap tempo a tasto"
-        is MidiOutcome.Slot -> if (o.scene) "scena ${o.index + 1}" else "preset globale ${o.index + 1}"
+        is MidiOutcome.Slot -> if (o.scene) "scena ${o.index + 1}" else "global preset ${o.index + 1}"
         MidiOutcome.ProgramOff -> "niente (Program Change → preset spento)"
         MidiOutcome.Unassigned -> "niente (non assegnato)"
         is MidiOutcome.LoopSwitch -> if (o.stop) "loop station: STOP" else "loop station: REC/PLAY"
@@ -1135,7 +1135,7 @@ class MidiController(
         if (a != null) appendLine("Associati o collegati al telefono (Bluetooth LE): " +
             runCatching { knownDevices().joinToString(", ") { BleMidiLogic.describeForLog(it) } }.getOrElse { "errore: $it" }.ifEmpty { "nessuno" })
         appendLine("Ultima ricerca: " + (lastScan ?: "nessuna in questa esecuzione"))
-        appendLine("Program Change → preset globali: ${yesNo(programChange)} · MIDI learn: " +
+        appendLine("Program Change → global preset: ${yesNo(programChange)} · MIDI learn: " +
             (learning?.let { "in ascolto per ${it.action.key} ${it.target}" } ?: "no"))
         appendLine("Assegnazioni: " +
             mappings.joinToString(", ") { "${it.trigger.label()} → ${actionForLog(it)} (${it.mode.key})" }.ifEmpty { "nessuna" })

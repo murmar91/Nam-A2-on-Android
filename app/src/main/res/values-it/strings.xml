@@ -153,7 +153,6 @@
     <string name="equalizer">Equalizzatore</string>
     <string name="error_while_reading_track">Errore durante la lettura del brano</string>
     <string name="estimated_by_system">" · stimata dal sistema"</string>
-    <string name="everything_pedalboard_order_loaded_nam">"Tutto: pedalboard, ordine, modelli NAM caricati, ingresso e master. "</string>
     <string name="exclusive_mmap">Esclusivo (MMAP)</string>
     <string name="expert">Setup</string>
     <string name="export">Esporta…</string>
@@ -190,7 +189,7 @@
     <string name="gate_off">Gate spento</string>
     <string name="gate_open">Gate aperto</string>
     <string name="general">Generale</string>
-    <string name="global_preset">Preset globale</string>
+    <string name="global_preset">Global preset</string>
     <string name="go">Vai ad A</string>
     <string name="grant_permission">Concedi permesso</string>
     <string name="grit">Drive</string>
@@ -253,11 +252,11 @@
     <string name="midi_controller">Controller MIDI</string>
     <string name="midi_controllers">Controller MIDI</string>
     <string name="midi_expr_needs_cc_0">%1$s: per il pedale d\'espressione serve un CC</string>
-    <string name="midi_global_preset_0">preset globale %1$s</string>
+    <string name="midi_global_preset_0">global preset %1$s</string>
     <string name="midi_kind_virtual">virtuale</string>
     <string name="midi_list_hide">Nascondi l\'elenco dei controller</string>
     <string name="midi_list_show">Mostra l\'elenco dei controller</string>
-    <string name="midi_outcome_pc_off">niente: «Program Change → preset globali» è spento</string>
+    <string name="midi_outcome_pc_off">niente: «Program Change → global preset» è spento</string>
     <string name="midi_outcome_unassigned">non assegnato: usa «Aggiungi assegnazione»</string>
     <string name="mids">Medi</string>
     <string name="mids_0f_db" formatted="false">Medi %+.0f dB</string>
@@ -289,7 +288,7 @@
     <string name="no_blocks_in_this_tab">Nessun blocco in questa scheda. Con «Setup» puoi spostare qui i pedali.</string>
     <string name="no_click_received_connect_output">Nessun clic ricevuto: collega l\'uscita all\'ingresso (o avvicina il microfono) e alza il volume</string>
     <string name="no_controller_usb_pedalboards_connect">Nessun controller.</string>
-    <string name="no_global_preset_saved">Nessun preset globale salvato</string>
+    <string name="no_global_preset_saved">Nessun global preset salvato</string>
     <string name="no_model">Nessun modello</string>
     <string name="no_model_loaded">Nessun modello caricato</string>
     <string name="no_note">Nessuna nota</string>
@@ -307,7 +306,6 @@
     <string name="not_selected">non selezionato</string>
     <string name="note_0">Nota %1$s</string>
     <string name="nothing_recorded">Niente registrato</string>
-    <string name="number_midi_program_change_pc">Il numero è il Program Change MIDI (PC 1 = primo).</string>
     <string name="off">Spento</string>
     <string name="off_2">Spenta</string>
     <string name="off_audio_only">Spento: solo audio</string>
@@ -334,7 +332,7 @@
     <string name="paste_from_clipboard">Incolla dagli appunti</string>
     <string name="paste_link">Incolla il link</string>
     <string name="pause">Pausa</string>
-    <string name="pc_1_first_preset_in">PC 1 = primo preset globale. Un Program Change assegnato qui sotto fa solo la sua azione.</string>
+    <string name="pc_1_first_preset_in">PC 1 = primo global preset. Un Program Change assegnato qui sotto fa solo la sua azione.</string>
     <string name="permission_was_denied_enable_in">Il permesso è stato negato: abilitalo in Impostazioni › App › NAM A2 on Android › Autorizzazioni › Microfono.</string>
     <string name="pick_profile_tap_download_file">Scegli un profilo e tocca Download: il file va su NAM %1$s.</string>
     <string name="pick_sound_with_arrows">Scegli un suono con le frecce</string>
@@ -357,7 +355,7 @@
     <string name="previous_sound">Suono precedente</string>
     <string name="program_change_0_channel_1">Program Change %1$s · canale %2$s</string>
     <string name="program_change_0_no_preset">Program Change %1$s: nessun preset in quella posizione</string>
-    <string name="program_change_global_presets">Program Change → preset globali</string>
+    <string name="program_change_global_presets">Program Change → global preset</string>
     <string name="quality_frame_rate">Qualità e fotogrammi</string>
     <string name="ratio_1">Rapporto ∞ : 1</string>
     <string name="ratio_1f_1" formatted="false">Rapporto %.1f : 1</string>
@@ -1162,4 +1160,7 @@
     <string name="loop_switch_role_0">Switch %1$s: REC/PLAY o STOP</string>
     <string name="loop_stop_none">nessuno</string>
     <string name="loop_stop_remove">Nessuno switch di STOP</string>
+    <string name="preset_menu_0">Rinomina o elimina %1$s</string>
+    <string name="preset_updated">✓ Aggiornato</string>
+    <string name="tap_again_delete_line">Tocca di nuovo per eliminare</string>
 </resources>

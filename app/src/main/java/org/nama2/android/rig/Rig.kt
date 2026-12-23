@@ -275,18 +275,17 @@ class PresetStore(private val dir: File) {
         if (lists[k]!!.removeAll { it.id == id }) persist(k)
     }
 
-    /** Sposta di una posizione fra i preset visibili (stesso blocco per gli effetti). */
+    /** Sposta di [delta] posti fra i preset visibili (stesso blocco per gli effetti): quelli in mezzo scorrono di uno. */
     fun move(k: PresetKind, id: String, delta: Int) {
         val l = lists[k]!!
         val p = l.firstOrNull { it.id == id } ?: return
         val visible = list(k, p.block)
-        val vi = visible.indexOf(p)
-        val vj = (vi + delta).coerceIn(0, visible.lastIndex)
-        if (vi == vj) return
-        val other = visible[vj]
-        val a = l.indexOf(p)
-        val b = l.indexOf(other)
-        l[a] = other; l[b] = p
+        val from = visible.indexOf(p)
+        val to = (from + delta).coerceIn(0, visible.lastIndex)
+        if (from == to) return
+        val places = visible.map { l.indexOf(it) } // i preset degli altri effetti restano dove sono
+        val order = visible.toMutableList().apply { add(to, removeAt(from)) }
+        places.forEachIndexed { i, at -> l[at] = order[i] }
         persist(k)
     }
 }

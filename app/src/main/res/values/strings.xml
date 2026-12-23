@@ -154,7 +154,6 @@
     <string name="equalizer">Equalizer</string>
     <string name="error_while_reading_track">Error while reading the track</string>
     <string name="estimated_by_system">" · estimated by the system"</string>
-    <string name="everything_pedalboard_order_loaded_nam">"Everything: pedalboard, order, loaded NAM models, input and master. "</string>
     <string name="exclusive_mmap">Exclusive (MMAP)</string>
     <string name="expert">Setup</string>
     <string name="export">Export…</string>
@@ -308,7 +307,6 @@
     <string name="not_selected">not selected</string>
     <string name="note_0">Note %1$s</string>
     <string name="nothing_recorded">Nothing recorded</string>
-    <string name="number_midi_program_change_pc">The number is the MIDI Program Change (PC 1 = first).</string>
     <string name="off">Off</string>
     <string name="off_2">Off</string>
     <string name="off_audio_only">Off: audio only</string>
@@ -1163,4 +1161,7 @@
     <string name="loop_switch_role_0">Switch %1$s: REC/PLAY or STOP</string>
     <string name="loop_stop_none">none</string>
     <string name="loop_stop_remove">No STOP switch</string>
+    <string name="preset_menu_0">Rename or delete %1$s</string>
+    <string name="preset_updated">✓ Updated</string>
+    <string name="tap_again_delete_line">Tap again to delete</string>
 </resources>

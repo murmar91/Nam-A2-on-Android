@@ -78,7 +78,7 @@ private fun lastMessageReserve(): List<String> {
     ).map { T.s(R.string.last_message_0, "$it → $outcome") }
 }
 
-/** Che cosa ha fatto l'ultimo messaggio, da mettere dopo il messaggio: «→ On/off Drive», «→ preset globale 2»… */
+/** Che cosa ha fatto l'ultimo messaggio, da mettere dopo il messaggio: «→ On/off Drive», «→ global preset 2»… */
 private fun outcomeText(o: MidiOutcome?): String = when (o) {
     null, MidiOutcome.Learn -> ""
     is MidiOutcome.Assigned -> " → " + actionText(o.mapping) +

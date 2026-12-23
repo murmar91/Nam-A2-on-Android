@@ -277,7 +277,7 @@ sealed class MidiOutcome {
     data class TapEnded(val trigger: MidiTrigger) : MidiOutcome()
     /** Program Change non assegnato: preset globale [index] o, nella pagina Scene della modalità Live, scena [index]. */
     data class Slot(val index: Int, val scene: Boolean) : MidiOutcome()
-    /** Program Change non assegnato con «Program Change → preset globali» spento (o su un altro canale). */
+    /** Program Change non assegnato con «Program Change → global preset» spento (o su un altro canale). */
     data object ProgramOff : MidiOutcome()
     /** Tasto senza assegnazione. */
     data object Unassigned : MidiOutcome()

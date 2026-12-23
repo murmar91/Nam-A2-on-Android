@@ -67,7 +67,7 @@ Delay and reverb have spillover: when you switch them off, the tails fade out na
 
 ## Presets
 
-There are three kinds of presets. **Global** presets store the entire sound, NAM models included, and are numbered so you can also recall them with MIDI Program Change messages. **Pedalboard** presets store the effects, the NAM levels, series or parallel routing and the block order, but leave the models, input and master untouched. Finally, each effect has its own presets, from the **Preset** button on its page: they change only the settings, without switching the effect on or off.
+There are two kinds of presets. **Global presets** store the entire sound, NAM models included. Their page opens full screen and shows every name in full: tap = load, press, hold and drag = move, **⋮** = rename or delete; **Save new** and **Update active** are at the bottom. The number next to the name is the MIDI Program Change that recalls the preset. Each effect also has its own presets, from the **Preset** button on its page: they change only the settings, without switching the effect on or off.
 
 Drive and Boost remember separate settings for each type: if you tweak the Overdrive, the Fuzz stays exactly as it was.
 
@@ -208,6 +208,7 @@ Nam-A2-on-Android/
         │   ├── rig/                   pedalboard and Easy knobs (pure Kotlin, tested with JUnit)
         │   │   ├── Blocks.kt          blocks, the parameters of each, moves, mono/stereo
         │   │   ├── Rig.kt             per-type memory (Drive/Boost), presets, preset storage
+        │   │   ├── DragSlots.kt       list reordered by dragging: slot math
         │   │   ├── Scenes.kt          scenes inside the preset: values, selection, kept tempo, compact format
         │   │   └── MiniJson.kt        minimal JSON for presets and assignments
         │   ├── midi/
@@ -233,7 +234,7 @@ Nam-A2-on-Android/
         │   │   ├── EasyScreen.kt      Live mode: sound, NAM knobs, big pedals, scenes
         │   │   ├── SceneStrip.kt      the preset's scene strip (Live and Setup) and name/colour dialog
         │   │   ├── PerformanceScreen.kt Performance view: switch tiles, modes, setup
-        │   │   ├── PresetDialog.kt    preset management (global, pedalboard, single effect)
+        │   │   ├── PresetDialog.kt    preset page (global and single effect): list, ⋮ menu, drag to reorder
         │   │   ├── MidiPanel.kt       MIDI controllers: connection, Program Change, assignments
         │   │   ├── MidiDeviceList.kt  controller in use with the arrow, collapsible Bluetooth scan list
         │   │   ├── AmpScreen.kt       NAM models, Lite/Full, drive/volume
@@ -319,7 +320,7 @@ Kotlin logic (pedalboard, per-type memory, presets, MIDI): `./gradlew testDebugU
 2. Allow the **microphone** (record audio) permission: Android treats the USB input as a microphone. Nothing is recorded or saved unless you record a take.
 3. Choose the input and output (the USB interface is selected automatically) and press **Start**.
 4. Load a `.nam` file with **Load .nam**, or tap **TONE3000**: the site opens full screen; find a profile and tap *Download*, and the file goes straight into NAM 1 or NAM 2 (a `.zip` works too: if it contains several models, or models and IRs, the **whole folder** goes into the Library under the profile's name and the first model is loaded into the slot). Choose **A2-Lite** or **A2-Full**.
-5. The **Board** has three tabs: **Pre** (before the NAMs), **Amp** (the two NAMs and the series/parallel connection), **Post** (after the NAMs, plus the **Output** level), with identical tiles in two columns. Tap = on/off, double tap = open its controls, press and hold = the tile lifts and you can move it within its tab (this changes the order of the chain). **Setup** shows the whole chain: tap = remove or put back a block, press, hold and drag = move it, even to another tab (the tabs follow the position of the NAMs); the NAMs are highlighted. The global preset is shown at the top: ◀ ▶ to browse presets, *Preset* to save. Turn knobs by dragging vertically; double tap = default value. Set the gate until the idle hum disappears, then adjust the model's drive/volume and the effects.
+5. The **Board** has three tabs: **Pre** (before the NAMs), **Amp** (the two NAMs and the series/parallel connection), **Post** (after the NAMs, plus the **Output** level), with identical tiles in two columns. Tap = on/off, double tap = open its controls, press and hold = the tile lifts and you can move it within its tab (this changes the order of the chain). **Setup** shows the whole chain: tap = remove or put back a block, press, hold and drag = move it, even to another tab (the tabs follow the position of the NAMs); the NAMs are highlighted. The global preset is shown at the top: ◀ ▶ to browse presets, *Preset* to open their page. Turn knobs by dragging vertically; double tap = default value. Set the gate until the idle hum disappears, then adjust the model's drive/volume and the effects.
 6. **Tap tempo** (Effects › Delay): tap TAP at least twice in time; the delay follows the chosen subdivision. Turning the Time knob by hand switches back to free time.
 7. **Backing tracks**: in **Studio** tap **Load › Audio track**, then ▶. Skip with ±N s (1/3/5/10 s steps), or tap the waveform to jump to a point; with **Snap** on (loop bar) − and + jump from one grid line to the next and the playhead stops only on the lines; − and + zoom the waveform (pinching works too), *All* shows the whole song, *Follow* keeps the playhead in view. Press **A** and **B** while listening to create the loop (it switches on automatically), drag the markers on the waveform to fine-tune them, and *Go to A* restarts with the chosen pre-roll. Below the transport, the **Tempo** (±1 BPM, speed), **Key** (semitones, cents, *Tune to 440*) and **Loop** (bars, saved loops, speed trainer) tabs, then the backing volume.
 8. **Tuner**: tap the tuning fork at the top and play one string at a time: the indicator moves to the center (green = within ±2 cents); with the strobe, the wheel stops when the note is in tune. "Mute the output" silences guitar and backing while you tune.
@@ -346,7 +347,7 @@ Tips: use headphones or monitors connected to the interface (not Bluetooth, whic
 The **IN** meter (at the top of the Settings page) changes color: dim bar = too low, normal = good, orange = hot, red = clipping. A marker holds the highest peak (1.5 s) and an LED stays lit for 2 s after clipping. **Tapping the meter** starts the guided setup: play hard for 5 seconds, the app measures the peak and offers "Apply (±N dB)" for the input gain (target: −12 dB peak). The peak is measured after the input gain: if the interface itself clips earlier, the app can't detect it and warns you about this.
 
 ## Backup
-On the **Settings** page, in the **Backup** card: **Export** saves a `.zip` file (wherever you choose) with settings, effect values, presets (global, pedalboard, effect), chain order, MIDI mappings, tuner settings, and **Library models and IRs with their folders and categories**. **Restore…** reads a backup file: **Merge** adds files and presets without touching yours (if the id is the same, yours is kept); **Replace** also applies the backup's settings and presets. Library files are never deleted. After a restore the app closes: just open it again.
+On the **Settings** page, in the **Backup** card: **Export** saves a `.zip` file (wherever you choose) with settings, effect values, presets (global and single effect), chain order, MIDI mappings, tuner settings, and **Library models and IRs with their folders and categories**. **Restore…** reads a backup file: **Merge** adds files and presets without touching yours (if the id is the same, yours is kept); **Replace** also applies the backup's settings and presets. Library files are never deleted. After a restore the app closes: just open it again.
 
 Deliberately left out: **recorded sessions**, the selected audio interface, Bluetooth devices and measured latencies (all tied to this phone). The format is documented in the `README.txt` inside the zip (settings by name, JSON presets, original `.nam`/`.wav` files) and is designed to be readable on other platforms too. Third-party models (for example from TONE3000) are included in your backup as files: keep them for personal use and respect their licenses.
 

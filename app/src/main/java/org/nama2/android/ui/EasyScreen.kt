@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -431,20 +434,30 @@ private fun LiveRig(host: PlayerHost, landscape: Boolean, edit: Boolean, learn: 
 internal fun switchLabel(host: PlayerHost, block: Int, name: String): String =
     if (host.params[Blocks.def(block).onParam] > 0.5f) T.s(R.string.turn_off_0, name) else T.s(R.string.turn_on_0, name)
 
-/** Nome del preset da salvare (gli snapshot non ci sono più: un preset è tutto il suono). */
+/**
+ * Nome di un preset: «Salva preset» in Live (gli snapshot non ci sono più: un preset è tutto il suono), «Salva nuovo» e
+ * «Rinomina» nella pagina dei preset ([PresetDialog]). Vuoto = resta [initial]. [focus]: si può scrivere subito.
+ */
 @Composable
-private fun PresetNameDialog(initial: String, title: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+internal fun PresetNameDialog(
+    initial: String, title: String, onDismiss: () -> Unit, label: String = T.s(R.string.new_preset_name),
+    confirm: String = T.s(R.string.save), focus: Boolean = false, onSave: (String) -> Unit,
+) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { DialogTitle(title) },
         text = {
+            val field = remember { FocusRequester() }
+            if (focus) LaunchedEffect(Unit) { field.requestFocus() }
             androidx.compose.material3.OutlinedTextField(
                 value = text, onValueChange = { text = it.take(40) }, singleLine = true,
-                label = { Text(T.s(R.string.new_preset_name)) }, modifier = Modifier.fillMaxWidth(),
+                label = { Text(label) }, modifier = Modifier.fillMaxWidth().focusRequester(field),
             )
         },
-        confirmButton = { TextButton(onClick = { onSave(text.trim().ifEmpty { initial }) }) { Text(T.s(R.string.save)) } },
+        confirmButton = {
+            TextButton(enabled = text.isNotBlank() || initial.isNotEmpty(), onClick = { onSave(text.trim().ifEmpty { initial }) }) { Text(confirm) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(T.s(R.string.cancel)) } },
     )
 }

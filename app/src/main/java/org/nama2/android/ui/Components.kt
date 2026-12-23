@@ -310,8 +310,9 @@ fun NeuName(
     maxLines: Int = 1,
     textAlign: TextAlign? = null,
     reserve: List<String> = emptyList(),
+    lineHeight: Float = size * 1.15f,
 ) {
-    val style = titleStyle(NeuFonts.heading, size.toFloat(), size * 1.15f, FontWeight.ExtraBold, 0.02f)
+    val style = titleStyle(NeuFonts.heading, size.toFloat(), lineHeight, FontWeight.ExtraBold, 0.02f)
     if (reserve.isEmpty()) {
         CellText(text, modifier, color, style, maxLines, 1, textAlign, true)
         return
@@ -932,7 +933,7 @@ fun ParamKnob(
 // Icone (disegnate, senza dipendenze) e navigazione
 // ------------------------------------------------------------------------------------------
 
-enum class NavKind { RIG, SCENE, EDIT, MIDI, TRASH, PLUS, CHECK, CHEVRON_UP, SNAPSHOT, AMP, FX, PLAYER, STUDIO, AUDIO, POWER, PLAY, PAUSE, LOOP, TUNER, CLOSE, REC, STOP, RESTART }
+enum class NavKind { RIG, SCENE, EDIT, MIDI, TRASH, PLUS, CHECK, CHEVRON_UP, SNAPSHOT, AMP, FX, PLAYER, STUDIO, AUDIO, POWER, PLAY, PAUSE, LOOP, TUNER, CLOSE, REC, STOP, RESTART, MORE }
 
 /** Rosso della registrazione (uguale in tutte le skin: è un segnale, non un colore del tema). */
 val RecRed = Color(0xFFE5484D)
@@ -1009,6 +1010,7 @@ fun NavIcon(kind: NavKind, modifier: Modifier = Modifier, color: Color = LocalNe
             }
             NavKind.STOP -> drawRoundRect(RecRed.copy(alpha = color.alpha), Offset(6f * s, 6f * s), Size(12f * s, 12f * s), CornerRadius(2f * s, 2f * s))
             NavKind.RESTART -> drawRoundRect(color, Offset(6f * s, 6f * s), Size(12f * s, 12f * s), CornerRadius(2f * s, 2f * s))
+            NavKind.MORE -> for (y in listOf(5f, 12f, 19f)) drawCircle(color, 2.1f * s, Offset(12f * s, y * s))
             NavKind.POWER -> {
                 line(12f, 3f, 12f, 11f)
                 // arco di 270° da in alto a sinistra a in alto a destra passando dal basso
