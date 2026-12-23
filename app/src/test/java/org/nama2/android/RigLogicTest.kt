@@ -190,9 +190,10 @@ class RigLogicTest {
         val d = Blocks.def(Block.PAD)
         assertEquals(Param.PAD_ON, d.onParam)
         // Solo pad (7z32) sta in coda ai parametri, ma è del Pad: preset, scene e «Copia su…» lo portano con sé
-        assertEquals((Param.PAD_ON..Param.PAD_TONE).toList() + Param.PAD_SOLO, d.params)
+        assertEquals((Param.PAD_ON..Param.PAD_TONE).toList() + Param.PAD_SOLO + Param.PAD_MUTE, d.params)
         assertEquals(0f, Param.DEFAULTS[Param.PAD_SOLO])
-        assertEquals(Param.fx2(Param.PAD_SOLO), Blocks.def(Block.secondOf(Block.PAD)).params.last())
+        assertEquals(0f, Param.DEFAULTS[Param.PAD_MUTE]) // Mute on bypass (7z51): i preset di prima restano come sono
+        assertEquals(Param.fx2(Param.PAD_MUTE), Blocks.def(Block.secondOf(Block.PAD)).params.last())
         assertTrue(d.keepsStereo)
         assertEquals(0f, Param.DEFAULTS[Param.PAD_ON])
         assertEquals(1f, Param.DEFAULTS[Param.PAD_MODE]) // Moment (2/12, su richiesta)

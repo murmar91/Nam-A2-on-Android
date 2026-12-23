@@ -789,7 +789,8 @@ object Param {
     const val FX2_END = 356             // FX2_BASE + FX_COUNT: dopo il blocco dei secondi esemplari
     // Aggiunti dopo lo split, in coda per non spostare gli id già salvati (7z32): ognuno col suo secondo esemplare subito dopo
     const val PAD_SOLO = 356            // Solo pad (Latch e Moment, split acceso, Pad in un ramo): a Pad acceso il suonato non passa
-    const val COUNT = 358
+    const val PAD_MUTE = 358            // Mute on bypass (Latch e Moment, Pad sulla Board): a Pad spento il suonato non passa
+    const val COUNT = 360
 
     /** Parametri del selettore di lunghezza: cambiarne uno fa rifare al motore le IR caricate ([NativeEngine.nativeApplyIrLengths]). */
     val IR_LEN_IDS by lazy { intArrayOf(AMP1_IR_LEN, AMP2_IR_LEN, IR_FX_LEN, fx2(IR_FX_LEN)) }
@@ -840,7 +841,7 @@ object Param {
     fun instOf(id: Int): Int = if (fx1(id) != id) 1 else 0
 
     /** Parametri di effetto aggiunti in coda dopo lo split (kFxExtra in Params.h): il secondo esemplare è l'id subito dopo. */
-    val FX_EXTRA: IntArray = intArrayOf(PAD_SOLO)
+    val FX_EXTRA: IntArray = intArrayOf(PAD_SOLO, PAD_MUTE)
 
     /** Interruttori acceso/spento degli effetti (kFxOnParams): nel secondo esemplare partono spenti. */
     val FX_ON_IDS: IntArray = intArrayOf(GATE_ON, COMP_ON, BOOST_ON, DRIVE_ON, EQ_ON, CHORUS_ON, PHASER_ON, DELAY_ON, REVERB_ON,
@@ -894,7 +895,7 @@ object Param {
     val DEFAULTS: FloatArray = FloatArray(COUNT) { id ->
         when {
             id < FX2_BASE -> NAMED_DEFAULTS[id]
-            id >= FX2_END -> 0f // aggiunti in coda (Solo pad): spenti
+            id >= FX2_END -> 0f // aggiunti in coda (Solo pad, Mute on bypass): spenti
             FX_IDS[id - FX2_BASE] in FX_ON_IDS -> 0f
             else -> NAMED_DEFAULTS[FX_IDS[id - FX2_BASE]]
         }

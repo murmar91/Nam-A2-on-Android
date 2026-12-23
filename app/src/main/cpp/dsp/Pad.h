@@ -70,6 +70,7 @@ public:
     struct Settings {
         int mode = kLatch;
         float dryDb = 0.0f;      // −60 = niente pulito (a Pad acceso)
+        bool muteWhenOff = false; // a Pad spento il pulito non passa (7z51)
         float effectDb = 0.0f;   // −60 = niente congelato; 0 dB = il livello della nota catturata (l'app parte da −9: 7z21)
         float speed = 0.0f;      // 0..1: Strati (Latch), velocità (Moment), decadimento o attacco (Auto)
         float gliss = 0.0f;      // 0 spento … 1 = 4 s
@@ -248,8 +249,8 @@ public:
         updateTone();
         autoOn = engaged && set.mode == kAuto && !held;
         autoThr = dbToGain(sensThresholdDb(set.sens));
-        // guadagni: il pulito al livello Dry solo a Pad acceso; il congelato sempre al livello Effetto (anche le code)
-        const float dryT = engaged ? (set.dryDb <= kMinDb + 0.01f ? 0.0f : dbToGain(set.dryDb)) : 1.0f;
+        // guadagni: il pulito al livello Dry a Pad acceso (a Pad spento pieno, o chiuso con muteWhenOff); il congelato sempre al livello Effetto (anche le code)
+        const float dryT = engaged ? (set.dryDb <= kMinDb + 0.01f ? 0.0f : dbToGain(set.dryDb)) : (set.muteWhenOff ? 0.0f : 1.0f);
         const float effT = set.effectDb <= kMinDb + 0.01f ? 0.0f : dbToGain(set.effectDb);
         if (!effInit) { effG = effT; effInit = true; }
         const float effStep = (effT - effG) / static_cast<float>(std::max(1, n));

@@ -54,7 +54,7 @@ object ParamNames {
     )
 
     /** Aggiunti in coda dopo lo split (Param.FX_EXTRA), ognuno seguito dal suo secondo esemplare («…_2»). */
-    val EXTRA: List<String> = listOf("PAD_SOLO")
+    val EXTRA: List<String> = listOf("PAD_SOLO", "PAD_MUTE")
 
     /** Tutti i nomi, nell'ordine degli indici di Param: quelli con nome proprio, i secondi esemplari («…_2»), quelli in coda. */
     val ALL: List<String> = NAMED + org.nama2.android.Param.FX_IDS.map { NAMED[it] + "_2" } + EXTRA.flatMap { listOf(it, it + "_2") }

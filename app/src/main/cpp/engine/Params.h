@@ -248,7 +248,9 @@ enum Param : int {
     //      esemplare subito dopo (kFxExtra) ----
     kPadSolo = kFx2End, // 356: Solo pad (Latch e Moment, split acceso, Pad in un ramo): a Pad acceso il suonato non passa
     kPadSolo2,          // 357: lo stesso per il Pad 2
-    kNumParams          // 358
+    kPadMute,           // 358: Mute on bypass (Latch e Moment, Pad sulla Board): a Pad spento il suonato non passa
+    kPadMute2,          // 359: lo stesso per il Pad 2
+    kNumParams          // 360
 };
 
 /// Blocchi della pedalboard (stessi indici in Kotlin: object Block). L'ordine è libero; quello
@@ -380,7 +382,7 @@ inline constexpr std::array<int16_t, kFx2Base> kFx2Of = [] {
     return a;
 }();
 /// Parametri di effetto aggiunti in coda dopo lo split (7z32): {primo esemplare, secondo esemplare}. Partono spenti (0).
-inline constexpr int kFxExtra[][2] = {{kPadSolo, kPadSolo2}};
+inline constexpr int kFxExtra[][2] = {{kPadSolo, kPadSolo2}, {kPadMute, kPadMute2}};
 
 /// Secondo esemplare di un parametro di effetto (-1 se il parametro non è di un effetto).
 inline constexpr int fx2Param(int id) noexcept {

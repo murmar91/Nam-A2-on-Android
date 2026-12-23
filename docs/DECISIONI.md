@@ -3206,6 +3206,20 @@ compila il Kotlin con Android vero ed esegue i JUnit. Mai provato sul telefono.
 riattaccata; Activity ricreata (lingua dell'app) con la pedaliera che continua a funzionare; scheda restituita ad Android
 (driver dell'app spento) e presa MIDI che torna ad Android senza ricollegare la scheda.
 
+## 7z51. Pad: «Mute on bypass» (22/12), da provare sul telefono
+
+**Richiesta.** Un interruttore nelle impostazioni del Pad: l'ingresso resta bloccato finché il pedale non è attivo; il Pad
+continua ad ascoltare. Per Latch e Moment.
+
+- A Pad spento il pulito non passa; a Pad acceso tutto come prima (Dry, Effetto, Solo pad). Con «Solo pad»: spento = silenzio,
+  acceso = solo il congelato. Rampa di 20 ms, la stessa del Dry: niente clic.
+- Le code del congelato suonano anche a ingresso chiuso (rilascio del Moment, doppio tocco, cambio di preset).
+- L'ascolto (anello e rivelatore d'attacchi) lavora sul segnale in ingresso: la cattura è identica.
+- Parametri in coda `kPadMute` 358 e `kPadMute2` 359 (`PAD_MUTE`), spenti di serie: preset e backup di prima invariati.
+- Sempre visibile (non serve lo split). In Auto è spento e fermo, scegliendo Auto si spegne, come «Solo pad».
+- Vale solo con il Pad sulla Board: nascosto muterebbe la catena senza niente che lo mostri.
+- Prove: `dsp_tests` [Mute on bypass].
+
 ## 7z52. Pagina «Global preset» — FATTO (23/12), da provare sul telefono
 
 **Problema.** Nella finestra dei preset i nomi non si leggevano. Ogni riga teneva insieme numero, nome e quattro pulsanti

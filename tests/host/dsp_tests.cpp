@@ -3305,6 +3305,40 @@ static void testPadSolo() {
           "Pad 2 nel ramo R con il suo Solo pad: R senza suonato (%.0f dB), L invariato (%.0f dB)", pad2.second, pad2.first);
 }
 
+// Mute on bypass (7z51): Latch o Moment, Pad sulla Board: a Pad spento il suonato non passa; a Pad acceso come sempre.
+static void testPadMute() {
+    using namespace engine;
+    printf("\n[Mute on bypass]\n");
+    // livello (dB) dell'uscita in due tratti: a Pad spento, poi dopo la pressione (Pad acceso e SUSTAIN)
+    auto run = [](int mode, bool mute, bool onBoard, float effectDb) {
+        ParamStore q;
+        q.set(kGateOn, 0); q.set(kMasterDb, 0.0f);
+        q.set(kPadMode, static_cast<float>(mode)); q.set(kPadEffectDb, effectDb); q.set(kPadMute, mute ? 1.0f : 0.0f);
+        EffectChain c;
+        c.prepare(kFs, q);
+        c.setPadOnBoard(onBoard);
+        auto x = sine(220, 0.2f, 72000);
+        std::vector<float> l(x.size(), 0.0f), r(x.size(), 0.0f);
+        for (size_t o = 0; o + 96 <= x.size(); o += 96) {
+            if (o == 24000) { q.set(kPadOn, 1); c.padCommand(mode == 1 ? dsp::Pad::kCmdMoment : dsp::Pad::kCmdLatch); }
+            if (o == 48000) q.set(kPadOn, 0);
+            c.process(x.data() + o, l.data() + o, r.data() + o, 96, q);
+        }
+        return std::array<double, 3>{rmsDb(l.data() + 12000, 12000), rmsDb(l.data() + 36000, 12000), rmsDb(l.data() + 66000, 6000)};
+    };
+    for (int mode : {0, 1}) {
+        const auto v = run(mode, true, true, -60.0f); // Effetto spento: si sente solo il pulito
+        CHECK(v[0] < -80 && v[1] > -25 && v[2] < -80, "%s: spento %.0f dB, premuto %.0f dB, rilasciato %.0f dB",
+              mode == 0 ? "Latch" : "Moment", v[0], v[1], v[2]);
+    }
+    const auto wet = run(0, true, true, 0.0f);
+    CHECK(wet[0] < -80 && wet[1] > -25, "il congelato si cattura anche con l'ingresso chiuso (premuto %.0f dB)", wet[1]);
+    CHECK(run(2, true, true, -60.0f)[0] > -25, "in Auto non vale: il suonato passa");
+    CHECK(run(0, false, true, -60.0f)[0] > -25, "interruttore spento: il suonato passa");
+    CHECK(run(0, true, false, -60.0f)[0] > -25, "Pad fuori dalla Board: il suonato passa");
+    CHECK(fx2Param(kPadMute) == kPadMute2, "il Pad 2 ha il suo interruttore");
+}
+
 int main(int argc, char** argv) {
     testOversampler();
     testDriveAliasing();
@@ -3329,6 +3363,7 @@ int main(int argc, char** argv) {
     testChain(argc > 1 ? argv[1] : nullptr);
     testSplit();
     testPadSolo();
+    testPadMute();
     printf("\n%s (%d fallimenti)\n", gFailures == 0 ? "TUTTI I TEST SUPERATI" : "CI SONO FALLIMENTI", gFailures);
     return gFailures == 0 ? 0 : 1;
 }

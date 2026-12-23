@@ -956,6 +956,7 @@
     <string name="branch_right">R · Right</string>
     <string name="right_silent_title">Right side · not playing</string>
     <string name="pad_solo">Pad only</string>
+    <string name="pad_mute_off">Mute on bypass</string>
     <string name="youtube_link_not_valid">This isn\'t a valid YouTube link.</string>
     <string name="youtube_no_audio_stream">This video has no audio stream the Player can download.</string>
     <string name="youtube_video_not_available">YouTube doesn\'t give out this video\'s audio (private, age-restricted, blocked in your country or removed).</string>

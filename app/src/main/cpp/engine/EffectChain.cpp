@@ -666,6 +666,9 @@ void EffectChain::runBlock(int block, float* L, float* R, int n) noexcept {
             dsp::Pad::Settings s = padSettings(P);
             // Solo pad (7z32): split acceso, Pad in un ramo, Latch o Moment: a Pad acceso il pulito non passa, resta il pad
             if (on(P[kPadSolo]) && s.mode != dsp::Pad::kAuto && mPadInBranch[inst]) s.dryDb = dsp::Pad::kMinDb;
+            // Mute on bypass (7z51): Latch o Moment, Pad sulla Board: a Pad spento il pulito non passa (l'ascolto continua sul
+            // segnale in ingresso, le code del congelato suonano). Fuori dalla Board non vale: muterebbe senza farsi vedere.
+            s.muteWhenOff = on(P[kPadMute]) && s.mode != dsp::Pad::kAuto && board;
             if (mStereo) {
                 float* m = wetA.data();
                 for (int i = 0; i < n; ++i) m[i] = 0.5f * (L[i] + R[i]);

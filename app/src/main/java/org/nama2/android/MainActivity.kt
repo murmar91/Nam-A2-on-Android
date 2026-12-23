@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     private val PAD2_ON = Param.fx2(Param.PAD_ON)
     private val PAD2_MODE = Param.fx2(Param.PAD_MODE)
     private val PAD2_SOLO = Param.fx2(Param.PAD_SOLO)
+    private val PAD2_MUTE = Param.fx2(Param.PAD_MUTE)
     private val DELAY2_ON = Param.fx2(Param.DELAY_ON)
     override var stats by mutableStateOf(FloatArray(Stat.COUNT))
     override var inLevel by mutableFloatStateOf(0f)
@@ -1074,10 +1075,10 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         // i secondi esemplari dello split (7z31): Pad 2 spento a mano, Delay 2 spento durante l'hold
         if (id == PAD2_ON && value <= 0.5f && params[PAD2_ON] > 0.5f) padLogic2.onManualSwitch(false)
         if (id == DELAY2_ON && value <= 0.5f && hold2Active && !applyingSet) setDelayHold2(false)
-        // Solo pad e Auto si escludono (7z32): scegliendo Auto lo switch si spegne
+        // Solo pad (7z32) e Mute on bypass (7z51) si escludono con Auto: scegliendo Auto gli switch si spengono
         if ((id == Param.PAD_MODE || id == PAD2_MODE) && Math.round(value) == org.nama2.android.pad.PadMode.AUTO) {
-            val solo = if (id == Param.PAD_MODE) Param.PAD_SOLO else PAD2_SOLO
-            if (params[solo] > 0.5f) setParam(solo, 0f)
+            val off = if (id == Param.PAD_MODE) listOf(Param.PAD_SOLO, Param.PAD_MUTE) else listOf(PAD2_SOLO, PAD2_MUTE)
+            off.forEach { if (params[it] > 0.5f) setParam(it, 0f) }
         }
         val was = userEdit
         userEdit = true

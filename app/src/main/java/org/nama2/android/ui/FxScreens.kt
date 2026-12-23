@@ -631,12 +631,18 @@ private fun PadPage(host: PlayerHost, landscape: Boolean) {
                 NeuButton(T.s(R.string.pad_clear), { host.padClear() }, Modifier.weight(1f), enabled = padSounding(host))
                 NeuButton(T.s(R.string.pad_undo), { host.padUndo() }, Modifier.weight(1f), enabled = layers > 0)
             }
+            // Mute on bypass (7z51): sempre visibile; con Auto si esclude (resta spento e fermo)
+            val auto = mode == PadMode.AUTO
+            NeuSwitchRow(
+                T.s(R.string.pad_mute_off), !auto && host.params[Param.PAD_MUTE] > 0.5f,
+                { if (!auto) host.setParam(Param.PAD_MUTE, if (it) 1f else 0f) },
+                Modifier.padding(horizontal = 4.dp).alpha(if (auto) 0.4f else 1f),
+            )
             // Solo pad (7z32): con lo split acceso e il Pad in un ramo; con Auto si esclude (resta spento e fermo)
             val padBlock = if (host.inst == 1) Block.secondOf(Block.PAD) else Block.PAD
             val topo = host.topology
             val inBranch = topo.sectionOf(padBlock).let { it == org.nama2.android.rig.Topology.LEFT || it == org.nama2.android.rig.Topology.RIGHT }
             if (topo.split && inBranch) {
-                val auto = mode == PadMode.AUTO
                 NeuSwitchRow(
                     T.s(R.string.pad_solo), !auto && host.params[Param.PAD_SOLO] > 0.5f,
                     { if (!auto) host.setParam(Param.PAD_SOLO, if (it) 1f else 0f) },

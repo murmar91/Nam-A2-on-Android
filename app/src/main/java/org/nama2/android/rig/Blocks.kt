@@ -65,7 +65,7 @@ object Blocks {
         // un ingresso, due microfoni: acceso rende stereo (un segnale stereo davanti si somma)
         BlockDef(Block.ROTARY, "Rotary", Param.ROTARY_ON, range(Param.ROTARY_ON, Param.ROTARY_BALANCE) + Param.ROTARY_MIX, stereo = true),
         // freeze alla Deep Freeze: il pulito passa com'è (anche stereo), il congelato è mono uguale sui due canali
-        BlockDef(Block.PAD, "Pad", Param.PAD_ON, range(Param.PAD_ON, Param.PAD_TONE) + Param.PAD_SOLO, keepsStereo = true),
+        BlockDef(Block.PAD, "Pad", Param.PAD_ON, range(Param.PAD_ON, Param.PAD_TONE) + Param.PAD_SOLO + Param.PAD_MUTE, keepsStereo = true),
     )
 
     init {
