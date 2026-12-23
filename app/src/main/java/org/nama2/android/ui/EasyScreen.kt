@@ -5,13 +5,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.nama2.android.Block
 import org.nama2.android.Param
@@ -65,13 +66,13 @@ import org.nama2.android.rig.Scene
 enum class LivePage { RIG, SCENE }
 
 /** Nome di un pedale grande (il Drive si presenta come Overdrive). */
-private fun pedalName(block: Int): String = when (block) {
+internal fun pedalName(block: Int): String = when (block) {
     Block.DRIVE -> "Overdrive"
     else -> Blocks.def(block).name
 }
 
 /** Smalto: il Chorus prende il viola del phaser, così Eco (crema), Riverbero (azzurro) e Chorus sono tre colori ben distinti. */
-private fun pedalEnamel(block: Int): String = if (block == Block.CHORUS) "phaser" else Blocks.def(block).name
+internal fun pedalEnamel(block: Int): String = if (block == Block.CHORUS) "phaser" else Blocks.def(block).name
 
 /** Scritta breve di un tasto MIDI su un pedale o una scena (Program Change contati da 1, come nella pagina MIDI). */
 internal fun shortTrigger(m: MidiMapping): String = when (m.trigger.kind) {
@@ -310,66 +311,102 @@ private fun BranchBadge(letter: String, modifier: Modifier = Modifier) {
     ) { NeuText(letter, size = 12, weight = FontWeight.Bold, color = t.primary, maxLines = 1) }
 }
 
+/** I pedali grandi della Live nell'ordine della catena, e come si spostano: solo dentro la loro sezione (Pre / Amp / Post). */
+internal class LivePedals(private val host: PlayerHost) {
+    private val order = host.chainOrder
+    // blocchi che contano per le sezioni: quelli nella catena più i pedali grandi
+    private val visible = order.filter { host.isBlockPresent(it) || it in host.live.pedals }
+    private val visibleSet = visible.toSet()
+    val blocks: List<Int> = visible.filter { it in host.live.pedals }
+    fun sectionOf(i: Int): Int = Blocks.sectionIndex(visible, blocks[i])
+    /** L'ordine della catena dopo lo spostamento; null se non cambia o non si può. */
+    fun moved(from: Int, to: Int): List<Int>? = Blocks.moveWithinSection(order, visibleSet, blocks, blocks[from], to)
+}
+
+/** Le targhette negli angoli di un pedale: ∞ HOLD del delay, ramo dello split, tasto MIDI assegnato (solo in MIDI learn). */
+@Composable
+private fun BoxScope.PedalBadges(host: PlayerHost, b: Int, learn: Boolean) {
+    if (b == Block.DELAY && host.delayHold) HoldBadge(Modifier.align(Alignment.TopStart))
+    // con lo split acceso, il pedale di un ramo porta la sua lettera (L o R); quelli in comune niente
+    if (host.topology.split) when (host.topology.sectionOf(b)) {
+        org.nama2.android.rig.Topology.LEFT -> BranchBadge("L", Modifier.align(Alignment.BottomEnd))
+        org.nama2.android.rig.Topology.RIGHT -> BranchBadge("R", Modifier.align(Alignment.BottomEnd))
+    }
+    if (!learn) return
+    val midi = host.midi
+    // il tasto della pressione scelta nel MIDI learn (breve o lunga)
+    val assigned = midi.mappings.firstOrNull { it.action == MidiActionKind.TOGGLE_BLOCK && it.target == b && it.hold == host.live.learnHold }
+    val waiting = midi.learning?.let { it.action == MidiActionKind.TOGGLE_BLOCK && it.target == b } == true
+    TriggerBadge(assigned?.let(::shortTrigger), waiting, Modifier.align(Alignment.TopEnd))
+}
+
 /**
- * Pagina Rig della modalità Live: suono, tre manopole e i pedali grandi. I pedali stanno nell'ordine della catena: tocco =
- * acceso/spento, doppio tocco = modifica, tocco lungo = il pedale si solleva e si sposta, solo dentro la sua sezione
- * (Pre / Amp / Post): spostarlo cambia la catena, come nella Board. L'Editor aggiunge ed elimina i pedali e salva il preset.
+ * I pedali grandi della Live: tocco = acceso/spento (in MIDI learn: assegna il tasto), doppio tocco = modifica ([onOpen]),
+ * tocco lungo = il pedale si solleva e si sposta. Con l'Editor ([edit]) si trascina nel cestino e il + ne aggiunge. [tile]
+ * disegna un pedale.
  */
 @Composable
-private fun LiveRig(host: PlayerHost, landscape: Boolean, edit: Boolean, learn: Boolean, modifier: Modifier) {
+internal fun LivePedalGrid(
+    host: PlayerHost, edit: Boolean, learn: Boolean, cell: Modifier, onAdd: () -> Unit, onOpen: (Int) -> Unit, modifier: Modifier = Modifier,
+    spacing: Dp = 12.dp, addRow: Boolean = true, trashAt: Alignment? = null, tile: @Composable (block: Int, on: Boolean, modifier: Modifier) -> Unit,
+) {
+    val live = host.live
+    val row = LivePedals(host)
+    val pedals = row.blocks
+    DragGrid(
+        count = pedals.size,
+        keyOf = { pedals[it] },
+        columns = 3,
+        cell = cell,
+        modifier = modifier,
+        spacing = spacing,
+        // in MIDI learn il tocco assegna il tasto: niente spostamenti e niente doppio tocco (così il tocco arriva subito)
+        draggable = !learn,
+        onMove = { from, to -> row.moved(from, to)?.let { host.applyOrder(it) } },
+        edit = edit,
+        addLabel = T.s(R.string.add_pedal),
+        onAdd = onAdd,
+        onDelete = { live.removePedal(pedals[it]) },
+        onTap = { i -> if (learn) host.midi.startLearn(MidiActionKind.TOGGLE_BLOCK, pedals[i], live.learnHold) else host.toggleBlock(pedals[i]) },
+        onDoubleTap = if (learn) null else ({ i -> onOpen(pedals[i]) }),
+        tapLabel = if (learn) null else ({ i -> switchLabel(host, pedals[i], pedalName(pedals[i])) }),
+        doubleTapLabel = { i -> T.s(R.string.open_0, pedalName(pedals[i])) },
+        sectionOf = { i -> row.sectionOf(i) },
+        canMove = { from, to -> row.moved(from, to) != null },
+        addRow = addRow,
+        trashAt = trashAt,
+    ) { i, m ->
+        val b = pedals[i]
+        Box(m) {
+            tile(b, host.params[Blocks.def(b).onParam] > 0.5f, Modifier.fillMaxSize())
+            PedalBadges(host, b, learn)
+        }
+    }
+}
+
+/** «Salva preset» dalla Live: stesso nome del preset attivo = lo aggiorna, altrimenti ne crea uno nuovo. */
+@Composable
+internal fun SaveSoundDialog(host: PlayerHost, onDismiss: () -> Unit) {
+    val list = host.presets(PresetKind.GLOBAL)
+    val active = list.firstOrNull { it.id == host.activeGlobalId }
+    PresetNameDialog(initial = active?.name ?: T.s(R.string.preset_n_0, list.size + 1), title = T.s(R.string.save_preset), onDismiss = onDismiss) { name ->
+        onDismiss()
+        host.savePreset(PresetKind.GLOBAL, name, replaceId = active?.takeIf { it.name == name }?.id)
+    }
+}
+
+/**
+ * Pagina Rig della modalità Live in verticale: suono, tre manopole e i pedali grandi ([LivePedalGrid]). L'Editor aggiunge ed
+ * elimina i pedali e salva il preset.
+ */
+@Composable
+private fun LiveRig(host: PlayerHost, edit: Boolean, learn: Boolean, modifier: Modifier) {
     val classic = LocalNeu.current.skin.classic
     val live = host.live
-    val midi = host.midi
     var adding by remember { mutableStateOf(false) }
     var savingPreset by remember { mutableStateOf(false) }
     // pedale aperto per la modifica (-1 = nessuno): si apre col doppio tocco, si chiude con la spunta
     var editing by rememberSaveable { mutableIntStateOf(-1) }
-    // blocchi che contano per le sezioni (quelli nella catena più i pedali grandi) e pedali grandi in ordine di catena
-    val order = host.chainOrder
-    val visible = order.filter { host.isBlockPresent(it) || it in live.pedals }
-    val visibleSet = visible.toSet()
-    val pedals = visible.filter { it in live.pedals }
-    val sectionOfPedal = pedals.associateWith { Blocks.sectionIndex(visible, it) }
-    val presetButton: @Composable () -> Unit = {
-        if (edit) LiveToolButton(NavKind.SNAPSHOT, T.s(R.string.save_preset), false, { savingPreset = true }, Modifier.fillMaxWidth())
-    }
-    val pedalGrid: @Composable () -> Unit = {
-        DragGrid(
-            count = pedals.size,
-            keyOf = { pedals[it] },
-            columns = 3,
-            cell = Modifier.height(if (classic) 132.dp else if (landscape) 80.dp else 96.dp),
-            // in MIDI learn il tocco assegna il tasto: niente spostamenti e niente doppio tocco (così il tocco arriva subito)
-            draggable = !learn,
-            onMove = { from, to -> Blocks.moveWithinSection(order, visibleSet, pedals, pedals[from], to)?.let { host.applyOrder(it) } },
-            edit = edit,
-            addLabel = T.s(R.string.add_pedal),
-            onAdd = { adding = true },
-            onDelete = { live.removePedal(pedals[it]) },
-            onTap = { i -> if (learn) midi.startLearn(MidiActionKind.TOGGLE_BLOCK, pedals[i], live.learnHold) else host.toggleBlock(pedals[i]) },
-            onDoubleTap = if (learn) null else ({ i -> editing = pedals[i] }),
-            tapLabel = if (learn) null else ({ i -> switchLabel(host, pedals[i], pedalName(pedals[i])) }),
-            doubleTapLabel = { i -> T.s(R.string.open_0, pedalName(pedals[i])) },
-            sectionOf = { i -> sectionOfPedal[pedals[i]] ?: 0 },
-            canMove = { from, to -> Blocks.moveWithinSection(order, visibleSet, pedals, pedals[from], to) != null },
-        ) { i, m ->
-            val b = pedals[i]
-            val on = host.params[Blocks.def(b).onParam] > 0.5f
-            // il tasto della pressione scelta nel MIDI learn (breve o lunga)
-            val assigned = midi.mappings.firstOrNull { it.action == MidiActionKind.TOGGLE_BLOCK && it.target == b && it.hold == live.learnHold }
-            val waiting = midi.learning?.let { it.action == MidiActionKind.TOGGLE_BLOCK && it.target == b } == true
-            Box(m) {
-                EasyFxTile(pedalName(b), on, Modifier.fillMaxSize(), enamelName = pedalEnamel(b))
-                if (b == Block.DELAY && host.delayHold) HoldBadge(Modifier.align(Alignment.TopStart))
-                // con lo split acceso, il pedale di un ramo porta la sua lettera (L o R); quelli in comune niente
-                if (host.topology.split) when (host.topology.sectionOf(b)) {
-                    org.nama2.android.rig.Topology.LEFT -> BranchBadge("L", Modifier.align(Alignment.BottomEnd))
-                    org.nama2.android.rig.Topology.RIGHT -> BranchBadge("R", Modifier.align(Alignment.BottomEnd))
-                }
-                if (learn) TriggerBadge(assigned?.let(::shortTrigger), waiting, Modifier.align(Alignment.TopEnd))
-            }
-        }
-    }
     if (editing >= 0 && (editing in live.pedals || (Block.isNam(editing) && host.isBlockPresent(editing)))) {
         // modifica del pedale: il pannello dell'effetto prende il posto della pagina; la spunta torna indietro
         Box(modifier.fillMaxSize()) {
@@ -377,14 +414,13 @@ private fun LiveRig(host: PlayerHost, landscape: Boolean, edit: Boolean, learn: 
                 // blocco NAM: scelta del profilo e della IR (la stessa pagina Amp della modalità Setup)
                 AmpScreen(
                     host, if (editing == Block.NAM1) 0 else 1, { editing = if (it == 0) Block.NAM1 else Block.NAM2 },
-                    landscape, Modifier.fillMaxSize().padding(bottom = if (landscape) 0.dp else 76.dp),
+                    Modifier.fillMaxSize().padding(bottom = 76.dp),
                 )
             } else {
                 val fx = FxId.ofBlock(editing)
                 // pannello delle manopole nel colore del pedale della Live (il Chorus qui è viola)
                 CompositionLocalProvider(LocalPedalEnamel provides ::pedalEnamel) {
-                    if (landscape) Box(Modifier.fillMaxSize()) { FxPage(host, fx, true) }
-                    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 76.dp)) { FxPage(host, fx, false) }
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 76.dp)) { FxPage(host, fx) }
                 }
             }
             Box(
@@ -399,39 +435,21 @@ private fun LiveRig(host: PlayerHost, landscape: Boolean, edit: Boolean, learn: 
                 contentAlignment = Alignment.Center,
             ) { NavIcon(NavKind.CHECK, color = LocalNeu.current.onPrimary) }
         }
-    } else if (landscape) {
-        Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                SoundChooser(host); SceneStrip(host); presetButton(); pedalGrid()
-                if (host.isBlockPresent(Block.PAD)) LiveFreezeBar(host, learn)
-            }
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                AmpStack(host, edit, { editing = it })
-            }
-        }
     } else {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SoundChooser(host)
             SceneStrip(host)
             AmpStack(host, edit, { editing = it })
-            presetButton()
-            pedalGrid()
+            if (edit) LiveToolButton(NavKind.SNAPSHOT, T.s(R.string.save_preset), false, { savingPreset = true }, Modifier.fillMaxWidth())
+            LivePedalGrid(host, edit, learn, Modifier.height(if (classic) 132.dp else 96.dp), { adding = true }, { editing = it }) { b, on, m ->
+                EasyFxTile(pedalName(b), on, m, enamelName = pedalEnamel(b))
+            }
             // il footswitch FREEZE del Pad, quando il Pad è sulla Board (sul riquadro i tocchi sono già usati)
             if (host.isBlockPresent(Block.PAD)) LiveFreezeBar(host, learn)
         }
     }
     if (adding) AddPedalDialog(host, onDismiss = { adding = false })
-    if (savingPreset) PresetNameDialog(
-        initial = host.presets(PresetKind.GLOBAL).firstOrNull { it.id == host.activeGlobalId }?.name
-            ?: T.s(R.string.preset_n_0, host.presets(PresetKind.GLOBAL).size + 1),
-        title = T.s(R.string.save_preset),
-        onDismiss = { savingPreset = false },
-    ) { name ->
-        savingPreset = false
-        // stesso nome del preset attivo: lo aggiorna; altrimenti ne crea uno nuovo (resta nell'elenco anche in modalità Setup)
-        val active = host.presets(PresetKind.GLOBAL).firstOrNull { it.id == host.activeGlobalId }
-        host.savePreset(PresetKind.GLOBAL, name, replaceId = active?.takeIf { it.name == name }?.id)
-    }
+    if (savingPreset) SaveSoundDialog(host) { savingPreset = false }
 }
 
 /** Per TalkBack: «Accendi X» o «Spegni X», secondo lo stato del pedale. */
@@ -469,7 +487,7 @@ internal fun PresetNameDialog(
 /** Quale pedale aggiungere ai pedali grandi (quelli non ancora presenti, NAM esclusi). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddPedalDialog(host: PlayerHost, onDismiss: () -> Unit) {
+internal fun AddPedalDialog(host: PlayerHost, onDismiss: () -> Unit) {
     // i NAM non sono pedali: si aggiungono come tab ampli (solo quelli non presenti)
     val amps = listOf(Block.NAM1, Block.NAM2).filter { !host.isBlockPresent(it) }
     val choices = Blocks.all.filter { it.id !in host.live.pedals && !Block.isNam(it.id) }
@@ -496,12 +514,35 @@ private fun AddPedalDialog(host: PlayerHost, onDismiss: () -> Unit) {
     )
 }
 
+/** I pedali grandi accesi in una scena, nell'ordine della catena (in quella che si sente, [active]: adesso). */
+internal fun scenePedals(host: PlayerHost, scene: Scene, active: Boolean): String = host.chainOrder.filter { b ->
+    val on = Blocks.def(b).onParam
+    b in host.live.pedals && (if (active) host.params[on] else scene.value(on)) > 0.5f
+}.joinToString(" · ") { pedalName(it) }.ifEmpty { T.s(R.string.pedals_off) }
+
+/** Il tasto MIDI della scena [i], per la pressione scelta nel MIDI learn (breve o lunga). */
+@Composable
+internal fun BoxScope.SceneLearnBadge(host: PlayerHost, i: Int) {
+    val midi = host.midi
+    val assigned = midi.mappings.firstOrNull { it.action == MidiActionKind.SELECT_SLOT && it.target == i && it.hold == host.live.learnHold }
+    val waiting = midi.learning?.let { it.action == MidiActionKind.SELECT_SLOT && it.target == i } == true
+    TriggerBadge(assigned?.let(::shortTrigger), waiting, Modifier.align(Alignment.TopEnd))
+}
+
+/** Che cosa fare nel MIDI learn, e il tasto quando arriva. */
+internal fun learnHint(host: PlayerHost, page: LivePage): String = when {
+    host.midi.learning != null -> host.midi.learnHeard ?: T.s(R.string.press_controller_key)
+    host.live.learnHold -> T.s(R.string.learn_hold_hint)
+    page == LivePage.RIG -> T.s(R.string.learn_tap_pedal) + " " + T.s(R.string.learn_tuner_hint)
+    else -> T.s(R.string.learn_tap_scene) + " " + T.s(R.string.learn_tuner_hint)
+}
+
 /**
  * Pagina Scene della modalità Live: le scene del preset (2/12), riquadri grandi colorati. Tocco = la scena; Editor: + (copia
  * della scena che si sente), trascinamento (ordine e cestino), tocco = nome e colore; MIDI learn: tocco = il tasto.
  */
 @Composable
-private fun LiveScenes(host: PlayerHost, landscape: Boolean, edit: Boolean, learn: Boolean, modifier: Modifier) {
+private fun LiveScenes(host: PlayerHost, edit: Boolean, learn: Boolean, modifier: Modifier) {
     val live = host.live
     val midi = host.midi
     host.scenesVersion // ricompone quando cambiano le scene
@@ -526,8 +567,8 @@ private fun LiveScenes(host: PlayerHost, landscape: Boolean, edit: Boolean, lear
         DragGrid(
             count = scenes.size,
             keyOf = { System.identityHashCode(scenes[it]) },
-            columns = if (landscape) 3 else 2,
-            cell = Modifier.aspectRatio(if (landscape) 1.7f else 1f),
+            columns = 2,
+            cell = Modifier.aspectRatio(1f),
             draggable = edit, // le scene si spostano solo nell'Editor; il tocco lo gestisce il riquadro
             onMove = { a, b -> host.moveScene(a, b) },
             edit = edit,
@@ -540,14 +581,6 @@ private fun LiveScenes(host: PlayerHost, landscape: Boolean, edit: Boolean, lear
             val ink = sceneInk(color)
             val active = set.active == i
             val shape = RoundedCornerShape(22.dp)
-            // il tasto della pressione scelta nel MIDI learn (breve o lunga)
-            val assigned = midi.mappings.firstOrNull { it.action == MidiActionKind.SELECT_SLOT && it.target == i && it.hold == live.learnHold }
-            val waiting = midi.learning?.let { it.action == MidiActionKind.SELECT_SLOT && it.target == i } == true
-            // pedali grandi accesi nella scena, nell'ordine della catena come sullo schermo (quella che si sente: adesso)
-            val onPedals = host.chainOrder.filter { b ->
-                val on = Blocks.def(b).onParam
-                b in live.pedals && (if (active) host.params[on] else sc.value(on)) > 0.5f
-            }.map { pedalName(it) }
             Box(
                 m
                     .background(color.copy(alpha = if (active) 1f else 0.78f), shape)
@@ -570,12 +603,12 @@ private fun LiveScenes(host: PlayerHost, landscape: Boolean, edit: Boolean, lear
                     // sempre lo spazio di due righe, con il testo in basso: accendendo e spegnendo i pedali (anche dal MIDI)
                     // l'elenco passa da una a due righe senza spostare il nome della scena
                     NeuText(
-                        if (onPedals.isEmpty()) T.s(R.string.pedals_off) else onPedals.joinToString(" · "),
+                        scenePedals(host, sc, active),
                         size = 12, color = ink, alpha = 0.85f, maxLines = 2,
                         reserve = listOf("M\nM"), reserveAlign = Alignment.BottomStart,
                     )
                 }
-                if (learn) TriggerBadge(assigned?.let(::shortTrigger), waiting, Modifier.align(Alignment.TopEnd))
+                if (learn) SceneLearnBadge(host, i)
             }
         }
     }
@@ -586,12 +619,12 @@ private fun LiveScenes(host: PlayerHost, landscape: Boolean, edit: Boolean, lear
 }
 
 /**
- * Modalità Live (prima Easy): pagina Rig (suono, tre manopole, pedali grandi) e pagina Scene.
+ * Modalità Live (prima Easy) in verticale: pagina Rig (suono, tre manopole, pedali grandi) e pagina Scene.
  * Sotto la barra superiore: Editor (aggiunge ed elimina pedali e scene, sposta le scene, salva il preset) e MIDI learn
  * (tocchi un pedale o una scena e premi il tasto del controller). I pedali si spostano anche fuori dall'Editor.
  */
 @Composable
-fun LiveScreen(host: PlayerHost, page: LivePage, landscape: Boolean, modifier: Modifier = Modifier) {
+fun LiveScreen(host: PlayerHost, page: LivePage, modifier: Modifier = Modifier) {
     var edit by rememberSaveable { mutableStateOf(false) }
     // menu Editor / MIDI learn nascosto: resta una linguetta per farlo tornare (come nell'app di finger drumming)
     val midi = host.midi
@@ -614,19 +647,13 @@ fun LiveScreen(host: PlayerHost, page: LivePage, landscape: Boolean, modifier: M
             NavArrowButton { live.fullScreen = true }
         }
         if (learn && !live.fullScreen) {
-            val l = midi.learning
             // breve o lunga: vale per il prossimo tocco; cambiando scelta un tocco già fatto smette di aspettare il tasto
             NeuChoiceRow(
                 listOf(T.s(R.string.gesture_short), T.s(R.string.gesture_long)), if (live.learnHold) 1 else 0,
                 { live.learnHold = it == 1; midi.cancelLearn() },
             )
             NeuText(
-                when {
-                    l != null -> midi.learnHeard ?: T.s(R.string.press_controller_key)
-                    live.learnHold -> T.s(R.string.learn_hold_hint)
-                    page == LivePage.RIG -> T.s(R.string.learn_tap_pedal) + " " + T.s(R.string.learn_tuner_hint)
-                    else -> T.s(R.string.learn_tap_scene) + " " + T.s(R.string.learn_tuner_hint)
-                },
+                learnHint(host, page),
                 Modifier.fillMaxWidth().padding(horizontal = 6.dp), size = 13, alpha = 0.8f, textAlign = TextAlign.Center, maxLines = 3,
                 // l'altezza della spiegazione più lunga: quando arriva il tasto, o si sceglie breve/lunga, i pedali non saltano
                 reserve = listOf(
@@ -637,8 +664,8 @@ fun LiveScreen(host: PlayerHost, page: LivePage, landscape: Boolean, modifier: M
             )
         }
         when (page) {
-            LivePage.RIG -> LiveRig(host, landscape, edit, learn, Modifier.weight(1f).fillMaxWidth())
-            LivePage.SCENE -> LiveScenes(host, landscape, edit, learn, Modifier.weight(1f).fillMaxWidth())
+            LivePage.RIG -> LiveRig(host, edit, learn, Modifier.weight(1f).fillMaxWidth())
+            LivePage.SCENE -> LiveScenes(host, edit, learn, Modifier.weight(1f).fillMaxWidth())
         }
     }
 }

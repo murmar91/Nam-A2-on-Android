@@ -8,7 +8,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -91,7 +90,7 @@ val ClipRed = Color(0xFFE05050)
  * [Reserve], così lo spazio riservato è misurato esattamente come il testo che ci va dentro.
  */
 @Composable
-private fun CellText(
+internal fun CellText(
     text: String,
     modifier: Modifier,
     color: Color,
@@ -129,9 +128,10 @@ fun NeuLabel(
     textAlign: TextAlign? = null,
     reserve: List<String> = emptyList(),
 ) {
+    val d = LocalWide.current
     val style = LocalTextStyle.current.merge(
         TextStyle(
-            fontFamily = NeuFonts.condensed, fontSize = 13.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold,
+            fontFamily = NeuFonts.condensed, fontSize = (d?.label ?: 13.5f).sp, lineHeight = (d?.labelLine ?: 16f).sp, fontWeight = FontWeight.Bold,
             letterSpacing = 0.05.em, fontFeatureSettings = TABULAR,
         )
     )
@@ -168,9 +168,10 @@ fun NeuText(
     reserveAlign: Alignment? = null,
     softWrap: Boolean = true,
 ) {
+    val px = LocalWide.current?.text(size) ?: size.toFloat() // in orizzontale mai sotto la misura minima del disegno
     val style = LocalTextStyle.current.merge(
         TextStyle(
-            fontFamily = NeuFonts.sans, fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.35f).sp,
+            fontFamily = NeuFonts.sans, fontSize = px.sp, fontWeight = weight, lineHeight = (px * 1.35f).sp,
             fontFeatureSettings = TABULAR,
         )
     )
@@ -239,7 +240,8 @@ fun NeuSection(
     textAlign: TextAlign? = null,
     maxLines: Int = 2,
 ) {
-    val style = titleStyle(NeuFonts.display, 25f, 27f, FontWeight.ExtraBold, 0.035f)
+    val px = LocalWide.current?.section ?: 25f
+    val style = titleStyle(NeuFonts.display, px, px * 1.08f, FontWeight.ExtraBold, 0.035f)
     CellText(text.uppercase(), modifier.padding(top = topGap).semantics { heading() }, color, style, maxLines, 1, textAlign, true)
 }
 
@@ -251,7 +253,8 @@ fun NeuCardTitle(
     color: Color = LocalNeu.current.ink,
     maxLines: Int = 2,
 ) {
-    val style = titleStyle(NeuFonts.display, 21f, 23f, FontWeight.ExtraBold, 0.035f)
+    val px = LocalWide.current?.card ?: 21f
+    val style = titleStyle(NeuFonts.display, px, px * 1.1f, FontWeight.ExtraBold, 0.035f)
     CellText(text.uppercase(), modifier.semantics { heading() }, color, style, maxLines, 1, null, true)
 }
 
@@ -263,7 +266,8 @@ fun NeuSubTitle(
     color: Color = LocalNeu.current.secondary,
     maxLines: Int = 2,
 ) {
-    val style = titleStyle(NeuFonts.heading, 16f, 18f, FontWeight.Bold, 0.06f)
+    val px = LocalWide.current?.sub ?: 16f
+    val style = titleStyle(NeuFonts.heading, px, px * 1.13f, FontWeight.Bold, 0.06f)
     CellText(text.uppercase(), modifier.padding(top = 2.dp).semantics { heading() }, color, style, maxLines, 1, null, true)
 }
 
@@ -388,6 +392,10 @@ fun Led(on: Boolean, modifier: Modifier = Modifier, size: Dp = 8.dp) {
 /** Interruttore neumorfico: binario incavato, pomello in rilievo che diventa verde se acceso. */
 @Composable
 fun NeuSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    if (LocalWide.current != null) {
+        WSwitch(checked, null, onChange, modifier, enabled)
+        return
+    }
     val t = LocalNeu.current
     val thumbX by animateDpAsState(if (checked) 24.dp else 0.dp, label = "switch")
     Box(
@@ -457,6 +465,10 @@ fun NeuFoldHeader(
 
 @Composable
 fun NeuSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, caption: String? = null) {
+    if (LocalWide.current != null) {
+        WSwitchRow(label, checked, onChange, modifier, info = caption)
+        return
+    }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             NeuText(label, size = 14, weight = FontWeight.Medium)
@@ -482,6 +494,14 @@ fun NeuButton(
     textSize: Int = 14,
     hPadding: Dp = 20.dp,
 ) {
+    LocalWide.current?.let { d ->
+        // in orizzontale le misure del disegno: 44 è il pulsante normale, i più bassi diventano quelli piccoli
+        WBtn(
+            text, onClick, modifier, primary, enabled = enabled, height = if (height >= 44.dp) height.coerceAtLeast(d.btnH) else d.miniH,
+            hPad = hPadding.coerceAtMost(d.btnPad), size = if (height >= 44.dp) d.btnText else d.miniText, reserve = reserve,
+        )
+        return
+    }
     val t = LocalNeu.current
     Box(
         modifier
@@ -523,6 +543,10 @@ fun NeuChip(
     text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, reserve: List<String> = emptyList(),
     sidePadding: Dp = 14.dp,
 ) {
+    if (LocalWide.current != null) {
+        WChip(text, selected, onClick, modifier, hPad = sidePadding.coerceAtMost(wd.chipPad), reserve = reserve)
+        return
+    }
     val t = LocalNeu.current
     val shape = RoundedCornerShape(18.dp)
     Box(
@@ -544,6 +568,10 @@ fun NeuChip(
 /** Selettore piccolo a chip bassi (es. lunghezza della IR), scorrevole se lo spazio non basta. */
 @Composable
 fun NeuMiniChoice(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    if (LocalWide.current != null) {
+        WMinis(options, selected, onSelect, modifier.horizontalScroll(rememberScrollState()).padding(2.dp))
+        return
+    }
     val t = LocalNeu.current
     val shape = RoundedCornerShape(12.dp)
     Row(
@@ -573,9 +601,10 @@ fun NeuMiniChoice(options: List<String>, selected: Int, onSelect: (Int) -> Unit,
 /** Riga scorrevole di chip per un parametro discreto. */
 @Composable
 fun NeuChoiceRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val wide = LocalWide.current != null
     Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp, horizontal = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = if (wide) 2.dp else 4.dp, horizontal = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 10.dp),
     ) {
         options.forEachIndexed { i, label -> NeuChip(label, selected == i, { onSelect(i) }) }
     }
@@ -588,14 +617,14 @@ fun NeuChoiceRow(options: List<String>, selected: Int, onSelect: (Int) -> Unit, 
 /** Pannello in rilievo (barre, schede). */
 @Composable
 fun NeuPanel(modifier: Modifier = Modifier, radius: Dp = 26.dp, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.neuSurface(radius), content = content)
+    Box(modifier.neuSurface(LocalWide.current?.let { radius.coerceAtMost(it.panelR) } ?: radius), content = content)
 }
 
 /** Pannello incassato (aree secondarie: curva, descrizioni). */
 @Composable
 fun NeuWell(modifier: Modifier = Modifier, radius: Dp = 22.dp, content: @Composable BoxScope.() -> Unit) {
     val t = LocalNeu.current
-    Box(modifier.background(t.surfaceVar, RoundedCornerShape(radius)), content = content)
+    Box(modifier.background(t.surfaceVar, RoundedCornerShape(LocalWide.current?.let { radius.coerceAtMost(it.wellR) } ?: radius)), content = content)
 }
 
 /**
@@ -772,7 +801,7 @@ fun NeuKnob(
     Column(
         modifier.alpha(if (enabled || low) 1f else if (panel == true) 0.45f else 0.4f),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalWide.current?.of(1.dp, 2.dp, 0.dp) ?: 4.dp),
     ) {
         Box(
             Modifier
@@ -869,7 +898,13 @@ fun NeuKnob(
             }
             }
         }
-        if (showText) {
+        val d = LocalWide.current
+        if (showText && d != null) {
+            WText(
+                valueText, d.knobValue, weight = FontWeight.SemiBold, line = d.knobValueLine, align = TextAlign.Center, reserve = valueReserve,
+            )
+            WLabel(label, size = d.knobLabel, line = d.knobLabelLine, spacing = if (d.small) 0.03f else 0.05f)
+        } else if (showText) {
             // valore nello spazio della scritta più lunga: la colonna non si allarga e le manopole accanto non si spostano
             NeuText(
                 valueText, size = 15, weight = if (panel == null) FontWeight.Medium else FontWeight.SemiBold, maxLines = 1,
@@ -944,7 +979,10 @@ fun ParamKnob(
 // Icone (disegnate, senza dipendenze) e navigazione
 // ------------------------------------------------------------------------------------------
 
-enum class NavKind { RIG, SCENE, EDIT, MIDI, TRASH, PLUS, CHECK, CHEVRON_UP, SNAPSHOT, AMP, FX, PLAYER, STUDIO, AUDIO, POWER, PLAY, PAUSE, LOOP, TUNER, CLOSE, REC, STOP, RESTART, MORE }
+enum class NavKind {
+    RIG, SCENE, EDIT, MIDI, TRASH, PLUS, CHECK, CHEVRON_UP, SNAPSHOT, AMP, FX, PLAYER, STUDIO, AUDIO, POWER, PLAY, PAUSE, LOOP, TUNER, CLOSE, REC,
+    STOP, RESTART, MORE, CHEVRON_DOWN, PREV, NEXT, MUTED, SEARCH, TAG, SWAP, DOTS, VIDEO
+}
 
 /** Rosso della registrazione (uguale in tutte le skin: è un segnale, non un colore del tema). */
 val RecRed = Color(0xFFE5484D)
@@ -1053,6 +1091,42 @@ fun NavIcon(kind: NavKind, modifier: Modifier = Modifier, color: Color = LocalNe
             NavKind.PLUS -> { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) }
             NavKind.CHECK -> { line(4.5f, 12.5f, 9.5f, 17.5f); line(9.5f, 17.5f, 19.5f, 6.5f) }
             NavKind.CHEVRON_UP -> { line(5.3f, 15f, 12f, 8.5f); line(12f, 8.5f, 18.7f, 15f) }
+            NavKind.CHEVRON_DOWN -> { line(5.3f, 9f, 12f, 15.5f); line(12f, 15.5f, 18.7f, 9f) }
+            NavKind.PREV, NavKind.NEXT -> {
+                // triangolo pieno: preset o suono precedente e successivo
+                val back = kind == NavKind.PREV
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo((if (back) 18f else 6f) * s, 3.4f * s); lineTo((if (back) 18f else 6f) * s, 20.6f * s)
+                    lineTo((if (back) 4f else 20f) * s, 12f * s); close()
+                }
+                drawPath(p, color)
+            }
+            NavKind.MUTED -> {
+                val sp = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(4f * s, 9.5f * s); lineTo(8f * s, 9.5f * s); lineTo(13.5f * s, 5f * s)
+                    lineTo(13.5f * s, 19f * s); lineTo(8f * s, 14.5f * s); lineTo(4f * s, 14.5f * s); close()
+                }
+                drawPath(sp, color, style = Stroke(2f * s, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                line(17f, 9.5f, 22f, 14.5f); line(22f, 9.5f, 17f, 14.5f)
+            }
+            NavKind.SEARCH -> { drawCircle(color, 6.5f * s, Offset(10.5f * s, 10.5f * s), style = st); line(15.5f, 15.5f, 21f, 21f) }
+            NavKind.TAG -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(3.5f * s, 4.5f * s); lineTo(3.5f * s, 11.7f * s); lineTo(12.8f * s, 21f * s); lineTo(20.5f * s, 13.3f * s)
+                    lineTo(11.2f * s, 4f * s); close()
+                }
+                drawPath(p, color, style = Stroke(2f * s, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawCircle(color, 1.4f * s, Offset(8f * s, 9f * s))
+            }
+            NavKind.SWAP -> {
+                line(3f, 8f, 19f, 8f); line(15.5f, 4.5f, 19f, 8f); line(19f, 8f, 15.5f, 11.5f)
+                line(21f, 16f, 5f, 16f); line(8.5f, 12.5f, 5f, 16f); line(5f, 16f, 8.5f, 19.5f)
+            }
+            NavKind.DOTS -> for (x in listOf(5f, 12f, 19f)) drawCircle(color, 2.1f * s, Offset(x * s, 12f * s))
+            NavKind.VIDEO -> {
+                drawRoundRect(color, Offset(2.5f * s, 6f * s), Size(12.5f * s, 12f * s), CornerRadius(2.5f * s, 2.5f * s), st)
+                line(15f, 10.8f, 21.2f, 7.2f); line(21.2f, 7.2f, 21.2f, 16.8f); line(21.2f, 16.8f, 15f, 13.2f)
+            }
             NavKind.SNAPSHOT -> { // macchina fotografica
                 drawRoundRect(color, Offset(3f * s, 7f * s), Size(18f * s, 12.5f * s), CornerRadius(2.5f * s, 2.5f * s), st)
                 line(8.5f, 7f, 10f, 4.5f); line(10f, 4.5f, 14f, 4.5f); line(14f, 4.5f, 15.5f, 7f)
@@ -1108,13 +1182,15 @@ fun NeuSlider(
     valueText: String = "",
 ) {
     val t = LocalNeu.current
+    val d = LocalWide.current
+    val knob = d?.of(26.dp, 32.dp) ?: 26.dp
     val f = fraction.coerceIn(0f, 1f)
     val onPreviewRef by rememberUpdatedState(onPreview)
     val onCommitRef by rememberUpdatedState(onCommit)
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier
             .alpha(if (enabled) 1f else 0.45f)
-            .height(36.dp)
+            .height(d?.of(38.dp, 44.dp) ?: 36.dp)
             .semantics {
                 contentDescription = description
                 stateDescription = valueText
@@ -1141,11 +1217,11 @@ fun NeuSlider(
         NeuBar(f, Modifier.fillMaxWidth(), height = 12.dp)
         Box(
             Modifier
-                .offset(x = (w - 26.dp) * f)
-                .size(26.dp)
-                .neuSurface(13.dp, small = true, pad = true, border = true),
+                .offset(x = (w - knob) * f)
+                .size(knob)
+                .neuSurface(knob / 2, small = true, pad = true, border = true),
             contentAlignment = Alignment.Center,
-        ) { Box(Modifier.size(8.dp).background(t.primary, CircleShape)) }
+        ) { Box(Modifier.size(if (d == null) 8.dp else knob * 0.36f).background(t.primary, CircleShape)) }
     }
 }
 

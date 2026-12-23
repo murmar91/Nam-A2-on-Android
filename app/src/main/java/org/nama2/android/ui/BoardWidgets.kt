@@ -50,13 +50,12 @@ private fun cornerOf(t: NeuTokens): Dp = when (t.skin) {
 
 /**
  * Altezza di un riquadro della Board (§7z49). Quello classic (spia e ON/OFF, nome, tipo, valore, interruttore da 44 dp,
- * margini) chiede circa 140 dp con il testo al 100 %: 148 dp anche in orizzontale, più quanto crescono le quattro righe di
- * testo (circa 69 sp) con il carattere di sistema ingrandito. In orizzontale era 120 dp: l'interruttore, misurato per
- * ultimo, restava schiacciato e con il carattere grande arrivava a zero (crash del 18/12). Le altre skin come prima.
+ * margini) chiede circa 140 dp con il testo al 100 %: 148 dp, più quanto crescono le quattro righe di testo (circa 69 sp) con il
+ * carattere di sistema ingrandito. Se manca spazio l'interruttore, misurato per ultimo, si schiaccia fino a zero (crash del 18/12).
  */
 @Composable
-fun boardTileHeight(landscape: Boolean): Dp {
-    if (!LocalNeu.current.skin.classic) return if (landscape) 120.dp else 136.dp
+fun boardTileHeight(): Dp {
+    if (!LocalNeu.current.skin.classic) return 136.dp
     return 148.dp + 69.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
 }
 

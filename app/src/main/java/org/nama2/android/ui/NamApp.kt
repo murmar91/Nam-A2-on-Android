@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +29,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -64,7 +62,10 @@ import org.nama2.android.R
 import org.nama2.android.midi.MidiActionKind
 import org.nama2.android.T
 
-private object Tab {
+/** Nome dell'app nella barra in alto. */
+internal const val APP_TITLE = "NAM A2 on Android"
+
+internal object Tab {
     const val RIG = 0
     const val AMP = 1
     const val FX = 2
@@ -89,12 +90,12 @@ private fun statusLine(host: PlayerHost): String {
 }
 
 /**
- * Barra superiore: accensione motore, titolo, accordatore, CPU. La riga di stato (frequenza, buffer, latenza) e i meter
- * IN/OUT stanno sotto (verticale) o dentro (orizzontale) solo nella pagina Impostazioni; nelle altre la barra è ridotta
- * ([compact], dal 14/12 anche in Amp, effetti e Studio).
+ * Barra superiore del verticale: accensione motore, titolo, accordatore, CPU. La riga di stato (frequenza, buffer, latenza) e i
+ * meter IN/OUT stanno sotto, solo nella pagina Impostazioni; nelle altre la barra è ridotta ([compact], dal 14/12 anche in Amp,
+ * effetti e Studio).
  */
 @Composable
-private fun TopBar(host: PlayerHost, landscape: Boolean, tunerOpen: Boolean, compact: Boolean, onTuner: () -> Unit) {
+private fun TopBar(host: PlayerHost, tunerOpen: Boolean, compact: Boolean, onTuner: () -> Unit) {
     val t = LocalNeu.current
     val cpu = host.stats[Stat.CPU_LOAD]
     val classic = t.skin.classic
@@ -181,7 +182,7 @@ private fun TopBar(host: PlayerHost, landscape: Boolean, tunerOpen: Boolean, com
     }
     val titleBlock: @Composable (Modifier) -> Unit = { m ->
         Column(m, verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.Start) {
-            NeuText(if (host.busy) T.s(R.string.wait) else "NAM A2 on Android", size = 14, weight = FontWeight.Bold, maxLines = 1)
+            NeuText(if (host.busy) T.s(R.string.wait) else APP_TITLE, size = 14, weight = FontWeight.Bold, maxLines = 1)
             Box(Modifier.padding(top = 4.dp)) { modeButton() }
         }
     }
@@ -197,41 +198,21 @@ private fun TopBar(host: PlayerHost, landscape: Boolean, tunerOpen: Boolean, com
         }
     }
 
-    if (landscape) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SkinPlate(Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 power()
-                tunerButton()
-                // il posto del ❄ resta anche vuoto: quando il Pad comincia a suonare titolo e meter non si spostano
-                PadTopButton(host, keepPlace = true)
-                LoopTopButton(host)
-                titleBlock(if (compact) Modifier.weight(1f) else Modifier.width(176.dp))
-                if (!compact) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        InputMeter(host, barHeight = 9.dp)
-                        NeuMeter("OUT", host.outLevel, host.running, barHeight = 9.dp)
-                    }
-                }
-                cpuBlock(Modifier.width(52.dp))
+                titleBlock(Modifier.weight(1f))
+                // il ❄ e il ⟳ del loop compaiono a sinistra dell'accordatore: prendono posto al titolo, accordatore e CPU restano fermi
+                PadTopButton(host); LoopTopButton(host); tunerButton(); cpuBlock(Modifier)
             }
         }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            SkinPlate(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    power()
-                    titleBlock(Modifier.weight(1f))
-                    // il ❄ e il ⟳ del loop compaiono a sinistra dell'accordatore: prendono posto al titolo, accordatore e CPU restano fermi
-                    PadTopButton(host); LoopTopButton(host); tunerButton(); cpuBlock(Modifier)
-                }
-            }
-            if (!compact) {
-                Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // stato del motore su nastro, con la spia: non è un titolo (§7z30)
-                    NeuStatus(statusLine(host), host.running)
-                    InputMeter(host)
-                    NeuMeter("OUT", host.outLevel, host.running)
-                }
+        if (!compact) {
+            Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // stato del motore su nastro, con la spia: non è un titolo (§7z30)
+                NeuStatus(statusLine(host), host.running)
+                InputMeter(host)
+                NeuMeter("OUT", host.outLevel, host.running)
             }
         }
     }
@@ -262,7 +243,7 @@ private enum class EasyNav(val kind: NavKind) {
 }
 
 /** Una voce della barra di navigazione. */
-private class NavEntry(val kind: NavKind, val label: String, val selected: Boolean, val onClick: () -> Unit)
+internal class NavEntry(val kind: NavKind, val label: String, val selected: Boolean, val onClick: () -> Unit)
 
 /**
  * In verticale la scritta della voce scelta compare accanto all'icona solo se c'è posto: con le cinque voci della modalità
@@ -290,7 +271,8 @@ fun NamApp(host: PlayerHost) {
         val tunerOpen = host.tunerOpen
         val snackbar = remember { SnackbarHostState() }
 
-        LaunchedEffect(skin) { host.applySystemBars(skin.dark) }
+        // in orizzontale l'app è a tutto schermo (§7z56): le barre di Android tornano con uno strappo dal bordo
+        LaunchedEffect(skin, landscape) { host.applySystemBars(skin.dark, landscape) }
         // Accordatore: analisi e mute attivi solo mentre la pagina è aperta
         LaunchedEffect(tunerOpen) { if (tunerOpen) host.tuner.open() else host.tuner.close() }
         DisposableEffect(Unit) { onDispose { host.tuner.close() } }
@@ -316,24 +298,24 @@ fun NamApp(host: PlayerHost) {
 
         val content: @Composable (Modifier) -> Unit = { m ->
             // pagina del Pad aperta dal ❄ della barra in alto (il Pad suona fuori dalla Board)
-            if (host.padOpen) PadOverlay(host, landscape, onClose = { host.padOpen = false }, modifier = m)
-            else if (tunerOpen) TunerScreen(host, landscape, onClose = { host.tunerOpen = false }, modifier = m)
+            if (host.padOpen) PadOverlay(host, onClose = { host.padOpen = false }, modifier = m)
+            else if (tunerOpen) TunerScreen(host, onClose = { host.tunerOpen = false }, modifier = m)
             // loop station (§7z43): sopra le pagine, aperta dal tasto LOOP, dal ⟳ della barra in alto o da Studio
-            else if (host.loopStation.isOpen) LoopStationScreen(host, landscape, m)
+            else if (host.loopStation.isOpen) LoopStationScreen(host, m)
             else if (host.easy) {
                 when (tab) {
-                    Tab.STUDIO -> RecScreen(host, landscape, m)
-                    Tab.SCENE -> LiveScreen(host, LivePage.SCENE, landscape, m)
-                    Tab.PERFORMANCE -> PerformanceScreen(host, landscape, m)
-                    Tab.AUDIO -> AudioScreen(host, landscape, m)
-                    else -> LiveScreen(host, LivePage.RIG, landscape, m)
+                    Tab.STUDIO -> RecScreen(host, m)
+                    Tab.SCENE -> LiveScreen(host, LivePage.SCENE, m)
+                    Tab.PERFORMANCE -> PerformanceScreen(host, m)
+                    Tab.AUDIO -> AudioScreen(host, m)
+                    else -> LiveScreen(host, LivePage.RIG, m)
                 }
             } else when (tab) {
-                Tab.RIG -> RigScreen(host, landscape, onEditFx = { fx = it; selectTab(Tab.FX) }, onEditAmp = { slot = it; selectTab(Tab.AMP) }, modifier = m)
-                Tab.AMP -> AmpScreen(host, slot, { slot = it }, landscape, m)
-                Tab.FX -> FxScreen(host, fx, { fx = it }, landscape, m)
-                Tab.STUDIO -> RecScreen(host, landscape, m)
-                else -> AudioScreen(host, landscape, m)
+                Tab.RIG -> RigScreen(host, onEditFx = { fx = it; selectTab(Tab.FX) }, onEditAmp = { slot = it; selectTab(Tab.AMP) }, modifier = m)
+                Tab.AMP -> AmpScreen(host, slot, { slot = it }, m)
+                Tab.FX -> FxScreen(host, fx, { fx = it }, m)
+                Tab.STUDIO -> RecScreen(host, m)
+                else -> AudioScreen(host, m)
             }
         }
 
@@ -365,32 +347,20 @@ fun NamApp(host: PlayerHost) {
         } else {
             setupNav().map { (id, kind, label) -> NavEntry(kind, label, !tunerOpen && (tab == id || (id == Tab.RIG && tab == Tab.FX))) { selectTab(id) } }
         }
-        val navEntries: @Composable (Boolean) -> Unit = { showLabel ->
-            entries.forEach { e -> NavItem(e.kind, e.label, e.selected, e.onClick, showLabel = showLabel) }
-        }
-
-        Box(Modifier.fillMaxSize().background(t.bg).skinTexture().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            if (landscape) {
-                Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    NeuPanel(Modifier.width(64.dp).fillMaxHeight(), radius = 30.dp) {
-                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-                            navEntries(false)
-                        }
-                    }
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (topBar) TopBar(host, landscape = true, tunerOpen = tunerOpen, compact = compact) { host.padOpen = false; host.tunerOpen = !tunerOpen }
-                        content(Modifier.weight(1f).fillMaxWidth())
-                    }
-                }
-            } else {
+        Box(
+            Modifier.fillMaxSize().background(t.bg).skinTexture()
+                .then(if (landscape) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing)),
+        ) {
+            if (landscape) WideApp(host, entries, tab, selectTab, fx, { fx = it }, slot, { slot = it })
+            else {
                 Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (topBar) TopBar(host, landscape = false, tunerOpen = tunerOpen, compact = compact) { host.padOpen = false; host.tunerOpen = !tunerOpen }
+                    if (topBar) TopBar(host, tunerOpen = tunerOpen, compact = compact) { host.padOpen = false; host.tunerOpen = !tunerOpen }
                     content(Modifier.weight(1f).fillMaxWidth())
                     NeuPanel(Modifier.fillMaxWidth().padding(horizontal = 4.dp), radius = 30.dp) {
                         BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp)) {
                             val showLabel = navLabelFits(entries.firstOrNull { it.selected }?.label, entries.size, maxWidth)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                navEntries(showLabel)
+                                entries.forEach { e -> NavItem(e.kind, e.label, e.selected, e.onClick, showLabel = showLabel) }
                             }
                         }
                     }

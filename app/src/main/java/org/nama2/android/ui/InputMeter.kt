@@ -45,6 +45,13 @@ private fun zoneColor(z: Zone): Color? = when (z) {
     else -> null
 }
 
+/** Colore della barra dell'ingresso secondo il livello: basso attenuato, alto arancione, clip rosso; null = quello di sempre. */
+@Composable
+internal fun inputColor(peak: Float): Color? = when (val z = InputLevel.zone(peak)) {
+    Zone.LOW -> LocalNeu.current.primary.copy(alpha = 0.45f)
+    else -> zoneColor(z)
+}
+
 /**
  * Meter dell'ingresso: la barra cambia colore con il livello (arancione = alto, rosso = clip), una tacca segna il picco
  * massimo, un LED resta acceso dopo un clip. Toccandolo si apre la procedura guidata [InputGuideDialog].

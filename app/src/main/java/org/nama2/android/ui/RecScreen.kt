@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,6 +59,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.widget.MediaController
 import android.widget.VideoView
 import org.nama2.android.rec.VideoQuality
@@ -69,6 +69,7 @@ import org.nama2.android.playalong.GridSnap
 import org.nama2.android.playalong.formatTime
 import org.nama2.android.playalong.PlayerLoop
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.platform.LocalDensity
 import org.nama2.android.rec.RecordingController
 import org.nama2.android.rec.Session
@@ -111,36 +112,177 @@ private fun lanes(s: Session): List<LaneInfo> = buildList {
     }
 }
 
-private fun gainText(g: Float): String = if (g <= 0.001f) "−∞ dB" else {
+internal fun gainText(g: Float): String = if (g <= 0.001f) "−∞ dB" else {
     val db = 20f * log10(g)
     (if (db >= 0.05f) "+" else if (db <= -0.05f) "−" else "") + "%.1f dB".format(kotlin.math.abs(db)).replace('.', ',')
 }
 
-private fun ms(v: Float) = "%.1f ms".format(v).replace('.', ',')
+internal fun ms(v: Float) = "%.1f ms".format(v).replace('.', ',')
 
 /** Lo spazio di un tempo fino a 99 minuti («00:00,0»): il tempo che scorre non sposta quello che gli sta accanto. */
-private val TIME_RESERVE: String get() = digitsToZero(formatTime(5999.9))
+internal val TIME_RESERVE: String get() = digitsToZero(formatTime(5999.9))
 
-/** Pagina Rec: registrazione, sessioni con più take, ri-amplificazione e esportazione. */
+/** Le finestre di Studio aperte: le stesse in verticale e in orizzontale. */
+@Stable
+internal class StudioUi {
+    var load by mutableStateOf(false)
+    var youTube by mutableStateOf(false)
+    var sessions by mutableStateOf(false)
+    var export by mutableStateOf(false)
+    var probe by mutableStateOf(false)
+    var renamingSession by mutableStateOf(false)
+    var renaming by mutableStateOf<Take?>(null)
+    var deleting by mutableStateOf<Take?>(null)
+    var deletingBase by mutableStateOf(false)
+    var fullPreview by mutableStateOf(false)
+}
+
 @Composable
-fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifier) {
+internal fun StudioDialogs(host: PlayerHost, ui: StudioUi) {
+    val rc = host.recorder
+    val pc = host.player
+    val s = rc.session
+    if (ui.load) LoadDialog(
+        onAudio = { ui.load = false; host.pickAudio() },
+        onYouTube = { ui.load = false; ui.youTube = true },
+        onDismiss = { ui.load = false },
+    )
+    // l'audio del video passa dal motore come un brano importato (tonalità, velocità, onda, loop)
+    if (ui.youTube) YouTubeLinkDialog(
+        onOpen = { link, save, video -> pc.openYouTube(link, save, video); ui.youTube = false },
+        onOpenSaved = { id, hasVideo -> pc.openYouTube(id, true, hasVideo); ui.youTube = false },
+        onDismiss = { ui.youTube = false },
+    )
+    if (ui.fullPreview) FullscreenPreview(host, rc) { ui.fullPreview = false }
+    if (rc.videoTake != null) VideoDialog(rc, onDismiss = { rc.closeVideo() })
+    if (ui.sessions) SessionsDialog(rc, onDismiss = { ui.sessions = false })
+    if (ui.export) ExportDialog(rc, onDismiss = { ui.export = false })
+    if (ui.probe) ProbeDialog(rc, onDismiss = { if (rc.probing) rc.cancelProbe(); ui.probe = false })
+    ui.renaming?.let { t -> NameDialog(T.s(R.string.take_name), t.name, { rc.renameTake(t.id, it); ui.renaming = null }, { ui.renaming = null }) }
+    if (ui.renamingSession && s != null) NameDialog(T.s(R.string.session_name), s.name, { rc.rename(it); ui.renamingSession = false }, { ui.renamingSession = false })
+    ui.deleting?.let { t ->
+        ConfirmDialog(T.s(R.string.delete_0, t.name), T.s(R.string.take_deleted_from_phone_direct), T.s(R.string.delete),
+            { rc.deleteTake(t.id); ui.deleting = null }, { ui.deleting = null })
+    }
+    if (ui.deletingBase) ConfirmDialog(T.s(R.string.delete_backing_track), T.s(R.string.recorded_backing_track_deleted_takes), T.s(R.string.delete),
+        { rc.deleteBase(); ui.deletingBase = false }, { ui.deletingBase = false })
+}
+
+/** Che cosa comandano − ■ Rec Play +: la sessione se ha tracce, altrimenti la base caricata (come nel vecchio Player). */
+internal class StudioTransport(private val host: PlayerHost) {
+    private val rc get() = host.recorder
+    private val pc get() = host.player
+    private val session: Boolean get() = rc.session?.isEmpty == false
+    private val hasBase: Boolean get() = pc.fileName != null
+    val canMove: Boolean get() = (session || hasBase) && !rc.recording
+    val playing: Boolean get() = !rc.recording && (if (session) rc.playing else pc.playing)
+    val canPlay: Boolean get() = !rc.recording && (if (session) host.running else hasBase)
+    val canRecord: Boolean get() = host.running && !rc.exporting && !rc.videoStarting && !rc.videoBuilding
+    val playText: String get() = T.s(if (playing) R.string.pause else R.string.listen)
+    val recordText: String get() = T.s(if (rc.recording) R.string.stop_recording else R.string.record)
+
+    fun togglePlay() = if (session) rc.togglePlay() else pc.togglePlay()
+    fun skip(dir: Int) = if (session) rc.sessionLoop.skip(dir) else pc.skip(dir)
+
+    /** Il salto di − e +: secondi, o la nota dello snap (§7z44). */
+    fun skipText(dir: Int): String {
+        val grid = if (session) rc.sessionGrid else pc.grid
+        return if (pc.snapDiv > 0 && grid != null) T.s(if (dir < 0) R.string.skip_back_grid_0 else R.string.skip_forward_grid_0, GridSnap.label(pc.snapDiv))
+        else T.s(if (dir < 0) R.string.skip_back_0_s else R.string.skip_forward_0_s, pc.skipStep)
+    }
+}
+
+/** Che cosa sta facendo Studio, a parole («Registrazione 0:12 sopra la sessione», «In riproduzione»…); vuoto = niente. */
+internal fun studioStatus(host: PlayerHost): String {
+    val rc = host.recorder
+    val s = rc.session
+    return when {
+        !host.running -> T.s(R.string.audio_off_turn_on_record)
+        rc.videoStarting -> T.s(R.string.starting_camera)
+        rc.recording && rc.loopWaiting -> T.s(R.string.loop_rec_waiting)
+        rc.recording && rc.loopPass > 0 && rc.loopRecMode == 1 -> T.s(R.string.loop_rec_overdub_pass, rc.loopPass, rc.loopLayers)
+        rc.recording && rc.loopPass > 0 -> T.s(R.string.loop_rec_pass)
+        rc.recording && !rc.recStarted -> T.s(R.string.rec_waiting_for_session)
+        rc.recording -> T.s(R.string.recording_0, formatTime(rc.recSeconds, false)) + (if (rc.overdub) T.s(R.string.over_session) else if (host.player.fileName != null) T.s(R.string.with_player_backing_track) else "") +
+            (if (rc.video.filming) T.s(R.string.video) else "")
+        rc.rateMismatch -> T.s(R.string.session_has_different_sample_rate)
+        rc.buffering -> T.s(R.string.waiting_for_disk)
+        rc.playing -> T.s(R.string.playing) + (s?.reamp?.let { id -> s.takes.firstOrNull { it.id == id }?.let { T.s(R.string.s_0_goes_through_amp, it.name) } } ?: "")
+        else -> ""
+    }
+}
+
+/** «3 take · base Blues.mp3 · 4:13» sotto il nome della sessione. */
+internal fun studioNote(rc: RecordingController): String {
+    val s = rc.session ?: return T.s(R.string.press_rec_start)
+    return buildString {
+        append(if (s.takes.isEmpty()) T.s(R.string.no_takes) else if (s.takes.size == 1) T.s(R.string.s_1_take) else T.s(R.string.s_0_takes, s.takes.size))
+        s.base?.let { append(T.s(R.string.backing_2)).append(it.source ?: "registrata") }
+        append(" · ").append(RecordingController.formatSec(rc.lengthSeconds))
+    }
+}
+
+/** «da 0:09 · 4:02», o «Layer del loop · 0:18». */
+internal fun takeNote(s: Session, t: Take): String =
+    if (t.isLayer) T.s(R.string.loop_layer_subtitle, RecordingController.formatSec(t.segLen.toDouble() / s.rate))
+    else "da ${formatTime(t.start.toDouble() / s.rate, false)} · ${RecordingController.formatSec(t.frames.toDouble() / s.rate)}"
+
+/** Una sola take accesa fra tante: è in Solo. */
+internal fun isSolo(s: Session, t: Take): Boolean = s.takes.count { !it.mute } == 1 && !t.mute && s.takes.size > 1
+
+/** Anteprima della camera: doppio tocco = schermo intero (l'audio non si interrompe). */
+@Composable
+internal fun VideoPreview(rc: RecordingController, ui: StudioUi, modifier: Modifier) {
+    val v = rc.video
+    Box(modifier.clip(RoundedCornerShape(14.dp))) {
+        if (!ui.fullPreview) CameraPreview(v, v.settings.turns, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { ui.fullPreview = true }) })
+        // avvisi della ripresa sopra l'anteprima, che ha l'altezza fissa: comparendo non spostano i comandi sotto
+        if (v.filming || v.status.isNotEmpty()) {
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.6f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (v.filming) NeuText(T.s(R.string.recording_video_stay_on_this), size = 12, color = RecRed)
+                if (v.status.isNotEmpty()) NeuText(v.status, size = 12, color = RecRed)
+            }
+        }
+    }
+}
+
+/** Rotazione, camera, qualità e fotogrammi al secondo della ripresa. */
+@Composable
+internal fun VideoOptions(rc: RecordingController) {
+    val v = rc.video
+    val st = v.settings
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        NeuButton(T.s(R.string.rotate_90), { v.setTurns(st.turns + 1) }, enabled = !v.filming && !rc.videoStarting)
+        NeuText(T.s(R.string.rotation) + VideoTurn.degrees(st.turns) + "°", size = 13, alpha = 0.75f, maxLines = 1)
+    }
+    val cams = buildList { if (v.hasBack) add(false); if (v.hasFront) add(true) }
+    if (cams.size > 1) {
+        NeuSubTitle(T.s(R.string.camera))
+        NeuChoiceRow(cams.map { if (it) T.s(R.string.front) else T.s(R.string.rear) }, cams.indexOf(st.front), { v.setFront(cams[it]) })
+    }
+    NeuSubTitle(T.s(R.string.quality_frame_rate))
+    val qs = VideoQuality.entries.filter { it in v.qualities }.ifEmpty { VideoQuality.entries.toList() }
+    NeuChoiceRow(qs.map { it.label }, qs.indexOf(st.effectiveQuality(qs)), { v.setQuality(qs[it]) })
+    val fpsList = v.fpsOptions
+    NeuChoiceRow(fpsList.map { "$it fps" }, fpsList.indexOf(st.effectiveFps(fpsList)), { v.setFps(fpsList[it]) })
+}
+
+/** Pagina Studio in verticale: registrazione, sessioni con più take, ri-amplificazione e esportazione. */
+@Composable
+fun RecScreen(host: PlayerHost, modifier: Modifier = Modifier) {
     val rc = host.recorder
     // solo con l'app visibile: in secondo piano la registrazione la segue già il ciclo dell'app (10 Hz, a motore acceso)
     val visible = host.foreground
     LaunchedEffect(rc, visible) { while (isActive && visible) { rc.poll(); delay(33) } }
-    var showSessions by remember { mutableStateOf(false) }
-    var showExport by remember { mutableStateOf(false) }
-    var showProbe by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf<Take?>(null) }
-    var renamingSession by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<Take?>(null) }
-    var deletingBase by remember { mutableStateOf(false) }
-    var fullPreview by remember { mutableStateOf(false) }
+    val ui = remember { StudioUi() }
     // scheda Video a scomparsa (chiusa all'apertura della pagina; si apre da sola accendendo il video)
     var videoOpen by rememberSaveable { mutableStateOf(false) }
     var span by rememberSaveable { mutableDoubleStateOf(0.0) } // secondi visibili nella timeline (0 = tutto), zoom a due dita
-    var showLoad by remember { mutableStateOf(false) }
-    var askYouTube by remember { mutableStateOf(false) }
     val pc = host.player
     val s = rc.session
     // la sessione si vede quando ha tracce (non durante il primo giro registrato dal loop del Player: lì si guarda il brano)
@@ -151,69 +293,25 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
     var sessionLoopOpen by rememberSaveable { mutableStateOf(false) }
     val loopShown = if (sessionView) sessionLoopOpen else practiceTab == 2 && pc.fileName != null
     var free by remember(s?.id) { mutableStateOf<Double?>(null) } // vista della timeline ferma dove l'hai messa
-    if (showLoad) LoadDialog(
-        onAudio = { showLoad = false; host.pickAudio() },
-        onYouTube = { showLoad = false; askYouTube = true },
-        onDismiss = { showLoad = false },
-    )
-    // l'audio del video passa dal motore come un brano importato (tonalità, velocità, onda, loop)
-    if (askYouTube) YouTubeLinkDialog(
-        onOpen = { link, save, video -> pc.openYouTube(link, save, video); askYouTube = false },
-        onOpenSaved = { id, hasVideo -> pc.openYouTube(id, true, hasVideo); askYouTube = false },
-        onDismiss = { askYouTube = false },
-    )
+    StudioDialogs(host, ui)
     // la base (Player) si muove con la stessa fluidità della sessione
     LaunchedEffect(pc, visible) { while (isActive && visible) { pc.poll(); delay(33) } }
-    if (fullPreview) FullscreenPreview(host, rc) { fullPreview = false }
-    if (rc.videoTake != null) VideoDialog(rc, onDismiss = { rc.closeVideo() })
-
-    if (showSessions) SessionsDialog(rc, onDismiss = { showSessions = false })
-    if (showExport) ExportDialog(rc, onDismiss = { showExport = false })
-    if (showProbe) ProbeDialog(rc, onDismiss = { if (rc.probing) rc.cancelProbe(); showProbe = false })
-    renaming?.let { t -> NameDialog(T.s(R.string.take_name), t.name, { rc.renameTake(t.id, it); renaming = null }, { renaming = null }) }
-    if (renamingSession && s != null) NameDialog(T.s(R.string.session_name), s.name, { rc.rename(it); renamingSession = false }, { renamingSession = false })
-    deleting?.let { t ->
-        ConfirmDialog(T.s(R.string.delete_0, t.name), T.s(R.string.take_deleted_from_phone_direct), T.s(R.string.delete),
-            { rc.deleteTake(t.id); deleting = null }, { deleting = null })
-    }
-    if (deletingBase) ConfirmDialog(T.s(R.string.delete_backing_track), T.s(R.string.recorded_backing_track_deleted_takes), T.s(R.string.delete),
-        { rc.deleteBase(); deletingBase = false }, { deletingBase = false })
 
     val header: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f).clickable(enabled = s != null && !rc.recording) { renamingSession = true }) {
+            Column(Modifier.weight(1f).clickable(enabled = s != null && !rc.recording) { ui.renamingSession = true }) {
                 NeuCardTitle(s?.name ?: T.s(R.string.no_session), maxLines = 1)
-                NeuMeta(
-                    if (s == null) T.s(R.string.press_rec_start)
-                    else buildString {
-                        append(if (s.takes.isEmpty()) T.s(R.string.no_takes) else if (s.takes.size == 1) T.s(R.string.s_1_take) else T.s(R.string.s_0_takes, s.takes.size))
-                        s.base?.let { append(T.s(R.string.backing_2)).append(it.source ?: "registrata") }
-                        append(" · ").append(RecordingController.formatSec(rc.lengthSeconds))
-                    },
-                )
+                NeuMeta(studioNote(rc))
             }
-            NeuButton(T.s(R.string.load), { showLoad = true }, enabled = !rc.recording)
-            NeuButton(T.s(R.string.sessions), { showSessions = true }, enabled = !rc.recording)
+            NeuButton(T.s(R.string.load), { ui.load = true }, enabled = !rc.recording)
+            NeuButton(T.s(R.string.sessions), { ui.sessions = true }, enabled = !rc.recording)
             // loop station (§7z43): si apre anche da qui, oltre che dal tasto LOOP
             NeuIconButton(NavKind.LOOP, { host.loopStation.open() }, size = 44.dp, description = T.s(R.string.loop_station))
         }
     }
     val status: @Composable () -> Unit = {
         val t = LocalNeu.current
-        val text = when {
-            !host.running -> T.s(R.string.audio_off_turn_on_record)
-            rc.videoStarting -> T.s(R.string.starting_camera)
-            rc.recording && rc.loopWaiting -> T.s(R.string.loop_rec_waiting)
-            rc.recording && rc.loopPass > 0 && rc.loopRecMode == 1 -> T.s(R.string.loop_rec_overdub_pass, rc.loopPass, rc.loopLayers)
-            rc.recording && rc.loopPass > 0 -> T.s(R.string.loop_rec_pass)
-            rc.recording && !rc.recStarted -> T.s(R.string.rec_waiting_for_session)
-            rc.recording -> T.s(R.string.recording_0, formatTime(rc.recSeconds, false)) + (if (rc.overdub) T.s(R.string.over_session) else if (host.player.fileName != null) T.s(R.string.with_player_backing_track) else "") +
-                (if (rc.video.filming) T.s(R.string.video) else "")
-            rc.rateMismatch -> T.s(R.string.session_has_different_sample_rate)
-            rc.buffering -> T.s(R.string.waiting_for_disk)
-            rc.playing -> T.s(R.string.playing) + (s?.reamp?.let { id -> s.takes.firstOrNull { it.id == id }?.let { T.s(R.string.s_0_goes_through_amp, it.name) } } ?: "")
-            else -> ""
-        }
+        val text = studioStatus(host)
         // tempo a sinistra in uno spazio fisso, stato a destra nello spazio che resta: il tempo che scorre non sposta lo
         // stato, e uno stato lungo non schiaccia il tempo (prima poteva mandarlo a capo e far saltare la pagina)
         // con la sola base (nessuna take) il tempo sta già, grande, sotto la forma d'onda
@@ -229,43 +327,27 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
             )
         }
     }
-    val transport: @Composable (Boolean) -> Unit = { compact ->
+    val transport: @Composable () -> Unit = {
+        val tr = remember(host) { StudioTransport(host) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            val sessionMode = s != null && !s.isEmpty
-            val hasBase = pc.fileName != null
-            val canMove = (sessionMode || hasBase) && !rc.recording
-            // senza take registrate trasporto e salti agiscono sulla base caricata (come nel vecchio Player)
-            val playing = if (sessionMode) rc.playing && !rc.recording else pc.playing && !rc.recording
             // − ■ Rec Play + (§7z42): solo − e + (i secondi del salto non ci stavano e finivano in puntini), il salto lo dice
             // TalkBack; il quadrato (ricomincia) fra − e Rec. Con lo snap acceso (§7z44) − e + vanno di linea in linea
-            val snapName = if (pc.snapDiv > 0 && (if (sessionMode) rc.sessionGrid else pc.grid) != null) GridSnap.label(pc.snapDiv) else null
             NeuButton(
-                "\u2212", { if (sessionMode) rc.sessionLoop.skip(-1) else pc.skip(-1) },
-                Modifier.width(if (compact) 56.dp else 64.dp).semantics {
-                    contentDescription = snapName?.let { T.s(R.string.skip_back_grid_0, it) } ?: T.s(R.string.skip_back_0_s, pc.skipStep)
-                },
-                enabled = canMove, textSize = 22, height = if (compact) 40.dp else 44.dp,
+                "\u2212", { tr.skip(-1) }, Modifier.width(64.dp).semantics { contentDescription = tr.skipText(-1) },
+                enabled = tr.canMove, textSize = 22, height = 44.dp,
+            )
+            NeuIconButton(NavKind.RESTART, { rc.restart() }, size = 48.dp, description = T.s(R.string.restart_from_start), enabled = tr.canMove)
+            NeuIconButton(
+                if (rc.recording) NavKind.STOP else NavKind.REC, { rc.toggleRecording() }, size = 64.dp, description = tr.recordText,
+                active = rc.recording, enabled = tr.canRecord,
             )
             NeuIconButton(
-                NavKind.RESTART, { rc.restart() }, size = if (compact) 40.dp else 48.dp, description = T.s(R.string.restart_from_start),
-                enabled = canMove,
-            )
-            NeuIconButton(
-                if (rc.recording) NavKind.STOP else NavKind.REC, { rc.toggleRecording() }, size = if (compact) 52.dp else 64.dp,
-                description = if (rc.recording) T.s(R.string.stop_recording) else T.s(R.string.record), active = rc.recording,
-                enabled = host.running && !rc.exporting && !rc.videoStarting && !rc.videoBuilding,
-            )
-            NeuIconButton(
-                if (playing) NavKind.PAUSE else NavKind.PLAY, { if (sessionMode) rc.togglePlay() else pc.togglePlay() }, size = if (compact) 46.dp else 56.dp,
-                description = if (playing) T.s(R.string.pause) else T.s(R.string.listen), active = playing,
-                enabled = !rc.recording && (if (sessionMode) host.running else hasBase),
+                if (tr.playing) NavKind.PAUSE else NavKind.PLAY, { tr.togglePlay() }, size = 56.dp, description = tr.playText,
+                active = tr.playing, enabled = tr.canPlay,
             )
             NeuButton(
-                "+", { if (sessionMode) rc.sessionLoop.skip(1) else pc.skip(1) },
-                Modifier.width(if (compact) 56.dp else 64.dp).semantics {
-                    contentDescription = snapName?.let { T.s(R.string.skip_forward_grid_0, it) } ?: T.s(R.string.skip_forward_0_s, pc.skipStep)
-                },
-                enabled = canMove, textSize = 22, height = if (compact) 40.dp else 44.dp,
+                "+", { tr.skip(1) }, Modifier.width(64.dp).semantics { contentDescription = tr.skipText(1) },
+                enabled = tr.canMove, textSize = 22, height = 44.dp,
             )
         }
     }
@@ -276,9 +358,7 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
             NeuMeter(T.s(R.string.gtr), rc.wetLevel, host.running && rc.recording)
         }
     }
-    // immagini mute della base da YouTube (se scaricate), al passo del motore
-    val ytVideo: @Composable () -> Unit = { YouTubeVideoView(host.player) }
-    // il brano su cui si registra, con ✕ per chiuderlo (§7z41: in verticale dentro l'onda, in orizzontale a destra)
+    // il brano su cui si registra, con ✕ per chiuderlo (§7z41: dentro l'onda)
     val songLine: @Composable () -> Unit = {
         host.player.fileName?.let { name ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -287,18 +367,20 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
             }
         }
     }
-    // onda (o tracce della sessione) e la riga dei tempi e dello zoom; [name] = col nome del brano dentro (§7z41)
-    val timeline: @Composable (Dp, Boolean) -> Unit = { h, name ->
+    // immagini mute della base da YouTube (se scaricate), al passo del motore
+    val ytVideo: @Composable () -> Unit = { YouTubeVideoView(host.player) }
+    // onda (o tracce della sessione) col nome del brano, e la riga dei tempi e dello zoom (§7z41)
+    val timeline: @Composable (Dp) -> Unit = { h ->
         NeuWell(Modifier.fillMaxWidth()) {
             if (!sessionView) {
                 Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // con una base caricata: la forma d'onda del brano, da scorrere col dito come nel Player
                     if (host.player.fileName != null) {
-                        if (name) songLine()
+                        songLine()
                         WaveformDeck(host.player, span, { span = it }, h, showTimes = loopShown)
                     } else {
                         Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.Center) {
-                            NeuButton(T.s(R.string.load), { showLoad = true }, enabled = !rc.recording)
+                            NeuButton(T.s(R.string.load), { ui.load = true }, enabled = !rc.recording)
                         }
                     }
                 }
@@ -313,27 +395,24 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
     // barra del loop (§7z41): sul loop della sessione se si vede la sessione, altrimenti su quello del brano
     val playerLoop = remember(pc) { PlayerLoop(pc) }
     val hasLoopBar = sessionView || pc.fileName != null
-    val loopBar: @Composable (Boolean) -> Unit = { compact ->
-        if (hasLoopBar && loopShown) LoopBar(if (sessionView) rc.sessionLoop else playerLoop, rc, editable = !rc.recording, compact = compact)
+    val loopBar: @Composable () -> Unit = {
+        if (hasLoopBar && loopShown) LoopBar(if (sessionView) rc.sessionLoop else playerLoop, rc, editable = !rc.recording)
     }
     val tracks: @Composable () -> Unit = {
         if (s != null) {
             s.base?.let { b ->
                 TrackCard(
                     title = T.s(R.string.backing), subtitle = (b.source ?: "registrata") + baseExtras(b), muted = b.mute, gain = b.gain,
-                    onMute = { rc.toggleBaseMute() }, onGain = { rc.setBaseGain(it) }, onDelete = { deletingBase = true }, enabled = !rc.recording,
+                    onMute = { rc.toggleBaseMute() }, onGain = { rc.setBaseGain(it) }, onDelete = { ui.deletingBase = true }, enabled = !rc.recording,
                 )
             }
             for (t in s.takes.filter { !it.recording }) {
-                val solo = s.takes.count { !it.mute } == 1 && !t.mute && s.takes.size > 1
                 TrackCard(
                     title = t.name,
-                    subtitle = (if (t.isLayer) T.s(R.string.loop_layer_subtitle, RecordingController.formatSec(t.segLen.toDouble() / s.rate))
-                        else "da ${formatTime(t.start.toDouble() / s.rate, false)} · ${RecordingController.formatSec(t.frames.toDouble() / s.rate)}") +
-                        T.s(R.string.delay_0, ms(t.latency * 1000f / s.rate)) + if (t.lost > 0) T.s(R.string.dropped_samples) else "",
+                    subtitle = takeNote(s, t) + T.s(R.string.delay_0, ms(t.latency * 1000f / s.rate)) + if (t.lost > 0) T.s(R.string.dropped_samples) else "",
                     muted = t.mute, gain = t.gain, onMute = { rc.toggleTakeMute(t.id) }, onGain = { rc.setTakeGain(t.id, it) },
-                    onDelete = { deleting = t }, onRename = { renaming = t }, enabled = !rc.recording || t.isLayer,
-                    solo = solo, onSolo = { rc.soloTake(t.id) },
+                    onDelete = { ui.deleting = t }, onRename = { ui.renaming = t }, enabled = !rc.recording || t.isLayer,
+                    solo = isSolo(s, t), onSolo = { rc.soloTake(t.id) },
                     reamp = s.reamp == t.id, onReamp = if (t.di != null) ({ rc.toggleReamp(t.id) }) else null,
                     onVideo = if (t.video != null) ({ rc.openVideo(t.id) }) else null,
                 )
@@ -349,7 +428,7 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
                         NeuCardTitle(T.s(R.string.delay_compensation))
                         NeuText(ms(msVal) + if (measured) T.s(R.string.measured) else T.s(R.string.estimated_by_system), size = 14, weight = FontWeight.Medium, maxLines = 1)
                     }
-                    NeuButton(T.s(R.string.measure), { showProbe = true }, enabled = host.running && !rc.recording && !rc.playing)
+                    NeuButton(T.s(R.string.measure), { ui.probe = true }, enabled = host.running && !rc.recording && !rc.playing)
                 }
                 if (s != null && !s.isEmpty) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -412,36 +491,8 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
                         NeuText(T.s(R.string.camera_permission_required_phones_micr), size = 12, alpha = 0.7f)
                         NeuButton(T.s(R.string.allow_camera), { v.askPermission() }, Modifier.fillMaxWidth(), primary = true)
                     } else {
-                        Box(Modifier.fillMaxWidth().height(if (landscape) 190.dp else 240.dp).clip(RoundedCornerShape(14.dp))) {
-                            if (!fullPreview) CameraPreview(v, st.turns, Modifier.fillMaxSize())
-                            // doppio tocco = schermo intero (l'audio non si interrompe)
-                            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { fullPreview = true }) })
-                            // avvisi della ripresa sopra l'anteprima, che ha l'altezza fissa: comparendo non spostano i comandi sotto
-                            if (v.filming || v.status.isNotEmpty()) {
-                                Column(
-                                    Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.6f))
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    if (v.filming) NeuText(T.s(R.string.recording_video_stay_on_this), size = 12, color = RecRed)
-                                    if (v.status.isNotEmpty()) NeuText(v.status, size = 12, color = RecRed)
-                                }
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            NeuButton(T.s(R.string.rotate_90), { v.setTurns(st.turns + 1) }, enabled = !v.filming && !rc.videoStarting)
-                            NeuText(T.s(R.string.rotation) + VideoTurn.degrees(st.turns) + "°", size = 13, alpha = 0.75f, maxLines = 1)
-                        }
-                        val cams = buildList { if (v.hasBack) add(false); if (v.hasFront) add(true) }
-                        if (cams.size > 1) {
-                            NeuSubTitle(T.s(R.string.camera))
-                            NeuChoiceRow(cams.map { if (it) T.s(R.string.front) else T.s(R.string.rear) }, cams.indexOf(st.front), { v.setFront(cams[it]) })
-                        }
-                        NeuSubTitle(T.s(R.string.quality_frame_rate))
-                        val qs = VideoQuality.entries.filter { it in v.qualities }.ifEmpty { VideoQuality.entries.toList() }
-                        NeuChoiceRow(qs.map { it.label }, qs.indexOf(st.effectiveQuality(qs)), { v.setQuality(qs[it]) })
-                        val fpsList = v.fpsOptions
-                        NeuChoiceRow(fpsList.map { "$it fps" }, fpsList.indexOf(st.effectiveFps(fpsList)), { v.setFps(fpsList[it]) })
+                        VideoPreview(rc, ui, Modifier.fillMaxWidth().height(240.dp))
+                        VideoOptions(rc)
                     }
                 }
             }
@@ -471,60 +522,103 @@ fun RecScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifie
                 }
             }
         } else {
-            NeuButton(T.s(R.string.export), { showExport = true }, Modifier.fillMaxWidth(), enabled = s != null && s.hasTracks && !rc.recording, primary = true)
+            NeuButton(T.s(R.string.export), { ui.export = true }, Modifier.fillMaxWidth(), enabled = s != null && s.hasTracks && !rc.recording, primary = true)
         }
     }
-    // §7z41: onda, barra del loop e Play/Rec stanno insieme e restano fermi; il resto scorre sotto (in orizzontale a destra)
+    // §7z41: onda, barra del loop e Play/Rec stanno insieme e restano fermi; il resto scorre sotto
     // le immagini mute della base da YouTube stanno in cima a quello che scorre (la parte fissa resta all'onda e al loop)
     val rest: @Composable () -> Unit = { ytVideo(); status(); meters(); practice(); offer(); tracks(); videoPanel(); options(); export(); latency() }
-    if (landscape) {
-        Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            // se in altezza non ci sta tutto, la colonna di sinistra scorre per conto suo
-            Column(Modifier.weight(1.2f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                timeline(90.dp, false); loopBar(true); transport(true)
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // parte fissa: intestazione, onda, barra del loop, trasporto (circa 300 dp più l'onda); sotto almeno 140 dp per il
+        // resto, altrimenti (schermi bassi) scorre tutto insieme come prima
+        // con i caratteri ingranditi la parte fissa cresce: la stima cresce con loro (meglio scorrere tutto che schiacciare)
+        val fs = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        // su un telefono stretto (o coi caratteri grandi) la seconda riga della barra va a capo: 40 dp in più
+        val wraps = maxWidth < 360.dp || fs > 1.05f
+        // con il tempo del brano o della sessione la barra ha anche la riga dello snap (§7z44): 40 dp
+        val snapRow = (if (sessionView) rc.sessionGrid else pc.grid) != null
+        val loopRows = (if (wraps) 352 else 312) + (if (snapRow) 40 else 0)
+        val fixedBase = ((if (!hasLoopBar) 220 else if (!loopShown) 184 else loopRows) * fs).dp
+        val wave = (maxHeight - fixedBase - 180.dp).coerceIn(100.dp, 150.dp)
+        val fixed = maxHeight - fixedBase - wave >= 140.dp
+        if (fixed) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { header(); timeline(wave); loopBar(); transport() }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { rest() }
             }
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                header(); if (!sessionView) songLine(); rest()
-            }
-        }
-    } else {
-        BoxWithConstraints(modifier.fillMaxSize()) {
-            // parte fissa: intestazione, onda, barra del loop, trasporto (circa 300 dp più l'onda); sotto almeno 140 dp per il
-            // resto, altrimenti (schermi bassi) scorre tutto insieme come prima
-            // con i caratteri ingranditi la parte fissa cresce: la stima cresce con loro (meglio scorrere tutto che schiacciare)
-            val fs = LocalDensity.current.fontScale.coerceAtLeast(1f)
-            // su un telefono stretto (o coi caratteri grandi) la seconda riga della barra va a capo: 40 dp in più
-            val wraps = maxWidth < 360.dp || fs > 1.05f
-            // con il tempo del brano o della sessione la barra ha anche la riga dello snap (§7z44): 40 dp
-            val snapRow = (if (sessionView) rc.sessionGrid else pc.grid) != null
-            val loopRows = (if (wraps) 352 else 312) + (if (snapRow) 40 else 0)
-            val fixedBase = ((if (!hasLoopBar) 220 else if (!loopShown) 184 else loopRows) * fs).dp
-            val wave = (maxHeight - fixedBase - 180.dp).coerceIn(100.dp, 150.dp)
-            val fixed = maxHeight - fixedBase - wave >= 140.dp
-            if (fixed) {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { header(); timeline(wave, true); loopBar(false); transport(false) }
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { rest() }
-                }
-            } else {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    header(); timeline(150.dp, true); loopBar(false); transport(false); rest()
-                }
+        } else {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                header(); timeline(150.dp); loopBar(); transport(); rest()
             }
         }
     }
 }
 
-private fun baseExtras(b: org.nama2.android.rec.BaseTrack): String = buildString {
+internal fun baseExtras(b: org.nama2.android.rec.BaseTrack): String = buildString {
     if (b.speed != 1f) append(" · ${(b.speed * 100).roundToInt()} %")
     if (b.semitones != 0 || b.cents != 0) append(" · ${if (b.semitones > 0) "+" else ""}${b.semitones} st")
 }
 
 // ------------------------------------------------------------------------------------ timeline
 
+/** Le tracce che la timeline disegna, una per riga. */
+internal fun laneCount(s: Session): Int = (if (s.base != null) 1 else 0) + s.takes.count { !it.recording }
+
+/** Numeri delle battute e tetti di A e B sopra le tracce: in orizzontale stanno fermi mentre le tracce scorrono (§7z56). */
 @Composable
-private fun Timeline(
+internal fun TimelineHead(rc: RecordingController, span: Double, free: Double?, modifier: Modifier = Modifier) {
+    val t = LocalNeu.current
+    val (w0, w1) = window(max(rc.lengthSeconds, 1.0), rc.position, span, free)
+    val lc = rc.sessionLoop
+    val size1 = wd.of(13f, 15f)
+    val label = remember { android.graphics.Paint().apply { isAntiAlias = true } }
+    val flag = remember { android.graphics.Paint().apply { isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER; isFakeBoldText = true } }
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val vis = w1 - w0
+        fun x(time: Double) = ((time - w0) / vis * w).toFloat()
+        val a = lc.loopA
+        val b = lc.loopB
+        if (a != null && b != null) {
+            val xa = x(min(a, b)).coerceIn(0f, w)
+            val xb = x(max(a, b)).coerceIn(0f, w)
+            drawRect(if (lc.loopOn) t.primarySoft else t.ink.copy(alpha = 0.08f), Offset(xa, 0f), Size(xb - xa, h))
+        }
+        val g = rc.sessionGrid
+        if (g != null && g.period > 0) {
+            val every = barLineStep(g.period * g.meter, vis, w, (size1 * 3.4f).dp.toPx())
+            label.textSize = size1.sp.toPx()
+            label.color = t.ink.copy(alpha = 0.75f).toArgb()
+            val i0 = g.nearest(w0) - 1
+            val i1 = g.nearest(w1) + 1
+            if (i1 - i0 < 20000) for (i in i0..i1) {
+                if (!g.isDownbeat(i) || Math.floorMod(g.bar(i) - 1, every) != 0) continue
+                val xb = x(g.time(i))
+                if (xb < 0f || xb > w - size1.dp.toPx() * 2) continue
+                if (listOf(a, b).any { it != null && abs(x(it) - xb) < size1.dp.toPx() * 2.4f }) continue // sotto c'è la lettera di A o B
+                drawContext.canvas.nativeCanvas.drawText(g.bar(i).toString(), xb + 3.dp.toPx(), h - 5.dp.toPx(), label)
+            }
+        }
+        for ((tm, start) in listOf(a to true, b to false)) {
+            if (tm == null) continue
+            val xm = x(tm)
+            if (xm < -20f || xm > w + 20f) continue
+            drawLoopMarker(xm, h, start, if (start) "A" else "B", false, t.primary, t.bg, flag, 1.2f)
+        }
+        val xp = x(rc.position)
+        if (xp in 0f..w) drawRect(if (rc.recording) RecRed else t.ink, Offset(xp - 1f, 0f), Size(2.dp.toPx(), h))
+    }
+}
+
+/**
+ * Le tracce della sessione in tempo, con il loop, la testina e i gesti. Con [rowH] ogni traccia ha la sua altezza fissa e le
+ * righe distano [rowGap] (in orizzontale, di fianco ai comandi di ogni traccia; numeri e lettere stanno in [TimelineHead]).
+ */
+@Composable
+internal fun Timeline(
     rc: RecordingController, s: Session, height: Dp, span: Double, onSpan: (Double) -> Unit, free: Double?, onFree: (Double?) -> Unit,
+    rowH: Dp? = null, rowGap: Dp = 0.dp,
 ) {
     val t = LocalNeu.current
     val ls = lanes(s)
@@ -575,46 +669,47 @@ private fun Timeline(
                 val grab = 28.dp.toPx()
                 fun xOf(time: Double): Float { val (a, b) = winRef; return ((time - a) / (b - a) * size.width).toFloat() }
                 fun timeAt(x: Float): Double { val (a, b) = winRef; return a + (b - a) * (x / size.width).coerceIn(0f, 1f) }
-                detectDragGestures(
-                    onDragStart = { o ->
-                        val (a, b) = winRef
-                        val zoomed = b - a < totalRef - 0.001
-                        val da = lc.loopA?.let { abs(o.x - xOf(it)) } ?: Float.MAX_VALUE
-                        val db = lc.loopB?.let { abs(o.x - xOf(it)) } ?: Float.MAX_VALUE
-                        val dp = abs(o.x - xOf(rc.position))
-                        dragging = when {
-                            recRef -> if (zoomed) 4 else 0 // mentre si registra: si guarda soltanto
-                            minOf(da, db, dp) > grab -> if (zoomed) 4 else 3
-                            da <= db && da <= dp -> 1
-                            db <= dp -> 2
-                            else -> 3
+                val start: (Offset) -> Unit = { o ->
+                    val (a, b) = winRef
+                    val zoomed = b - a < totalRef - 0.001
+                    val da = lc.loopA?.let { abs(o.x - xOf(it)) } ?: Float.MAX_VALUE
+                    val db = lc.loopB?.let { abs(o.x - xOf(it)) } ?: Float.MAX_VALUE
+                    val dp = abs(o.x - xOf(rc.position))
+                    dragging = when {
+                        recRef -> if (zoomed) 4 else 0 // mentre si registra: si guarda soltanto
+                        minOf(da, db, dp) > grab -> if (zoomed) 4 else 3
+                        da <= db && da <= dp -> 1
+                        db <= dp -> 2
+                        else -> 3
+                    }
+                    if (zoomed && freeRef == null) onFreeRef(a)
+                }
+                val move: (Float, Float) -> Unit = { at, by ->
+                    when (dragging) {
+                        1 -> lc.setA(timeAt(at))
+                        2 -> lc.setB(timeAt(at))
+                        3 -> lc.seekSnapped(timeAt(at))
+                        4 -> {
+                            val (a, b) = winRef
+                            val vis = b - a
+                            onFreeRef((a - by / size.width * vis).coerceIn(0.0, max(0.0, totalRef - vis)))
                         }
-                        if (zoomed && freeRef == null) onFreeRef(a)
-                    },
-                    onDragEnd = { dragging = 0 },
-                    onDragCancel = { dragging = 0 },
-                    onDrag = { c, drag ->
-                        c.consume()
-                        when (dragging) {
-                            1 -> lc.setA(timeAt(c.position.x))
-                            2 -> lc.setB(timeAt(c.position.x))
-                            3 -> lc.seekSnapped(timeAt(c.position.x))
-                            4 -> {
-                                val (a, b) = winRef
-                                val vis = b - a
-                                onFreeRef((a - drag.x / size.width * vis).coerceIn(0.0, max(0.0, totalRef - vis)))
-                            }
-                        }
-                    },
-                )
+                    }
+                }
+                val end: () -> Unit = { dragging = 0 }
+                // con le righe fisse la timeline sta in un elenco che scorre in verticale: qui solo i gesti di lato
+                if (rowH != null) detectHorizontalDragGestures(start, end, end) { c, by -> c.consume(); move(c.position.x, by) }
+                else detectDragGestures(start, end, end) { c, by -> c.consume(); move(c.position.x, by.x) }
             },
     ) {
         val w = size.width
-        val pad = 6.dp.toPx()
+        val pad = if (rowH == null) 6.dp.toPx() else 0f
         val n = max(1, ls.size)
-        val laneH = (size.height - 2 * pad) / n
+        val laneH = rowH?.toPx() ?: ((size.height - 2 * pad) / n)
+        val stride = laneH + if (rowH == null) 0f else rowGap.toPx()
         val vis = w1 - w0
         fun x(time: Double) = ((time - w0) / vis * w).toFloat()
+        if (rowH != null) for (i in ls.indices) drawRoundRect(t.track, Offset(0f, i * stride), Size(w, laneH), CornerRadius(8.dp.toPx()))
         // zona del loop
         val a = lc.loopA
         val b = lc.loopB
@@ -627,7 +722,7 @@ private fun Timeline(
         val g = rc.sessionGrid
         if (g != null && g.period > 0) {
             val every = barLineStep(g.period * g.meter, vis, w, 22.dp.toPx())
-            val labels = (every * g.period * g.meter / vis * w).toFloat() >= 26.dp.toPx()
+            val labels = rowH == null && (every * g.period * g.meter / vis * w).toFloat() >= 26.dp.toPx()
             label.textSize = 9.sp.toPx()
             label.color = t.ink.copy(alpha = 0.5f).toArgb()
             val i0 = g.nearest(w0) - 1
@@ -643,7 +738,7 @@ private fun Timeline(
         // corsie: valore efficace in scala calcolata sulla traccia intera (come il Player)
         val step = 1.dp.toPx()
         ls.forEachIndexed { i, lane ->
-            val y0 = pad + i * laneH
+            val y0 = pad + i * stride
             val mid = y0 + laneH / 2f
             val half = laneH * 0.45f
             val wave = if (lane.take != null) rc.waveFor(s, lane.take, lane.file) else rc.waveFor(s, lane.file)
@@ -653,7 +748,7 @@ private fun Timeline(
                 lane.take == null -> t.ink.copy(alpha = 0.45f)
                 else -> t.primary.copy(alpha = 0.75f)
             }
-            drawRect(t.ink.copy(alpha = 0.04f), Offset(0f, y0 + 1), Size(w, laneH - 2))
+            if (rowH == null) drawRect(t.ink.copy(alpha = 0.04f), Offset(0f, y0 + 1), Size(w, laneH - 2))
             if (wave != null && wave.count > 0) {
                 val lv = wave.levels
                 var px = max(0f, if (lane.fromSec.isFinite()) x(lane.fromSec) else 0f)
@@ -674,7 +769,8 @@ private fun Timeline(
             if (tm == null) continue
             val xm = x(tm)
             if (xm < -20f || xm > w + 20f) continue
-            drawLoopMarker(xm, size.height, sel == 1, name, dragging == sel, t.primary, t.bg, flag)
+            if (rowH != null) drawLine(t.primary, Offset(xm, 0f), Offset(xm, size.height), (if (dragging == sel) 3.dp else 2.dp).toPx())
+            else drawLoopMarker(xm, size.height, sel == 1, name, dragging == sel, t.primary, t.bg, flag)
         }
         // testina (rossa mentre si registra)
         val xp = x(rc.position)

@@ -142,10 +142,10 @@ internal fun FreezeButton(
 
 /** Barra FREEZE della modalità Live (quando il Pad è sulla Board): sul riquadro tocco, doppio tocco e tocco lungo sono già usati. */
 @Composable
-internal fun LiveFreezeBar(host: PlayerHost, learn: Boolean, modifier: Modifier = Modifier) {
+internal fun LiveFreezeBar(host: PlayerHost, learn: Boolean, modifier: Modifier = Modifier, height: Dp = 68.dp) {
     val midi = host.midi
     Box(modifier.fillMaxWidth()) {
-        FreezeButton(host, height = 68.dp, learn = learn, onLearn = { midi.startLearn(MidiActionKind.PAD_FREEZE, -1) })
+        FreezeButton(host, height = height, learn = learn, onLearn = { midi.startLearn(MidiActionKind.PAD_FREEZE, -1) })
         if (learn) {
             val assigned = midi.mappings.firstOrNull { it.action == MidiActionKind.PAD_FREEZE }
             val waiting = midi.learning?.action == MidiActionKind.PAD_FREEZE
@@ -181,11 +181,10 @@ internal fun PadTopButton(host: PlayerHost, keepPlace: Boolean = false) {
 
 /** La pagina del Pad sopra tutto (aperta dal ❄): come la modifica di un pedale in Live, si chiude con la spunta. */
 @Composable
-internal fun PadOverlay(host: PlayerHost, landscape: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PadOverlay(host: PlayerHost, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val t = LocalNeu.current
     Box(modifier.fillMaxSize()) {
-        if (landscape) Box(Modifier.fillMaxSize()) { FxPage(host, FxId.PAD, true) }
-        else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 76.dp)) { FxPage(host, FxId.PAD, false) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 76.dp)) { FxPage(host, FxId.PAD) }
         Box(
             Modifier
                 .align(Alignment.BottomEnd)

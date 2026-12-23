@@ -48,23 +48,23 @@ import kotlin.math.max
 /**
  * Marker A o B sull'onda e sulle tracce (§7z41): la linea verticale fino in fondo e, in alto, una casella con il tetto ad
  * angolo retto verso l'interno del loop (A verso destra, B verso sinistra) e la lettera sotto il tetto. [big] = mentre lo
- * si trascina.
+ * si trascina, [k] = ingrandimento della casella.
  */
 internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLoopMarker(
-    xm: Float, bottom: Float, start: Boolean, name: String, big: Boolean, color: Color, back: Color, paint: android.graphics.Paint,
+    xm: Float, bottom: Float, start: Boolean, name: String, big: Boolean, color: Color, back: Color, paint: android.graphics.Paint, k: Float = 1f,
 ) {
     val sw = (if (big) 3f else 2f) * density
-    val bw = (if (big) 22f else 18f) * density
-    val bh = (if (big) 20f else 17f) * density
+    val bw = (if (big) 22f else 18f) * density * k
+    val bh = (if (big) 20f else 17f) * density * k
     val dir = if (start) 1f else -1f
     drawLine(color, Offset(xm, 0f), Offset(xm, bottom), sw)
     // la casella, scura sotto la lettera perché si legga sopra l'onda
     drawRect(back.copy(alpha = 0.85f), Offset(if (start) xm else xm - bw, 0f), androidx.compose.ui.geometry.Size(bw, bh))
     drawLine(color, Offset(xm, sw / 2), Offset(xm + dir * bw, sw / 2), sw * 1.2f, StrokeCap.Square)
-    paint.textSize = 11.5f * density * fontScale
+    paint.textSize = 11.5f * density * fontScale * k
     paint.color = android.graphics.Color.argb((color.alpha * 255).toInt(), (color.red * 255).toInt(), (color.green * 255).toInt(), (color.blue * 255).toInt())
     paint.textAlign = android.graphics.Paint.Align.CENTER
-    drawContext.canvas.nativeCanvas.drawText(name, xm + dir * bw / 2, bh - 3.5f * density, paint)
+    drawContext.canvas.nativeCanvas.drawText(name, xm + dir * bw / 2, bh - 3.5f * density * k, paint)
 }
 
 /** Lunghezze del loop in battute che si scelgono con un tocco. */
@@ -107,20 +107,43 @@ internal fun LoopMarkerIcon(start: Boolean, color: Color, modifier: Modifier = M
 
 /** Pulsante in rilievo con il segno di A o di B. */
 @Composable
-private fun MarkerButton(start: Boolean, lit: Boolean, onClick: () -> Unit, enabled: Boolean, height: Dp, description: String) {
+internal fun MarkerButton(start: Boolean, lit: Boolean, onClick: () -> Unit, enabled: Boolean, height: Dp, description: String, width: Dp = 48.dp, icon: Dp = 26.dp) {
     val t = LocalNeu.current
     Box(
         Modifier
             .alpha(if (enabled) 1f else 0.45f)
-            .width(48.dp)
+            .width(width)
             .height(height)
             .neuSurface(height / 2, small = true, pad = true, border = true)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        LoopMarkerIcon(start, if (lit) t.primary else t.ink)
+        LoopMarkerIcon(start, if (lit) t.primary else t.ink, size = icon)
     }
+}
+
+/** Battuta e battito in corso, «37 · 3»; vuoto prima del primo battito o senza tempo. */
+internal fun beatText(grid: BeatGrid?, position: Double): String {
+    if (grid == null || position < grid.time(0) - 0.03) return ""
+    val i = beatAt(grid, position)
+    return "${grid.bar(i)} · ${Math.floorMod(i - grid.downbeat, grid.meter) + 1}"
+}
+
+/** Ingrandisce ([z] sopra 1) o rimpicciolisce la vista dell'onda attorno alla testina, se si vede, altrimenti al centro. */
+internal fun zoomView(position: Double, total: Double, span: Double, free: Double?, z: Float, onSpan: (Double) -> Unit, onFree: (Double?) -> Unit) {
+    val (w0, w1) = window(total, position, span, free)
+    val fx = if (position in w0..w1) ((position - w0) / (w1 - w0)).toFloat() else 0.5f
+    val (ns, start) = zoomAround(total, w0, w1, z, fx)
+    onSpan(ns)
+    onFree(if (ns <= 0.0) null else if (free != null) start else null)
+}
+
+/** Che cosa succede registrando sul loop: il giro, i layer. */
+internal fun loopRecText(rc: RecordingController): String = when {
+    rc.loopWaiting -> T.s(R.string.loop_rec_waiting)
+    rc.loopRecMode == 1 && rc.loopPass > 0 -> T.s(R.string.loop_bar_pass_layers, rc.loopPass, rc.loopLayers)
+    else -> T.s(R.string.loop_rec_pass)
 }
 
 /** Scelta piccola e bassa (battute, Un giro / Overdub): incavata se scelta, come i chip. */
@@ -153,16 +176,16 @@ internal fun MiniChip(text: String, selected: Boolean, onClick: () -> Unit, heig
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LoopBar(lc: LoopControl, rc: RecordingController, editable: Boolean, compact: Boolean = false) {
+internal fun LoopBar(lc: LoopControl, rc: RecordingController, editable: Boolean) {
     val t = LocalNeu.current
-    val h1 = if (compact) 40.dp else 44.dp
-    val h2 = if (compact) 30.dp else 32.dp
+    val h1 = 44.dp
+    val h2 = 32.dp
     val a = lc.loopA
     val b = lc.loopB
     val has = lc.hasContent && editable
     val both = a != null && b != null && editable
     val bars = loopBarsOf(lc)
-    Column(Modifier.fillMaxWidth().semantics { contentDescription = "Loop" }, verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = "Loop" }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MarkerButton(true, a != null, { lc.markA() }, has, h1, T.s(R.string.loop_mark_a))
             MarkerButton(false, b != null, { lc.markB() }, has, h1, T.s(R.string.loop_mark_b))
@@ -179,11 +202,7 @@ internal fun LoopBar(lc: LoopControl, rc: RecordingController, editable: Boolean
         }
         if (rc.loopRecording) {
             // in registrazione: il giro, i layer, e togliere l'ultimo senza fermare
-            val status = when {
-                rc.loopWaiting -> T.s(R.string.loop_rec_waiting)
-                rc.loopRecMode == 1 && rc.loopPass > 0 -> T.s(R.string.loop_bar_pass_layers, rc.loopPass, rc.loopLayers)
-                else -> T.s(R.string.loop_rec_pass)
-            }
+            val status = loopRecText(rc)
             Row(Modifier.fillMaxWidth().height(h2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(9.dp).background(RecRed, RoundedCornerShape(5.dp)))
                 NeuText(status, Modifier.weight(1f), size = 13, weight = FontWeight.Bold, color = RecRed, maxLines = 1)
@@ -247,22 +266,12 @@ internal fun TimesZoomRow(
     position: Double, total: Double, grid: BeatGrid?, has: Boolean, span: Double, onSpan: (Double) -> Unit,
     free: Double?, onFree: (Double?) -> Unit,
 ) {
-    fun zoom(z: Float) {
-        val (w0, w1) = window(total, position, span, free)
-        val fx = if (position in w0..w1) ((position - w0) / (w1 - w0)).toFloat() else 0.5f
-        val (ns, start) = zoomAround(total, w0, w1, z, fx)
-        onSpan(ns)
-        onFree(if (ns <= 0.0) null else if (free != null) start else null)
-    }
+    fun zoom(z: Float) = zoomView(position, total, span, free, z, onSpan, onFree)
     val reserve = remember { listOf(digitsToZero(formatTime(5999.9))) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Column {
             NeuText(formatTime(position), size = 15, weight = FontWeight.SemiBold, maxLines = 1, reserve = reserve)
-            val beat = if (grid != null && position >= grid.time(0) - 0.03) {
-                val i = beatAt(grid, position)
-                "${grid.bar(i)} · ${Math.floorMod(i - grid.downbeat, grid.meter) + 1}"
-            } else ""
-            NeuText(beat, size = 11, alpha = 0.65f, maxLines = 1, reserve = listOf("000 · 0"))
+            NeuText(beatText(grid, position), size = 11, alpha = 0.65f, maxLines = 1, reserve = listOf("000 · 0"))
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             NeuButton(

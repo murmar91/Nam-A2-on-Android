@@ -38,7 +38,7 @@ private fun listed(midi: MidiController): List<BleMidiDevice> = midi.found.filte
 private fun noMidiHint(midi: MidiController): Boolean = !midi.scanning && midi.scanFoundNoMidi && midi.connectedBt.isEmpty()
 
 /** Aprendo l'elenco si vede qualcosa: ricerca in corso, risultati o il consiglio di una ricerca senza MIDI. */
-private fun canOpen(midi: MidiController): Boolean = midi.scanning || listed(midi).isNotEmpty() || noMidiHint(midi)
+internal fun canOpen(midi: MidiController): Boolean = midi.scanning || listed(midi).isNotEmpty() || noMidiHint(midi)
 
 /** Controller in uso, con la freccia dell'elenco. Senza controller e senza elenco: solo «Nessun controller». */
 @Composable
@@ -111,7 +111,7 @@ fun MidiFoundList(midi: MidiController) {
     }
 }
 
-private fun kindText(k: ActiveMidi.Kind): String = when (k) {
+internal fun kindText(k: ActiveMidi.Kind): String = when (k) {
     ActiveMidi.Kind.USB -> "USB"
     ActiveMidi.Kind.BLUETOOTH -> "Bluetooth"
     ActiveMidi.Kind.VIRTUAL -> T.s(R.string.midi_kind_virtual)

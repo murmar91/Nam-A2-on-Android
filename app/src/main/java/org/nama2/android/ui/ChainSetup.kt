@@ -86,7 +86,7 @@ private val LINK = 14.dp
  * bordo alto o basso della pagina ([scroll], visibile in [viewport], coordinate della finestra) la pagina scorre da sola.
  */
 @Composable
-internal fun ChainSetup(host: PlayerHost, landscape: Boolean, scroll: ScrollState, viewport: () -> Rect) {
+internal fun ChainSetup(host: PlayerHost, scroll: ScrollState, viewport: () -> Rect) {
     val t = LocalNeu.current
     val topo = host.topology
     val setup = SetupAreas(topo) { b -> b < Block.COUNT || host.isBlockPresent(b) }
@@ -95,7 +95,7 @@ internal fun ChainSetup(host: PlayerHost, landscape: Boolean, scroll: ScrollStat
         if (d.keepsStereo || host.params[d.onParam] <= 0.5f) null else d.stereo
     }
     val stereoOf: (Int) -> Boolean = { b -> flags.getOrElse(topo.items.indexOf(b)) { false } }
-    val columns = if (landscape) 4 else 3
+    val columns = 3
 
     // riquadri misurati nella finestra (senza ritaglio: valgono anche fuori dallo schermo); letti solo dai gesti
     val bounds = remember { HashMap<Int, Rect>() }

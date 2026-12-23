@@ -195,6 +195,68 @@ fun PresetDialog(host: PlayerHost, kind: PresetKind, block: Int = -1, onDismiss:
     }
 }
 
+/**
+ * La stessa pagina dentro l'interfaccia orizzontale (§7z56): a tutto schermo sul telefono, al posto del corpo sul tablet, o nel
+ * riquadro dei controlli di un pedale. Titolo e pulsanti su una riga, sotto l'elenco su [columns] colonne.
+ */
+@Composable
+internal fun PresetPage(host: PlayerHost, kind: PresetKind, block: Int, columns: Int, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    host.presetsVersion // ricompone quando cambiano i preset
+    val d = wd
+    val global = kind == PresetKind.GLOBAL
+    val list = host.presets(kind, block)
+    val active = if (global) list.firstOrNull { it.id == host.activeGlobalId } else null
+    var saving by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<Preset?>(null) }
+    var updated by remember { mutableStateOf(false) }
+    LaunchedEffect(updated) {
+        if (updated) {
+            delay(1500)
+            updated = false
+        }
+    }
+    val h = d.of(44.dp, 48.dp)
+    Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(d.of(8.dp, 12.dp, 10.dp))) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(d.of(10.dp, 14.dp, 10.dp)),
+        ) {
+            val title = if (global) kind.label else T.s(R.string.presets_0, Blocks.def(block).name)
+            WTitle(title, size = d.of(36f, 48f, 38f))
+            if (global) Box(Modifier.weight(1f))
+            else WMeta(T.s(R.string.only_settings_0_doesnt_turn, Blocks.def(block).name), Modifier.weight(1f), maxLines = 2)
+            WBtn(T.s(R.string.save_new), { saving = true }, primary = true, height = h)
+            if (global) WBtn(
+                if (updated) T.s(R.string.preset_updated) else T.s(R.string.update_active),
+                { if (active != null) { host.savePreset(kind, active.name, block, replaceId = active.id); updated = true } },
+                enabled = active != null, height = h, color = if (updated) LocalNeu.current.primary else null,
+                reserve = listOf(T.s(R.string.update_active), T.s(R.string.preset_updated)),
+            )
+            WRound(NavKind.CLOSE, T.s(R.string.close), onClose, size = h)
+        }
+        if (list.isEmpty()) WText(T.s(R.string.no_presets_saved), d.base, Modifier.padding(horizontal = 4.dp))
+        else PresetList(
+            host, list, active?.id, global, columns,
+            onLoad = { p -> host.loadPreset(p); if (!global) onClose() },
+            onRename = { renaming = it },
+            modifier = Modifier.weight(1f).zIndex(1f), side = 0.dp, nameSize = d.of(22, 25, 23), nameLine = d.of(23f, 26f, 24f),
+        )
+    }
+    if (saving) PresetNameDialog(initial = "", title = T.s(R.string.save_new), onDismiss = { saving = false }, focus = true) { name ->
+        saving = false
+        host.savePreset(kind, name, block)
+    }
+    renaming?.let { p ->
+        PresetNameDialog(
+            initial = p.name, title = T.s(R.string.rename), onDismiss = { renaming = null },
+            label = T.s(R.string.new_name), confirm = T.s(R.string.rename), focus = true,
+        ) { name ->
+            renaming = null
+            host.renamePreset(p, name)
+        }
+    }
+}
+
 /** La riga sollevata: da che posto parte, dove andrebbe a finire, il dito nel riquadro dell'elenco e il punto in cui l'ha presa. */
 private class LiftedRow(val id: String, val from: Int, val grab: Offset, finger: Offset) {
     var finger by mutableStateOf(finger)
@@ -215,6 +277,9 @@ private fun PresetList(
     onLoad: (Preset) -> Unit,
     onRename: (Preset) -> Unit,
     modifier: Modifier = Modifier,
+    side: Dp = SIDE,
+    nameSize: Int = NAME_SIZE,
+    nameLine: Float = NAME_LINE,
 ) {
     val t = LocalNeu.current
     val density = LocalDensity.current
@@ -226,8 +291,8 @@ private fun PresetList(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // nella riga stanno sempre due righe di nome. Si parte dal corpo del nome: con i caratteri ingranditi dalle impostazioni
         // del telefono Android fa crescere di meno le misure grandi, e l'interlinea segue il corpo
-        val rowHeight = with(density) { 10.dp + NAME_SIZE.sp.toDp() * (2 * NAME_LINE / NAME_SIZE) }
-        val rowWidth = (maxWidth - SIDE * 2 - COLUMN_GAP * (columns - 1)) / columns
+        val rowHeight = with(density) { 10.dp + nameSize.sp.toDp() * (2 * nameLine / nameSize) }
+        val rowWidth = (maxWidth - side * 2 - COLUMN_GAP * (columns - 1)) / columns
         val pitchX = with(density) { (rowWidth + COLUMN_GAP).toPx() }
         val pitchY = with(density) { (rowHeight + ROW_GAP).toPx() }
         val viewHeight = constraints.maxHeight.toFloat()
@@ -316,7 +381,7 @@ private fun PresetList(
         )
 
         val digits = maxOf(2, list.size.toString().length)
-        Box(Modifier.fillMaxSize().fadeBottom(26.dp).verticalScroll(scroll).padding(horizontal = SIDE)) {
+        Box(Modifier.fillMaxSize().fadeBottom(26.dp).verticalScroll(scroll).padding(horizontal = side)) {
             Box(Modifier.fillMaxWidth().height((rowHeight + ROW_GAP) * lines + 17.dp)) {
                 list.forEachIndexed { i, p ->
                     key(p.id) {
@@ -329,7 +394,7 @@ private fun PresetList(
                         Box(Modifier.offset { if (l == null || mine) target else sliding }.size(rowWidth, rowHeight).alpha(if (mine) 0f else 1f)) {
                             PresetRow(
                                 p.name, if (global) k + 1 else 0, digits, active = p.id == activeId,
-                                modifier = Modifier.fillMaxSize(), marked = menu == p.id,
+                                modifier = Modifier.fillMaxSize(), marked = menu == p.id, nameSize = nameSize, nameLine = nameLine,
                             )
                             // sopra il disegno, le due zone da toccare: la riga e il suo menu
                             Box(
@@ -374,9 +439,9 @@ private fun PresetList(
         lifted?.let { l ->
             val p = list.firstOrNull { it.id == l.id } ?: return@let
             PresetRow(
-                p.name, l.to + 1, digits, active = p.id == activeId, lifted = true,
+                p.name, l.to + 1, digits, active = p.id == activeId, lifted = true, nameSize = nameSize, nameLine = nameLine,
                 modifier = Modifier
-                    .padding(horizontal = SIDE)
+                    .padding(horizontal = side)
                     .offset {
                         val h = rowHeight.toPx()
                         IntOffset(
@@ -401,6 +466,7 @@ private fun rowShape(t: NeuTokens) = RoundedCornerShape(if (t.skin == Skin.CLASS
 @Composable
 private fun PresetRow(
     name: String, number: Int, digits: Int, active: Boolean, modifier: Modifier = Modifier, marked: Boolean = false, lifted: Boolean = false,
+    nameSize: Int = NAME_SIZE, nameLine: Float = NAME_LINE,
 ) {
     val t = LocalNeu.current
     val body: @Composable () -> Unit = {
@@ -410,13 +476,13 @@ private fun PresetRow(
             if (number > 0) {
                 Led(active, size = 15.dp)
                 NeuName(
-                    "$number", Modifier.padding(start = 7.dp, end = 11.dp), size = 19, color = quiet, textAlign = TextAlign.End,
+                    "$number", Modifier.padding(start = 7.dp, end = 11.dp), size = nameSize - 3, color = quiet, textAlign = TextAlign.End,
                     reserve = listOf("0".repeat(digits)),
                 )
             }
             // un nome lungo va a capo in due righe pari, non con una parola sola nella seconda
             ProvideTextStyle(TextStyle(lineBreak = LineBreak.Heading)) {
-                NeuName(name, Modifier.weight(1f), size = NAME_SIZE, color = ink, maxLines = 2, lineHeight = NAME_LINE)
+                NeuName(name, Modifier.weight(1f), size = nameSize, color = ink, maxLines = 2, lineHeight = nameLine)
             }
             Box(Modifier.width(MORE_WIDTH).fillMaxHeight(), contentAlignment = Alignment.Center) { NavIcon(NavKind.MORE, color = quiet) }
         }

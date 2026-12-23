@@ -44,7 +44,7 @@ object Backup {
     val SETTINGS: Map<String, Type> = linkedMapOf(
         "skin" to Type.INT, "easy" to Type.BOOL,
         "buffer_bursts" to Type.INT, "min_latency" to Type.BOOL, "sample_rate_pref" to Type.INT, "input_channel" to Type.INT,
-        "slot_full_0" to Type.BOOL, "slot_full_1" to Type.BOOL,
+        "slot_full_0" to Type.BOOL, "slot_full_1" to Type.BOOL, "auto_start" to Type.BOOL,
         "chain_order" to Type.STRING, "type_mem" to Type.STRING,
         // split (7z31): la fila con i segnaposti e l'interruttore (un backup di prima ha solo chain_order: vale quello)
         "chain_topo" to Type.STRING, "split_on" to Type.BOOL,

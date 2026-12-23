@@ -139,7 +139,7 @@ fun fxSub(host: PlayerHost, id: Int): String = when (id) {
     else -> ""
 }
 
-private fun slotOf(block: Int) = if (block == Block.NAM1) 0 else 1
+internal fun slotOf(block: Int) = if (block == Block.NAM1) 0 else 1
 
 /** Nome del modello caricato nel NAM [block] (o "vuoto"). */
 private fun namModelName(host: PlayerHost, block: Int): String =
@@ -185,14 +185,16 @@ fun fxValue(host: PlayerHost, id: Int): String = when (id) {
     else -> ""
 }
 
-/** Riquadro di un blocco della catena: pedale o NAM. Solo disegno: i tocchi li gestisce la griglia della scheda. */
+/** Le scritte di un blocco della catena: nome, tipo e impostazione principale. */
+internal class BlockFace(val name: String, val kind: String, val value: String, val on: Boolean)
+
 @Composable
-private fun BlockTile(host: PlayerHost, block: Int, modifier: Modifier) {
+internal fun blockFace(host: PlayerHost, block: Int): BlockFace {
     val d = Blocks.def(block)
     val on = host.params[d.onParam] > 0.5f
     if (d.isNam) {
         val s = host.slots[slotOf(block)]
-        BoardTile(
+        return BlockFace(
             name = d.name,
             kind = when {
                 s.fileName == null -> "—"
@@ -201,15 +203,22 @@ private fun BlockTile(host: PlayerHost, block: Int, modifier: Modifier) {
                 else -> "A2-Lite"
             },
             value = s.fileName?.removeSuffix(".nam") ?: T.s(R.string.empty),
-            on = on, modifier = modifier,
+            on = on,
         )
-    } else {
-        val id = FxId.ofBlock(block)
-        // secondo esemplare (split): stesse scritte, lette dai suoi parametri
-        val h = if (id >= FxId.SECOND) remember(host) { InstanceHost(host, 1) } else host
-        val k = id % FxId.SECOND
-        BoardTile(name = Blocks.shownName(block, host.topology), kind = fxKind(h, k), value = fxValue(h, k), on = on, modifier = modifier)
     }
+    val id = FxId.ofBlock(block)
+    // secondo esemplare (split): stesse scritte, lette dai suoi parametri
+    val second = remember(host) { InstanceHost(host, 1) }
+    val h = if (id >= FxId.SECOND) second else host
+    val k = id % FxId.SECOND
+    return BlockFace(Blocks.shownName(block, host.topology), fxKind(h, k), fxValue(h, k), on)
+}
+
+/** Riquadro di un blocco della catena: pedale o NAM. Solo disegno: i tocchi li gestisce la griglia della scheda. */
+@Composable
+private fun BlockTile(host: PlayerHost, block: Int, modifier: Modifier) {
+    val f = blockFace(host, block)
+    BoardTile(name = f.name, kind = f.kind, value = f.value, on = f.on, modifier = modifier)
 }
 
 /** Barra del preset globale: nome, precedente/successivo (come un pedale), gestione. */
@@ -293,7 +302,6 @@ internal val sectionNames = listOf("Pre", "Amp", "Post")
 @Composable
 fun RigScreen(
     host: PlayerHost,
-    landscape: Boolean,
     onEditFx: (Int) -> Unit,
     onEditAmp: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -341,7 +349,7 @@ fun RigScreen(
                 // split (7z31): due lati indipendenti e un mixer
                 NeuSwitchRow(T.s(R.string.split_title), split, { host.setSplit(it) }, Modifier.padding(horizontal = 4.dp))
                 // split acceso: due rami L e R fra SPLIT e MIX; spento: la catena divisa in Pre, Amp e Post
-                ChainSetup(host, landscape, setupScroll) { viewport }
+                ChainSetup(host, setupScroll) { viewport }
                 if (!split) NeuText(
                     T.s(R.string.nams_work_in_mono_for) + T.s(R.string.delay_reverb_mono_block_after),
                     Modifier.padding(horizontal = 4.dp), size = 12, alpha = 0.65f,
@@ -397,7 +405,7 @@ fun RigScreen(
                         count = shown.size,
                         keyOf = { shown[it] },
                         columns = 2,
-                        cell = Modifier.height(boardTileHeight(landscape)),
+                        cell = Modifier.height(boardTileHeight()),
                         draggable = true,
                         onMove = { from, to -> moved(from, to)?.let { host.applyTopology(it) } },
                         onTap = { i -> host.toggleBlock(shown[i]) },
@@ -428,13 +436,19 @@ private fun MixerPanel(host: PlayerHost) {
     }
 }
 
+/** Livello di un lato del mixer: tutto a sinistra = muto. */
+internal fun mixLevelSpec(id: Int) = org.nama2.android.SliderSpec(id, T.s(R.string.mix_level), -40f, 6f) { v ->
+    if (v <= -39.95f) T.s(R.string.mix_muted) else "%+.1f dB".format(v)
+}
+
+/** Pan di un lato del mixer. */
+internal fun mixPanSpec(id: Int) = org.nama2.android.SliderSpec(id, T.s(R.string.mix_pan), -1f, 1f) { v -> panText(v) }
+
 /** Un lato del mixer: livello (in fondo = muto), pan a bilanciamento, stereo o mono. */
 @Composable
 private fun MixStrip(host: PlayerHost, title: String, level: Int, pan: Int, stereo: Int, modifier: Modifier) {
-    val levelSpec = org.nama2.android.SliderSpec(level, T.s(R.string.mix_level), -40f, 6f) { v ->
-        if (v <= -39.95f) T.s(R.string.mix_muted) else "%+.1f dB".format(v)
-    }
-    val panSpec = org.nama2.android.SliderSpec(pan, T.s(R.string.mix_pan), -1f, 1f) { v -> panText(v) }
+    val levelSpec = mixLevelSpec(level)
+    val panSpec = mixPanSpec(pan)
     NeuWell(modifier) {
         Column(
             Modifier.fillMaxWidth().padding(10.dp),

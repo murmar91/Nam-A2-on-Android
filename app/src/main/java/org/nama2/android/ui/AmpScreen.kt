@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,7 +36,6 @@ fun AmpScreen(
     host: PlayerHost,
     slot: Int,
     onSlot: (Int) -> Unit,
-    landscape: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val t = LocalNeu.current
@@ -100,7 +98,7 @@ fun AmpScreen(
     val knobs: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // NAM parametrico: le manopole della cattura (tutte insieme), poi ingresso e uscita
-            s.pnam?.let { PnamControls(host, it, slot, on, landscape) }
+            s.pnam?.let { PnamControls(host, it, slot, on) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 ParamKnob(host, Specs.ampIn(slot), size = 104.dp, enabled = on)
                 ParamKnob(host, Specs.ampOut(slot), size = 104.dp, enabled = on)
@@ -118,18 +116,8 @@ fun AmpScreen(
         )
     }
 
-    if (landscape) {
-        Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(
-                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) { slotChips(); modelCard(); normalize(); if (!host.topology.split) NamLinkPanel(host) }
-            Box(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) { knobs() }
-        }
-    } else {
-        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            slotChips(); modelCard(); knobs(); normalize(); if (!host.topology.split) NamLinkPanel(host)
-        }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        slotChips(); modelCard(); knobs(); normalize(); if (!host.topology.split) NamLinkPanel(host)
     }
 }
 

@@ -35,6 +35,8 @@ interface PlayerHost {
     val bufferAuto: Boolean
     /** «Latenza minima»: buffer da 1 burst e margine d'ingresso zero; salgono da soli se compaiono scatti o buchi. */
     val minLatency: Boolean
+    /** Il motore audio si accende da solo all'apertura dell'app. */
+    val autoStart: Boolean
     /** Frequenza scelta dall'utente: 0 = automatica, altrimenti 44100 o 48000 (se la scheda la supporta). */
     val sampleRatePref: Int
     /** Driver USB dell'app anche per le schede che Android vede (per quelle che non vede si usa sempre). */
@@ -179,6 +181,7 @@ interface PlayerHost {
     fun selectBufferBursts(b: Int)
     fun selectBufferAuto()
     fun selectMinLatency(on: Boolean)
+    fun selectAutoStart(on: Boolean)
     fun selectUsbDriverAll(on: Boolean)
     fun selectSampleRate(rate: Int)
     fun pickModel(slot: Int)
@@ -242,7 +245,8 @@ interface PlayerHost {
 
     fun chooseSkin(skin: Skin)
     fun chooseEasy(easy: Boolean)
-    fun applySystemBars(night: Boolean)
+    /** Barre di Android chiare o scure; [hidden] = nascoste (in orizzontale), tornano con uno strappo dal bordo. */
+    fun applySystemBars(night: Boolean, hidden: Boolean = false)
 }
 
 /** Il blocco compare nella catena: non tolto in Riordina, oppure acceso (un preset l'ha riacceso). */

@@ -27,6 +27,12 @@ fun BackupCard(host: PlayerHost) {
             }
         }
     }
+    BackupDialogs(host)
+}
+
+/** Le domande del ripristino: unire o sostituire, e alla fine riaprire l'app. */
+@Composable
+internal fun BackupDialogs(host: PlayerHost) {
     if (host.backupAsk) {
         AlertDialog(
             onDismissRequest = { host.backupAsk = false },

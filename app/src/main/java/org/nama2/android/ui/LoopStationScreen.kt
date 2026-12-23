@@ -13,13 +13,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -70,25 +71,13 @@ private val ReplaceViolet = Color(0xFFA07CE0)
  * volume, tasti MIDI e impostazioni salvate. Il ✕, il tasto indietro e la barra di navigazione escono come LOOP tenuto.
  */
 @Composable
-internal fun LoopStationScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifier) {
+internal fun LoopStationScreen(host: PlayerHost, modifier: Modifier = Modifier) {
     val ls = host.loopStation
     BackHandler { ls.exit() }
-    if (landscape) {
-        Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                LoopHeader(ls)
-                LoopDeck(ls, ringSize = 168.dp)
-            }
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                LoopExtras(host, ls)
-            }
-        }
-    } else {
-        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LoopHeader(ls)
-            LoopDeck(ls, ringSize = 210.dp)
-            LoopExtras(host, ls)
-        }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LoopHeader(ls)
+        LoopDeck(ls, ringSize = 210.dp)
+        LoopExtras(host, ls)
     }
 }
 
@@ -104,7 +93,7 @@ private fun LoopHeader(ls: LoopStation) {
 }
 
 /** Nome dello stato, in grande dentro l'anello. */
-private fun stateLabel(ls: LoopStation): String = when {
+internal fun loopStateLabel(ls: LoopStation): String = when {
     ls.state == LoopStation.COUNT_IN -> "${ls.countInLeft}"
     ls.state == LoopStation.REC -> T.s(R.string.loop_state_rec)
     ls.state == LoopStation.PLAY && ls.recording == 1 -> T.s(R.string.loop_state_overdub)
@@ -116,7 +105,7 @@ private fun stateLabel(ls: LoopStation): String = when {
 }
 
 @Composable
-private fun stateColor(ls: LoopStation): Color = when {
+internal fun loopStateColor(ls: LoopStation): Color = when {
     ls.state == LoopStation.COUNT_IN || ls.state == LoopStation.REC -> RecRed
     ls.state == LoopStation.PLAY && ls.recording == 3 -> ReplaceViolet
     ls.state == LoopStation.PLAY && ls.recording != 0 -> OverdubAmber
@@ -125,7 +114,7 @@ private fun stateColor(ls: LoopStation): Color = when {
 }
 
 /** Scritta del pulsante grande: cosa farà REC/PLAY adesso. */
-private fun recPlayLabel(ls: LoopStation): String = when {
+internal fun recPlayLabel(ls: LoopStation): String = when {
     ls.state == LoopStation.EMPTY -> T.s(R.string.loop_btn_rec)
     ls.state == LoopStation.COUNT_IN -> T.s(R.string.loop_btn_cancel)
     ls.state == LoopStation.REC -> T.s(R.string.loop_btn_play)
@@ -145,30 +134,36 @@ private fun clock(frames: Long, rate: Int): String {
     return "%d:%04.1f".format(m, r)
 }
 
+/** Punto del giro e lunghezza, «0:05,7 / 0:09,1»; il conteggio; vuoto senza loop. */
+internal fun loopTimeText(ls: LoopStation): String = when {
+    ls.state == LoopStation.EMPTY -> ""
+    ls.state == LoopStation.COUNT_IN -> T.s(R.string.loop_count_in)
+    ls.lengthFrames <= 0 -> clock(ls.position, ls.rate)
+    else -> clock(ls.position, ls.rate) + " / " + clock(ls.lengthFrames, ls.rate)
+}
+
+/** Battute, tempo, layer, e se il giro sta per chiudersi. */
+internal fun loopDetails(ls: LoopStation): List<String> = buildList {
+    if (ls.bars > 0) add(if (ls.bars == 1) T.s(R.string.loop_one_bar) else T.s(R.string.loop_bars_0, ls.bars))
+    if (ls.loopBpm > 0 && ls.lengthFrames > 0) add("${ls.loopBpm.roundToInt()} BPM")
+    // i layer solo a giro chiuso: mentre il primo giro aspetta la fine della battuta non ce ne sono
+    if (ls.lengthFrames > 0 && ls.state != LoopStation.REC) add(if (ls.layers == 1) T.s(R.string.loop_one_layer) else T.s(R.string.loop_layers_0, ls.layers))
+    if (ls.closingFrames > 0) add(T.s(R.string.loop_closing))
+}
+
 /** Anello, stato e comandi: la parte che si guarda suonando. */
 @Composable
 private fun LoopDeck(ls: LoopStation, ringSize: Dp) {
-    val color = stateColor(ls)
+    val color = loopStateColor(ls)
     NeuWell(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(ringSize), contentAlignment = Alignment.Center) {
                 LoopRing(ls, color, Modifier.fillMaxSize())
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    NeuText(stateLabel(ls), size = if (ls.state == LoopStation.COUNT_IN) 52 else 26, weight = FontWeight.Bold, color = color, maxLines = 1, textAlign = TextAlign.Center)
-                    val time = when {
-                        ls.state == LoopStation.EMPTY -> ""
-                        ls.state == LoopStation.COUNT_IN -> T.s(R.string.loop_count_in)
-                        ls.lengthFrames <= 0 -> clock(ls.position, ls.rate)
-                        else -> clock(ls.position, ls.rate) + " / " + clock(ls.lengthFrames, ls.rate)
-                    }
+                    NeuText(loopStateLabel(ls), size = if (ls.state == LoopStation.COUNT_IN) 52 else 26, weight = FontWeight.Bold, color = color, maxLines = 1, textAlign = TextAlign.Center)
+                    val time = loopTimeText(ls)
                     if (time.isNotEmpty()) NeuText(time, size = 15, weight = FontWeight.Medium, maxLines = 1, textAlign = TextAlign.Center, reserve = listOf("0:00.0 / 0:00.0"))
-                    val detail = buildList {
-                        if (ls.bars > 0) add(if (ls.bars == 1) T.s(R.string.loop_one_bar) else T.s(R.string.loop_bars_0, ls.bars))
-                        if (ls.loopBpm > 0 && ls.lengthFrames > 0) add("${ls.loopBpm.roundToInt()} BPM")
-                        // i layer solo a giro chiuso: mentre il primo giro aspetta la fine della battuta non ce ne sono
-                        if (ls.lengthFrames > 0 && ls.state != LoopStation.REC) add(if (ls.layers == 1) T.s(R.string.loop_one_layer) else T.s(R.string.loop_layers_0, ls.layers))
-                        if (ls.closingFrames > 0) add(T.s(R.string.loop_closing))
-                    }.joinToString(" · ")
+                    val detail = loopDetails(ls).joinToString(" · ")
                     if (detail.isNotEmpty()) NeuText(detail, size = 12, alpha = 0.7f, maxLines = 2, textAlign = TextAlign.Center)
                 }
             }
@@ -205,7 +200,7 @@ private fun LoopDeck(ls: LoopStation, ringSize: Dp) {
 
 /** L'anello: il giro (avanzamento nel loop), il conteggio, la registrazione del primo giro. */
 @Composable
-private fun LoopRing(ls: LoopStation, color: Color, modifier: Modifier) {
+internal fun LoopRing(ls: LoopStation, color: Color, modifier: Modifier) {
     val t = LocalNeu.current
     val track = t.ink.copy(alpha = 0.12f)
     Canvas(modifier) {
@@ -251,12 +246,12 @@ private fun LoopRing(ls: LoopStation, color: Color, modifier: Modifier) {
 
 /** I battiti della battuta: il battere più grande, quello che suona acceso. */
 @Composable
-private fun BeatDots(meter: Int, beat: Int, color: Color) {
+internal fun BeatDots(meter: Int, beat: Int, color: Color, size: Dp = 10.dp) {
     val t = LocalNeu.current
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         for (i in 0 until meter) {
-            val sz = if (i == 0) 14.dp else 10.dp
-            Box(Modifier.size(sz).background(if (i == beat) color else t.ink.copy(alpha = 0.18f), CircleShape))
+            val sz = if (i == 0) size * 1.4f else size
+            Box(Modifier.size(sz).background(if (i == beat) color else t.ink.copy(alpha = if (LocalWide.current != null) 0.28f else 0.18f), CircleShape))
         }
     }
 }
@@ -283,13 +278,13 @@ private fun BigLoopButton(text: String, recording: Boolean, modifier: Modifier, 
 /** Pulsante che agisce solo tenuto premuto (Cancella): il tocco dice di tenerlo. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HoldButton(text: String, hint: String, modifier: Modifier, enabled: Boolean, onHold: () -> Unit) {
+internal fun HoldButton(text: String, hint: String, modifier: Modifier, enabled: Boolean, height: Dp = 44.dp, onHold: () -> Unit) {
     var told by rememberSaveable { mutableStateOf(false) }
     Box(
         modifier
             .alpha(if (enabled) 1f else 0.45f)
-            .height(44.dp)
-            .neuSurface(22.dp, small = true, pad = true, border = true)
+            .height(height)
+            .neuSurface(height / 2, small = true, pad = true, border = true)
             .combinedClickable(enabled = enabled, role = Role.Button, onClick = { told = true }, onLongClick = { told = false; onHold() })
             .semantics { contentDescription = "$text. $hint" },
         contentAlignment = Alignment.Center,
@@ -298,15 +293,23 @@ private fun HoldButton(text: String, hint: String, modifier: Modifier, enabled: 
     }
 }
 
+internal fun canSaveLoop(ls: LoopStation): Boolean =
+    !ls.saving && ls.lengthFrames > 0 && ls.recording == 0 && (ls.state == LoopStation.PLAY || ls.state == LoopStation.STOPPED)
+
 /** Tasti MIDI, impostazioni salvate e salvataggio come sessione. */
 @Composable
 private fun ColumnScope.LoopExtras(host: PlayerHost, ls: LoopStation) {
-    LoopKeysCard(host, ls)
+    NeuWell(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            NeuSubTitle(T.s(R.string.loop_switches))
+            LoopKeyRows(host, ls)
+        }
+    }
     LoopSettings(host, ls)
     // salva come sessione di Studio: il loop come si sente (senza il clic, che non è nel loop)
     NeuButton(
         T.s(if (ls.saving) R.string.loop_saving else R.string.loop_save_session), { ls.saveAsSession() }, Modifier.fillMaxWidth(),
-        enabled = !ls.saving && ls.lengthFrames > 0 && ls.recording == 0 && (ls.state == LoopStation.PLAY || ls.state == LoopStation.STOPPED),
+        enabled = canSaveLoop(ls),
         reserve = listOf(T.s(R.string.loop_saving), T.s(R.string.loop_save_session)),
     )
 }
@@ -319,7 +322,7 @@ private fun ColumnScope.LoopExtras(host: PlayerHost, ls: LoopStation) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LoopKeysCard(host: PlayerHost, ls: LoopStation) {
+internal fun LoopKeyRows(host: PlayerHost, ls: LoopStation) {
     val midi = host.midi
     @Suppress("UNUSED_VARIABLE") val perfVersion = host.perfVersion // pedaliera rifatta: si ricompone
     val keys = host.perf.keys
@@ -340,102 +343,116 @@ private fun LoopKeysCard(host: PlayerHost, ls: LoopStation) {
     val capturing = midi.switchCapture
     // quale dei due «Impara» degli switch è in corso (la cattura del MIDI è una sola)
     var captureStop by remember { mutableStateOf(false) }
-    NeuWell(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            NeuSubTitle(T.s(R.string.loop_switches))
-            val perfLoop = perfMaps.firstOrNull { it.action == MidiActionKind.LOOP_STATION }
-            SwitchRow(
-                "LOOP",
-                when {
-                    loopLearning -> T.s(R.string.loop_key_press_now)
-                    loopMap != null -> named(loopMap.trigger)
-                    perfLoop != null -> named(perfLoop.trigger) + T.s(R.string.loop_key_in_performance)
-                    else -> T.s(R.string.loop_key_none)
-                },
-                dim = loopMap == null && perfLoop == null && !loopLearning, learning = loopLearning,
-                onLearn = { if (loopLearning) midi.cancelLearn() else { midi.cancelSwitchCapture(); midi.startLearn(MidiActionKind.LOOP_STATION, -1) } },
-            )
-            SwitchRow(
-                "REC/PLAY",
-                when {
-                    capturing && !captureStop -> T.s(R.string.loop_key_press_now)
-                    rec != null -> named(rec.trigger) + if (ls.recKey == null) T.s(R.string.loop_switch_default) else ""
-                    else -> T.s(R.string.loop_key_none)
-                },
-                dim = rec == null && !(capturing && !captureStop), learning = capturing && !captureStop,
-                onLearn = {
-                    if (capturing && !captureStop) midi.cancelSwitchCapture()
-                    else { midi.cancelLearn(); captureStop = false; midi.startSwitchCapture { ls.chooseRecKey(it) } }
-                },
-            )
-            // STOP (§7z47): tocco ferma, tenuto cancella; ✕ = nessuno
-            SwitchRow(
-                "STOP",
-                when {
-                    capturing && captureStop -> T.s(R.string.loop_key_press_now)
-                    stop != null -> named(stop.trigger) + if (ls.stopKey == null) T.s(R.string.loop_switch_default) else ""
-                    ls.stopNone -> T.s(R.string.loop_stop_none)
-                    else -> T.s(R.string.loop_key_none)
-                },
-                dim = stop == null && !(capturing && captureStop), learning = capturing && captureStop,
-                onLearn = {
-                    if (capturing && captureStop) midi.cancelSwitchCapture()
-                    else { midi.cancelLearn(); captureStop = true; midi.startSwitchCapture { ls.chooseStopKey(it) } }
-                },
-                onRemove = if (stop != null) ({ ls.chooseNoStop() }) else null,
-            )
-            // looper a 1 switch (§7z47): lavora senza aprire questa pagina, con queste impostazioni
-            val perfOne = perfMaps.firstOrNull { it.action == MidiActionKind.LOOP_ONE }
-            SwitchRow(
-                "1 SWITCH",
-                when {
-                    oneLearning -> T.s(R.string.loop_key_press_now)
-                    oneMap != null -> named(oneMap.trigger)
-                    perfOne != null -> named(perfOne.trigger) + T.s(R.string.loop_key_in_performance)
-                    else -> T.s(R.string.loop_key_none)
-                },
-                dim = oneMap == null && perfOne == null && !oneLearning, learning = oneLearning,
-                onLearn = { if (oneLearning) midi.cancelLearn() else { midi.cancelSwitchCapture(); midi.startLearn(MidiActionKind.LOOP_ONE, -1) } },
-            )
-            if (keys.isNotEmpty()) {
-                // gli switch della pedaliera (A, B, C… come nella Performance), ciascuno col suo ruolo: LOOP e 1 SWITCH non si
-                // possono scegliere; un tocco sugli altri apre la scelta fra REC/PLAY e STOP
-                NeuLabel(T.s(R.string.loop_switch_keys))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    keys.forEachIndexed { i, k ->
-                        val isLoop = loopOnly.any { LoopSwitches.sameKey(it, k.trigger) }
-                        val isOne = !isLoop && oneTriggers.any { LoopSwitches.sameKey(it, k.trigger) }
-                        val isRec = rec != null && LoopSwitches.sameKey(rec.trigger, k.trigger)
-                        val isStop = stop != null && LoopSwitches.sameKey(stop.trigger, k.trigger)
-                        val letter = PedalKey.letter(i)
-                        var menu by remember(i) { mutableStateOf(false) }
-                        Box {
-                            MiniChip(
-                                when {
-                                    isLoop -> "$letter = LOOP"; isOne -> "$letter = 1 SWITCH"
-                                    isRec -> "$letter = REC/PLAY"; isStop -> "$letter = STOP"; else -> letter
-                                },
-                                isRec || isStop, { menu = true }, 34.dp,
-                                enabled = !isLoop && !isOne, hPadding = 12.dp,
-                                description = T.s(R.string.loop_switch_role_0, letter),
-                            )
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("REC/PLAY") }, onClick = { ls.chooseRecKey(k); menu = false })
-                                DropdownMenuItem(text = { Text("STOP") }, onClick = { ls.chooseStopKey(k); menu = false })
-                            }
-                        }
+    val perfLoop = perfMaps.firstOrNull { it.action == MidiActionKind.LOOP_STATION }
+    SwitchRow(
+        "LOOP",
+        when {
+            loopLearning -> T.s(R.string.loop_key_press_now)
+            loopMap != null -> named(loopMap.trigger)
+            perfLoop != null -> named(perfLoop.trigger) + T.s(R.string.loop_key_in_performance)
+            else -> T.s(R.string.loop_key_none)
+        },
+        dim = loopMap == null && perfLoop == null && !loopLearning, learning = loopLearning,
+        onLearn = { if (loopLearning) midi.cancelLearn() else { midi.cancelSwitchCapture(); midi.startLearn(MidiActionKind.LOOP_STATION, -1) } },
+    )
+    SwitchRow(
+        "REC/PLAY",
+        when {
+            capturing && !captureStop -> T.s(R.string.loop_key_press_now)
+            rec != null -> named(rec.trigger) + if (ls.recKey == null) T.s(R.string.loop_switch_default) else ""
+            else -> T.s(R.string.loop_key_none)
+        },
+        dim = rec == null && !(capturing && !captureStop), learning = capturing && !captureStop,
+        onLearn = {
+            if (capturing && !captureStop) midi.cancelSwitchCapture()
+            else { midi.cancelLearn(); captureStop = false; midi.startSwitchCapture { ls.chooseRecKey(it) } }
+        },
+    )
+    // STOP (§7z47): tocco ferma, tenuto cancella; ✕ = nessuno
+    SwitchRow(
+        "STOP",
+        when {
+            capturing && captureStop -> T.s(R.string.loop_key_press_now)
+            stop != null -> named(stop.trigger) + if (ls.stopKey == null) T.s(R.string.loop_switch_default) else ""
+            ls.stopNone -> T.s(R.string.loop_stop_none)
+            else -> T.s(R.string.loop_key_none)
+        },
+        dim = stop == null && !(capturing && captureStop), learning = capturing && captureStop,
+        onLearn = {
+            if (capturing && captureStop) midi.cancelSwitchCapture()
+            else { midi.cancelLearn(); captureStop = true; midi.startSwitchCapture { ls.chooseStopKey(it) } }
+        },
+        onRemove = if (stop != null) ({ ls.chooseNoStop() }) else null,
+    )
+    // looper a 1 switch (§7z47): lavora senza aprire questa pagina, con queste impostazioni
+    val perfOne = perfMaps.firstOrNull { it.action == MidiActionKind.LOOP_ONE }
+    SwitchRow(
+        "1 SWITCH",
+        when {
+            oneLearning -> T.s(R.string.loop_key_press_now)
+            oneMap != null -> named(oneMap.trigger)
+            perfOne != null -> named(perfOne.trigger) + T.s(R.string.loop_key_in_performance)
+            else -> T.s(R.string.loop_key_none)
+        },
+        dim = oneMap == null && perfOne == null && !oneLearning, learning = oneLearning,
+        onLearn = { if (oneLearning) midi.cancelLearn() else { midi.cancelSwitchCapture(); midi.startLearn(MidiActionKind.LOOP_ONE, -1) } },
+    )
+    if (keys.isNotEmpty()) {
+        // gli switch della pedaliera (A, B, C… come nella Performance), ciascuno col suo ruolo: LOOP e 1 SWITCH non si
+        // possono scegliere; un tocco sugli altri apre la scelta fra REC/PLAY e STOP
+        NeuLabel(T.s(R.string.loop_switch_keys))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            keys.forEachIndexed { i, k ->
+                val isLoop = loopOnly.any { LoopSwitches.sameKey(it, k.trigger) }
+                val isOne = !isLoop && oneTriggers.any { LoopSwitches.sameKey(it, k.trigger) }
+                val isRec = rec != null && LoopSwitches.sameKey(rec.trigger, k.trigger)
+                val isStop = stop != null && LoopSwitches.sameKey(stop.trigger, k.trigger)
+                val letter = PedalKey.letter(i)
+                var menu by remember(i) { mutableStateOf(false) }
+                Box {
+                    val text = when {
+                        isLoop -> "$letter = LOOP"; isOne -> "$letter = 1 SWITCH"
+                        isRec -> "$letter = REC/PLAY"; isStop -> "$letter = STOP"; else -> letter
+                    }
+                    val role = T.s(R.string.loop_switch_role_0, letter)
+                    val free = !isLoop && !isOne
+                    val wide = LocalWide.current
+                    if (wide != null) WMini(
+                        text, isRec || isStop, { menu = true }, Modifier.widthIn(min = wide.of(42.dp, 46.dp)), height = wide.of(38.dp, 44.dp), hPad = 12.dp,
+                        enabled = free, description = role,
+                    )
+                    else MiniChip(text, isRec || isStop, { menu = true }, 34.dp, enabled = free, hPadding = 12.dp, description = role)
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("REC/PLAY") }, onClick = { ls.chooseRecKey(k); menu = false })
+                        DropdownMenuItem(text = { Text("STOP") }, onClick = { ls.chooseStopKey(k); menu = false })
                     }
                 }
-            } else {
-                NeuText(T.s(R.string.loop_switches_no_pedalboard), size = 12, alpha = 0.6f)
             }
         }
+    } else {
+        NeuText(T.s(R.string.loop_switches_no_pedalboard), size = 12, alpha = 0.6f)
     }
 }
 
 /** Una riga degli switch: ruolo, tasto (o «premi il tasto»), ✕ facoltativo, «Impara» / Annulla. */
 @Composable
 private fun SwitchRow(name: String, text: String, dim: Boolean, learning: Boolean, onLearn: () -> Unit, onRemove: (() -> Unit)? = null) {
+    val learn = T.s(if (learning) R.string.cancel else R.string.loop_key_learn)
+    LocalWide.current?.let { d ->
+        // in orizzontale: nome e tasto uno sotto l'altro, in un riquadro
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = d.of(52.dp, 68.dp, 60.dp)).wWell(d.of(12.dp, 14.dp)).padding(start = d.of(13.dp, 14.dp), end = d.of(6.dp, 9.dp)),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                WText(name, d.of(16f, 17f), weight = FontWeight.Bold, line = d.of(19f, 22f))
+                WText(text, d.of(14f, 15f), color = if (learning) LocalNeu.current.primary else LocalNeu.current.ink2, line = d.of(17f, 19f), maxLines = 2)
+            }
+            if (onRemove != null) WRound(NavKind.CLOSE, T.s(R.string.loop_stop_remove), onRemove, size = d.of(40.dp, 44.dp))
+            WBtn(learn, onLearn, height = d.of(40.dp, 44.dp), hPad = 15.dp, size = d.of(15f, 16f), description = "$learn $name")
+        }
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         NeuText(name, Modifier.width(84.dp), size = 14, weight = FontWeight.Bold, maxLines = 1)
         NeuText(text, Modifier.weight(1f), size = 13, alpha = if (dim) 0.6f else 1f, maxLines = 2)
@@ -445,7 +462,7 @@ private fun SwitchRow(name: String, text: String, dim: Boolean, learning: Boolea
                 height = 36.dp, textSize = 13, hPadding = 10.dp,
             )
         }
-        NeuButton(T.s(if (learning) R.string.cancel else R.string.loop_key_learn), onLearn, height = 36.dp, textSize = 13, hPadding = 14.dp)
+        NeuButton(learn, onLearn, height = 36.dp, textSize = 13, hPadding = 14.dp)
     }
 }
 
@@ -462,32 +479,42 @@ private fun LoopSettings(host: PlayerHost, ls: LoopStation) {
                     listOf(T.s(R.string.loop_state_overdub), T.s(R.string.loop_state_one_pass), T.s(R.string.loop_state_replace))[ls.mode],
                 ).joinToString(" · "),
             )
-            if (!open) return@Column
-            NeuSwitchRow(T.s(R.string.loop_metronome), ls.metronome, { ls.chooseMetronome(it) })
-            if (ls.metronome) {
-                Stepper("−", "+", { m.stepBpm(-1); ls.push() }, { m.stepBpm(1); ls.push() }, T.s(R.string.metronome_slower), T.s(R.string.metronome_faster), true) {
-                    NeuText("${m.bpm} BPM", size = 24, weight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
-                    NeuText(T.s(R.string.metronome_beats_0, m.meter), size = 12, alpha = 0.7f, maxLines = 1, textAlign = TextAlign.Center)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NeuButton(T.s(R.string.metronome_tap), { m.tap(); ls.push() })
-                    NeuLabel(T.s(R.string.metronome_beats))
-                    NeuMiniChoice(Metronome.METERS.map { "$it" }, Metronome.METERS.indexOf(m.meter).coerceAtLeast(0), { m.chooseMeter(Metronome.METERS[it]); ls.push() })
-                }
-                NeuSwitchRow(T.s(R.string.loop_count_in_bar), ls.countIn, { ls.chooseCountIn(it) })
-                NeuSwitchRow(T.s(R.string.loop_click_on_loop), ls.clickOnLoop, { ls.chooseClickOnLoop(it) })
-                if (ls.lengthFrames > 0 && ls.loopBpm <= 0) NeuText(T.s(R.string.loop_metronome_next), size = 12, alpha = 0.6f)
-            }
-            NeuLabel(T.s(R.string.loop_new_press))
-            NeuChoiceRow(
-                listOf(T.s(R.string.loop_state_overdub), T.s(R.string.loop_state_one_pass), T.s(R.string.loop_state_replace)), ls.mode, { ls.chooseMode(it) },
-            )
-            NeuLabel(T.s(R.string.loop_exit_label))
-            NeuChoiceRow(listOf(T.s(R.string.loop_exit_stop), T.s(R.string.loop_exit_keep)), if (ls.exitKeepsPlaying) 1 else 0, { ls.chooseExitKeepsPlaying(it == 1) })
-            NeuText(T.s(if (ls.exitKeepsPlaying) R.string.loop_exit_keep_hint else R.string.loop_exit_stop_hint), size = 12, alpha = 0.6f)
-            NeuSwitchRow(T.s(R.string.loop_undo_hold), ls.undoHold, { ls.chooseUndoHold(it) })
+            if (open) LoopSettingRows(host, ls)
         }
     }
+}
+
+/** Le impostazioni salvate, una sotto l'altra. */
+@Composable
+internal fun LoopSettingRows(host: PlayerHost, ls: LoopStation) {
+    val m = host.recorder.metronome
+    val wide = LocalWide.current != null
+    NeuSwitchRow(T.s(R.string.loop_metronome), ls.metronome, { ls.chooseMetronome(it) })
+    if (ls.metronome) {
+        Stepper("−", "+", { m.stepBpm(-1); ls.push() }, { m.stepBpm(1); ls.push() }, T.s(R.string.metronome_slower), T.s(R.string.metronome_faster), true) {
+            NeuText("${m.bpm} BPM", size = 24, weight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
+            NeuText(T.s(R.string.metronome_beats_0, m.meter), size = 12, alpha = 0.7f, maxLines = 1, textAlign = TextAlign.Center)
+        }
+        Row(Modifier.fillMaxWidth(), if (wide) Arrangement.SpaceBetween else Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            NeuButton(T.s(R.string.metronome_tap), { m.tap(); ls.push() }, hPadding = if (wide) 10.dp else 20.dp)
+            if (!wide) NeuLabel(T.s(R.string.metronome_beats))
+            NeuMiniChoice(Metronome.METERS.map { "$it" }, Metronome.METERS.indexOf(m.meter).coerceAtLeast(0), { m.chooseMeter(Metronome.METERS[it]); ls.push() })
+        }
+        NeuSwitchRow(T.s(R.string.loop_count_in_bar), ls.countIn, { ls.chooseCountIn(it) })
+        NeuSwitchRow(T.s(R.string.loop_click_on_loop), ls.clickOnLoop, { ls.chooseClickOnLoop(it) })
+        if (ls.lengthFrames > 0 && ls.loopBpm <= 0) NeuText(T.s(R.string.loop_metronome_next), size = 12, alpha = 0.6f)
+    }
+    NeuLabel(T.s(R.string.loop_new_press))
+    NeuChoiceRow(
+        listOf(T.s(R.string.loop_state_overdub), T.s(R.string.loop_state_one_pass), T.s(R.string.loop_state_replace)), ls.mode, { ls.chooseMode(it) },
+    )
+    if (wide) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        NeuLabel(T.s(R.string.loop_exit_label))
+        WInfo(T.s(R.string.loop_exit_label), T.s(R.string.loop_exit_stop) + ": " + T.s(R.string.loop_exit_stop_hint) + "\n\n" + T.s(R.string.loop_exit_keep) + ": " + T.s(R.string.loop_exit_keep_hint))
+    } else NeuLabel(T.s(R.string.loop_exit_label))
+    NeuChoiceRow(listOf(T.s(R.string.loop_exit_stop), T.s(R.string.loop_exit_keep)), if (ls.exitKeepsPlaying) 1 else 0, { ls.chooseExitKeepsPlaying(it == 1) })
+    if (!wide) NeuText(T.s(if (ls.exitKeepsPlaying) R.string.loop_exit_keep_hint else R.string.loop_exit_stop_hint), size = 12, alpha = 0.6f)
+    NeuSwitchRow(T.s(R.string.loop_undo_hold), ls.undoHold, { ls.chooseUndoHold(it) })
 }
 
 /**

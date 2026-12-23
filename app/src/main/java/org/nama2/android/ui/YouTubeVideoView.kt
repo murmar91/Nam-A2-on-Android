@@ -13,9 +13,12 @@ import kotlinx.coroutines.isActive
 import org.nama2.android.playalong.PlayerController
 import org.nama2.android.playalong.VideoFollower
 
-/** Immagini mute della base da YouTube, al passo del motore (velocità, salti e loop compresi). Niente se non c'è video. */
+/**
+ * Immagini mute della base da YouTube, al passo del motore (velocità, salti e loop compresi). Niente se non c'è video.
+ * Larghe quanto lo spazio; con [fit] grandi quanto entra nell'altezza e nella larghezza massime di [modifier].
+ */
 @Composable
-fun YouTubeVideoView(pc: PlayerController, modifier: Modifier = Modifier) {
+fun YouTubeVideoView(pc: PlayerController, modifier: Modifier = Modifier, fit: Boolean = false) {
     val file = pc.videoFile ?: return
     val follower = remember(file) { VideoFollower(file) }
     DisposableEffect(follower) { onDispose { follower.release() } }
@@ -27,6 +30,6 @@ fun YouTubeVideoView(pc: PlayerController, modifier: Modifier = Modifier) {
     }
     AndroidView(
         factory = { ctx -> follower.createView(ctx) },
-        modifier = modifier.fillMaxWidth().aspectRatio(follower.ratio),
+        modifier = if (fit) modifier.aspectRatio(follower.ratio, matchHeightConstraintsFirst = true) else modifier.fillMaxWidth().aspectRatio(follower.ratio),
     )
 }

@@ -73,6 +73,8 @@ import kotlin.math.roundToInt
  * - [canMove]: l'ultima parola su uno spostamento (false = la barra non compare e al rilascio non succede niente).
  * - [edit]: in fondo il pulsante + ([onAdd]); durante il trascinamento il + diventa un cestino fisso in basso ([onDelete]).
  * - [trailing]: riquadri fissi in coda, che non si spostano (l'Uscita nella scheda Post).
+ * - [addRow]: la riga del + in fondo; senza, il + sta altrove (in orizzontale). [trashAt]: da che parte dello schermo compare
+ *   il cestino; null = in basso al centro, sopra la barra di navigazione.
  */
 @Composable
 internal fun DragGrid(
@@ -96,6 +98,8 @@ internal fun DragGrid(
     sectionOf: ((Int) -> Int)? = null,
     canMove: (from: Int, to: Int) -> Boolean = { _, _ -> true },
     trailing: List<@Composable (Modifier) -> Unit> = emptyList(),
+    addRow: Boolean = true,
+    trashAt: Alignment? = null,
     tile: @Composable (index: Int, modifier: Modifier) -> Unit,
 ) {
     val t = LocalNeu.current
@@ -112,12 +116,14 @@ internal fun DragGrid(
     val trashH = with(density) { 72.dp.roundToPx() }
     val trashW = with(density) { 340.dp.roundToPx() }
     val trashMargin = with(density) { 96.dp.roundToPx() } // sopra la barra di navigazione
-    val trashPos = remember(trashW, trashH, trashMargin) {
+    val trashEdge = with(density) { 10.dp.roundToPx() }
+    val trashPos = remember(trashW, trashH, trashMargin, trashAt) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
                 val w = minOf(trashW, windowSize.width - 24)
-                val x = (windowSize.width - w) / 2
-                val y = windowSize.height - trashH - trashMargin
+                val at = trashAt?.align(IntSize(w, trashH), IntSize(windowSize.width - trashEdge * 2, windowSize.height - trashEdge * 2), LayoutDirection.Ltr)
+                val x = if (at != null) at.x + trashEdge else (windowSize.width - w) / 2
+                val y = if (at != null) at.y + trashEdge else windowSize.height - trashH - trashMargin
                 trashBox[0] = Rect(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + trashH).toFloat())
                 return IntOffset(x, y)
             }
@@ -257,7 +263,7 @@ internal fun DragGrid(
                 // stesso posto e stessa altezza: durante il trascinamento il + diventa il cestino (la pagina non salta)
                 val shape = RoundedCornerShape(20.dp)
                 if (dragged != null) {
-                    Box(Modifier.fillMaxWidth().height(64.dp)) // il posto del + resta libero: la pagina non salta
+                    if (addRow) Box(Modifier.fillMaxWidth().height(64.dp)) // il posto del + resta libero: la pagina non salta
                     Popup(popupPositionProvider = trashPos, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
                         val ink = if (overTrash) Color.White else t.ink
                         Row(
@@ -273,7 +279,7 @@ internal fun DragGrid(
                             NeuText(T.s(R.string.drag_here_to_delete), size = 14, weight = FontWeight.SemiBold, color = ink, maxLines = 1)
                         }
                     }
-                } else {
+                } else if (addRow) {
                     Row(
                         Modifier
                             .fillMaxWidth()

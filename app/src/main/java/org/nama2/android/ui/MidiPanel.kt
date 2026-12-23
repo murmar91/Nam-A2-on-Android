@@ -56,7 +56,7 @@ internal fun paramName(id: Int): String {
     return if (owner != null) "$owner · ${knobLabel(spec.label)}" else knobLabel(spec.label)
 }
 
-private fun actionText(m: MidiMapping): String = when (m.action) {
+internal fun actionText(m: MidiMapping): String = when (m.action) {
     MidiActionKind.TOGGLE_BLOCK -> "On/off " + (Blocks.all.getOrNull(m.target)?.name ?: "?")
     MidiActionKind.BLOCK_HOLD -> T.s(R.string.pedal_on_hold_0, Blocks.all.getOrNull(m.target)?.name ?: "?")
     MidiActionKind.EXPRESSION -> T.s(R.string.expression) + paramName(m.target)
@@ -65,7 +65,7 @@ private fun actionText(m: MidiMapping): String = when (m.action) {
 }
 
 /** I messaggi più lunghi che la riga «Ultimo messaggio» può mostrare (ogni tipo di messaggio con l'esito più lungo). */
-private fun lastMessageReserve(): List<String> {
+internal fun lastMessageReserve(): List<String> {
     val outcome = listOf(
         T.s(R.string.midi_outcome_held), T.s(R.string.midi_outcome_no_short), T.s(R.string.midi_outcome_cancelled),
         T.s(R.string.midi_outcome_mode_aborted), T.s(R.string.midi_outcome_pc_off), T.s(R.string.midi_outcome_unassigned),
@@ -79,7 +79,7 @@ private fun lastMessageReserve(): List<String> {
 }
 
 /** Che cosa ha fatto l'ultimo messaggio, da mettere dopo il messaggio: «→ On/off Drive», «→ global preset 2»… */
-private fun outcomeText(o: MidiOutcome?): String = when (o) {
+internal fun outcomeText(o: MidiOutcome?): String = when (o) {
     null, MidiOutcome.Learn -> ""
     is MidiOutcome.Assigned -> " → " + actionText(o.mapping) +
         if (o.mapping.veryLong) T.s(R.string.very_long_suffix) else if (o.mapping.hold) T.s(R.string.long_suffix) else ""
@@ -95,16 +95,37 @@ private fun outcomeText(o: MidiOutcome?): String = when (o) {
     is MidiOutcome.LoopSwitch -> " → " + T.s(if (o.stop) R.string.loop_stop_switch_outcome else R.string.loop_switch_outcome)
 }
 
-@Composable
-private fun MappingRow(host: PlayerHost, m: MidiMapping) {
-    val t = LocalNeu.current
-    var confirm by remember { mutableStateOf(false) }
+/** Il tasto di un'assegnazione, a parole, e se il suo modo si può cambiare. */
+internal class MappingKey(host: PlayerHost, m: MidiMapping) {
     // lo stesso tasto ha anche la pressione lunga: la breve agisce al rilascio, il modo del tasto non conta
-    val keyHasHold = !m.hold && host.midi.mappings.any { it.hold && it.trigger == m.trigger }
+    private val keyHasHold = !m.hold && host.midi.mappings.any { it.hold && it.trigger == m.trigger }
     // Program Change: un messaggio per pressione, il modo del tasto non c'è; pressione lunga: tasto momentaneo
     val hasMode = !m.action.continuous && !m.action.momentary && !m.trigger.isProgram && !m.hold && !keyHasHold
     // Hold del delay con un tasto momentaneo: il ⇄ sceglie il comportamento (Auto, Momentaneo, Fisso)
     val holdKey = hasMode && m.action == MidiActionKind.DELAY_HOLD && m.mode == SwitchMode.PRESS
+    val text = m.trigger.label() + when {
+        m.hold -> " · " + T.s(R.string.long_press_lower)
+        keyHasHold -> " · " + T.s(R.string.short_on_release)
+        holdKey -> " · " + m.holdMode.label
+        hasMode -> " · " + m.mode.label
+        else -> ""
+    }
+    /** «PAD freeze» senza rilascio: il Moment fa come il Latch e in Auto non c'è la tenuta. */
+    val padNoRelease = m.action == MidiActionKind.PAD_FREEZE && (m.trigger.isProgram || m.mode == SwitchMode.EVERY)
+}
+
+/** Il ⇄ di un'assegnazione: il modo successivo del tasto, o dell'hold del delay. */
+internal fun nextKeyMode(host: PlayerHost, m: MidiMapping, holdKey: Boolean) {
+    if (holdKey) { host.midi.update(m, m.copy(holdMode = m.holdMode.next())); return }
+    val modes = SwitchMode.entries
+    host.midi.update(m, m.copy(mode = modes[(modes.indexOf(m.mode) + 1) % modes.size]))
+}
+
+@Composable
+private fun MappingRow(host: PlayerHost, m: MidiMapping) {
+    val t = LocalNeu.current
+    var confirm by remember { mutableStateOf(false) }
+    val k = MappingKey(host, m)
     Row(
         Modifier.fillMaxWidth().background(t.surfaceVar, RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -112,13 +133,7 @@ private fun MappingRow(host: PlayerHost, m: MidiMapping) {
     ) {
         Column(Modifier.weight(1f)) {
             NeuText(actionText(m), size = 14, weight = FontWeight.Medium, maxLines = 1)
-            val trigger = m.trigger.label() + when {
-                m.hold -> " · " + T.s(R.string.long_press_lower)
-                keyHasHold -> " · " + T.s(R.string.short_on_release)
-                holdKey -> " · " + m.holdMode.label
-                hasMode -> " · " + m.mode.label
-                else -> ""
-            }
+            val trigger = k.text
             // «tocca di nuovo» prende il posto del tasto, nello spazio del più lungo dei due: la riga non cresce e la ✕ da
             // toccare la seconda volta resta dov'era
             NeuText(
@@ -126,23 +141,16 @@ private fun MappingRow(host: PlayerHost, m: MidiMapping) {
                 size = 11, alpha = if (confirm) 1f else 0.65f, color = if (confirm) ClipRed else t.ink, maxLines = 2,
                 reserve = listOf(trigger, T.s(R.string.tap_again_delete)), reserveAlign = Alignment.TopStart,
             )
-            // «PAD freeze» senza rilascio: il Moment fa come il Latch e in Auto non c'è la tenuta (lo si dice qui)
-            if (m.action == MidiActionKind.PAD_FREEZE && (m.trigger.isProgram || m.mode == SwitchMode.EVERY))
-                NeuText(T.s(R.string.midi_pad_no_release), size = 11, alpha = 0.65f, maxLines = 2)
+            if (k.padNoRelease) NeuText(T.s(R.string.midi_pad_no_release), size = 11, alpha = 0.65f, maxLines = 2)
         }
         if (m.action.continuous) {
             NeuChip(
                 if (m.invert) T.s(R.string.inverted) else T.s(R.string.normal), m.invert, { host.midi.update(m, m.copy(invert = !m.invert)) },
                 reserve = listOf(T.s(R.string.inverted), T.s(R.string.normal)),
             )
-        } else if (holdKey) {
-            SmallButton("⇄", T.s(R.string.hold_behavior), size = 34.dp) { host.midi.update(m, m.copy(holdMode = m.holdMode.next())) }
-        } else if (hasMode) {
+        } else if (k.hasMode) {
             // cambia il modo del tasto (se l'apprendimento ha scelto quello sbagliato)
-            SmallButton("⇄", T.s(R.string.change_key_mode), size = 34.dp) {
-                val modes = SwitchMode.entries
-                host.midi.update(m, m.copy(mode = modes[(modes.indexOf(m.mode) + 1) % modes.size]))
-            }
+            SmallButton("⇄", T.s(if (k.holdKey) R.string.hold_behavior else R.string.change_key_mode), size = 34.dp) { nextKeyMode(host, m, k.holdKey) }
         }
         SmallButton("✕", T.s(R.string.delete_assignment), size = 34.dp) { if (confirm) host.midi.remove(m) else confirm = true }
     }
@@ -150,7 +158,7 @@ private fun MappingRow(host: PlayerHost, m: MidiMapping) {
 
 /** Nuova assegnazione: azione → bersaglio → "premi il tasto" (MIDI learn). */
 @Composable
-private fun LearnDialog(host: PlayerHost, onDismiss: () -> Unit) {
+internal fun LearnDialog(host: PlayerHost, onDismiss: () -> Unit) {
     val midi = host.midi
     var action by remember { mutableStateOf<MidiActionKind?>(null) }
     var target by remember { mutableIntStateOf(-1) }

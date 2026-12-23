@@ -170,6 +170,8 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     override var bufferBursts by mutableIntStateOf(2)
     override var minLatency by mutableStateOf(false)
     override var sampleRatePref by mutableStateOf(0)
+    /** Il motore si accende da solo all'apertura dell'app (§7z56). */
+    override var autoStart by mutableStateOf(false)
     override var usbDriverAll by mutableStateOf(true)
     override var usbDriverStatus by mutableStateOf<String?>(null)
     /** Buffer d'uscita automatico: parte basso e sale da solo con gli xrun (l'app ricorda il valore per scheda). */
@@ -778,8 +780,9 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         AppLog.interruptedOp?.let {
             message = "L'ultima volta l'app si è chiusa durante: $it. In caso di problemi inviaci il rapporto (pagina Audio)."
         }
-        applySystemBars(skin.dark)
+        applySystemBars(skin.dark, resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
         setContent { NamApp(this) }
+        autoStartEngine(fresh = savedInstanceState == null)
     }
 
     override fun onStart() {
@@ -1780,6 +1783,27 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         scheduleRestart()
     }
 
+    override fun selectAutoStart(on: Boolean) {
+        autoStart = on
+        prefs.edit().putBoolean("auto_start", on).apply()
+    }
+
+    /**
+     * Accensione da sola (§7z56): solo ad app appena aperta e col permesso già dato, dopo un attimo perché le schede USB si
+     * presentino. Non dopo un'esecuzione finita male, e non dal microfono alla cassa del telefono (fischierebbe).
+     */
+    private fun autoStartEngine(fresh: Boolean) {
+        autoStart = prefs.getBoolean("auto_start", false)
+        if (!autoStart || !fresh || running || !hasMicPermission || AppLog.interruptedOp != null) return
+        lifecycleScope.launch {
+            delay(900)
+            val speaker = !outputDev.isUsb && (outputDev.id == 0 || outputDev.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            val microphone = !inputDev.isUsb && inputDev.id != AudioDevices.NONE_ID
+            if (speaker && microphone) AppLog.log("Accensione da sola: niente, solo microfono e cassa del telefono")
+            else if (foreground && !running && !busy) startEngine()
+        }
+    }
+
     override fun selectMinLatency(on: Boolean) {
         if (on == minLatency) return
         minLatency = on
@@ -1866,10 +1890,16 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     }
 
     /** Barre di sistema trasparenti con icone chiare/scure in base alla skin. */
-    override fun applySystemBars(night: Boolean) {
+    override fun applySystemBars(night: Boolean, hidden: Boolean) {
         val style = if (night) SystemBarStyle.dark(Color.TRANSPARENT)
         else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        // in orizzontale le barre di Android spariscono e tornano per un attimo con uno strappo dal bordo (§7z56)
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            val bars = androidx.core.view.WindowInsetsCompat.Type.systemBars()
+            if (hidden) hide(bars) else show(bars)
+        }
     }
 
     // ---------------------------------------- azioni ----------------------------------------

@@ -35,8 +35,9 @@ private fun shadowPaint(fill: Color) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 @Composable
 fun Modifier.neuRaised(radius: Dp, small: Boolean = false, fill: Color = LocalNeu.current.surface): Modifier {
     val t = LocalNeu.current
-    val off = if (small) 3.dp else 5.dp
-    val blur = if (small) 7.dp else 12.dp
+    val phone = LocalWide.current?.phone == true // telefono in orizzontale: tutto più vicino, ombre più corte
+    val off = if (small) (if (phone) 2.dp else 3.dp) else (if (phone) 3.dp else 5.dp)
+    val blur = if (small) (if (phone) 5.dp else 7.dp) else (if (phone) 8.dp else 12.dp)
     return this.drawWithCache {
         val offPx = off.toPx()
         val blurPx = blur.toPx() * BLUR_SCALE

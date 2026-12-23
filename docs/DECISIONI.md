@@ -3384,3 +3384,65 @@ provato sul telefono.
 
 **Da provare sul telefono.** Le 16 pagine accese e spente, in verticale e orizzontale; EQ parametrico e Delay con le etichette
 lunghe; un effetto doppio con «Copia su…»; il Chorus aperto dalla Live.
+
+## 7z56. Interfaccia orizzontale rifatta sui disegni di telefono e tablet — FATTO (23/12), da provare sul telefono
+
+**Richiesta.** «Parte dal minimo, sale da sola è una descrizione da togliere da qualsiasi app. Per il resto scrivi il codice di tutto
+e importalo nelle due repo.» I disegni sono le due tele aperte prima: telefono 780×360 e tablet 1280×800 (con la variante 960×600).
+
+**Frase tolta.** «Parte dal minimo, sale da sola» non c'è più da nessuna parte: Android (privata e pubblica) e macOS. Non rimetterla,
+nemmeno dietro la «i».
+
+**Verticale.** Resta com'era. Cambia solo il codice sotto: i pezzi che servono anche in orizzontale sono usciti dalle pagine.
+
+**Orizzontale.** Interfaccia a parte, i file `ui/Wide*.kt`:
+
+| Schermo | Disegno | Quando |
+|---|---|---|
+| Telefono | 780×360 | tutti gli altri casi |
+| Tablet piccolo | 960×600 | altezza da 480 dp in su |
+| Tablet | 1280×800 | se il disegno grande entra almeno all'84 % |
+
+Il disegno scelto si ingrandisce in proporzione allo schermo vero (`WideFit`, `LocalDensity`), quindi nel codice ci sono le misure dei
+disegni. Le barre di Android spariscono e tornano con uno strappo dal bordo; con due app affiancate restano.
+
+**Cornice.** Barra laterale con le voci (Setup o Live) e targa di metallo in alto: accensione, accordatore, preset, modalità, CPU. La
+targa cambia con la pagina: in Studio porta la sessione, nell'accordatore e nella loop station i loro comandi.
+
+**Setup.** La Board è una fila sola che scorre di lato, con l'uscita ferma a destra. Tocco sul pedale = controlli, sulla cupola =
+acceso o spento, tenuto premuto = si sposta. Telefono: i controlli prendono il posto della Board e la catena si stringe in alto.
+Tablet: i controlli stanno sempre sotto. L'ordine della catena va da sinistra a destra e con lo split i due rami corrono uno sopra
+l'altro. Preset: tutto lo schermo sul telefono, il corpo della pagina sul tablet. Amp: i due NAM affiancati (tablet) o a schede
+(telefono); la Libreria resta aperta mentre si provano i file.
+
+**Studio.** Con un brano: onda, loop, trasporto e i pannelli Tempo, Tonalità e Loop. Con una sessione: le tracce coi comandi di fianco
+alle onde. Le immagini mute della base da YouTube stanno di fianco all'onda, «Video» le nasconde.
+
+**Live.** Rig, Scene, Performance e Loop station. Sul telefono Editor e MIDI learn stanno nel ⋯ della targa.
+
+**Accordatore.** Cromatico come in verticale. Telefono: la nota a sinistra e la scala in cent a destra, coi comandi (La4, Scala o
+Strobo, muto) nella targa. Tablet: nota e scala a sinistra, comandi a destra. La diagnosi si apre toccando il titolo (telefono) o la
+sua riga (tablet).
+
+**Impostazioni.** Telefono e tablet piccolo: elenco delle sezioni a sinistra e una alla volta a destra. Tablet: tutte insieme su tre
+colonne.
+
+**Quello che nei disegni non c'era** è rimasto raggiungibile: video, metronomo, volume della base, compensazione del ritardo, chiudi
+base e loop della sessione stanno nel ⋯ di Studio e si aprono in un riquadro a destra; le spiegazioni lunghe stanno dietro la «i».
+
+**Differenze dai disegni.** Il buffer resta Auto e 1–4 burst: i valori 32–512 del disegno sono quelli del Mac, Android non li ha.
+
+**Nuovo: «Accendi l'audio all'apertura dell'app»** (Impostazioni, c'è nei disegni). Spento di serie, entra nel backup (`auto_start`).
+Parte 0,9 s dopo l'apertura, solo col permesso del microfono già dato e non dopo un'esecuzione finita male. Non parte se
+ingresso e uscita sono microfono e cassa del telefono: fischierebbe.
+
+**Codice.** `WideKit` misure e mattoni, `WideFrame` cornice e targa, `WideApp` quale pagina si vede; poi `WideBoard`, `WideFx`,
+`WideChain`, `WideAmp`, `WideStudio`, `WideSettings`, `WideLive`, `WidePerform`, `WideLoop`, `WideTuner`. `LocalWide` è null in
+verticale: i componenti comuni (`Neu*`) prendono da lì le misure. Tolto il parametro `landscape` dalle pagine. Testi nuovi:
+35, in italiano e inglese.
+
+**Verifiche.** Solo sintassi, `check_strings.py` e `check_params.py`. La compilazione la fa GitHub. Nessun APK né AAB. Stesse pagine
+nella copia privata (`develop`). Mai provato su un telefono o un tablet.
+
+**Da provare.** Rotazione con l'audio acceso; le pagine sul telefono e sul tablet nelle due skin; trascinare pedali e scene; Studio con
+una sessione di più tracce; la Performance coi tasti tenuti premuti; le finestre di dialogo (le barre di Android tornano un attimo).

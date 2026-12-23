@@ -17,11 +17,11 @@ import org.nama2.android.rig.PnamInfo
 import kotlin.math.roundToInt
 
 /** Dimensione delle manopole in funzione di quante sono: tutte devono stare sullo schermo insieme. */
-fun pnamKnobSize(count: Int, landscape: Boolean): Dp = when {
-    count <= 3 -> if (landscape) 96.dp else 104.dp
-    count <= 6 -> if (landscape) 84.dp else 88.dp
-    count <= 9 -> if (landscape) 72.dp else 76.dp
-    else -> if (landscape) 64.dp else 68.dp
+fun pnamKnobSize(count: Int): Dp = when {
+    count <= 3 -> 104.dp
+    count <= 6 -> 88.dp
+    count <= 9 -> 76.dp
+    else -> 68.dp
 }
 
 /**
@@ -31,10 +31,10 @@ fun pnamKnobSize(count: Int, landscape: Boolean): Dp = when {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PnamControls(host: PlayerHost, info: PnamInfo, instance: Int, enabled: Boolean, landscape: Boolean, modifier: Modifier = Modifier) {
+fun PnamControls(host: PlayerHost, info: PnamInfo, instance: Int, enabled: Boolean, modifier: Modifier = Modifier) {
     val knobs = info.controls.withIndex().filter { !it.value.isSwitch }
     val switches = info.controls.withIndex().filter { it.value.isSwitch }
-    val size = pnamKnobSize(knobs.size, landscape)
+    val size = pnamKnobSize(knobs.size) * (if (LocalWide.current?.phone == true) 0.85f else 1f)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (knobs.isNotEmpty()) {
             FlowRow(

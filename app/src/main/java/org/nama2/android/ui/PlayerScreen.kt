@@ -12,15 +12,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -31,7 +28,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +52,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -66,7 +63,6 @@ import org.nama2.android.playalong.PREROLL_BAR
 import org.nama2.android.playalong.PlayerController
 import org.nama2.android.playalong.PlayerLoop
 import org.nama2.android.rec.RecordingController
-import org.nama2.android.playalong.SongPrefs
 import org.nama2.android.playalong.SpeedTrainer
 import org.nama2.android.playalong.formatTime
 import kotlinx.coroutines.delay
@@ -175,6 +171,10 @@ internal fun WaveformView(
     val density = LocalDensity.current
     val label = remember { android.graphics.Paint().apply { isAntiAlias = true } }
     val flag = remember { android.graphics.Paint().apply { isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER; isFakeBoldText = true } }
+    // in orizzontale il fondo sta solo dietro l'onda (il righello sotto) e le scritte sono più grandi (§7z56)
+    val wide = LocalWide.current
+    val barText = wide?.of(13f, 15f) ?: 9f
+    val timeText = wide?.of(13f, 15f) ?: 10f
 
     // in scorrimento libero, quando il brano suona e la testina esce a destra la vista gira pagina (senza questo la
     // testina scomparirebbe); se invece sei tu a scorrere altrove non ti riporta indietro
@@ -193,8 +193,7 @@ internal fun WaveformView(
         modifier
             .fillMaxWidth()
             .height(height)
-            .background(t.bg, RoundedCornerShape(18.dp))
-            .neuSunken(18.dp)
+            .then(if (wide != null) Modifier else Modifier.background(t.bg, RoundedCornerShape(18.dp)).neuSunken(18.dp))
             .semantics { contentDescription = T.s(R.string.waveform_tap_seek_drag_b) }
             .pinchZoomAt { z, fx ->
                 val (a, b) = winRef
@@ -256,14 +255,16 @@ internal fun WaveformView(
                 )
             },
     ) {
-        Canvas(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 6.dp)) {
+        Canvas(if (wide != null) Modifier.fillMaxSize() else Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 6.dp)) {
             val w = size.width
             val h = size.height
-            val ruler = 16.dp.toPx()
+            val ruler = (if (wide != null) 20.dp else 16.dp).toPx()
             val wh = h - ruler // altezza della forma d'onda; sotto, il righello dei tempi
             val mid = wh / 2f
             val span = w1 - w0
             fun x(time: Double) = ((time - w0) / span * w).toFloat()
+            if (wh <= 0f) return@Canvas
+            if (wide != null) drawRoundRect(t.track, Offset.Zero, Size(w, wh), CornerRadius(10.dp.toPx()))
 
             // zona del loop
             val a = pc.loopA
@@ -271,7 +272,7 @@ internal fun WaveformView(
             if (a != null && b != null) {
                 val xa = x(min(a, b)).coerceIn(0f, w)
                 val xb = x(max(a, b)).coerceIn(0f, w)
-                drawRect(if (pc.loopOn) t.primarySoft else t.ink.copy(alpha = 0.08f), Offset(xa, 0f), Size(xb - xa, h))
+                drawRect(if (pc.loopOn) t.primarySoft else t.ink.copy(alpha = 0.08f), Offset(xa, 0f), Size(xb - xa, if (wide != null) wh else h))
             }
             // battute e battiti (dietro all'onda): i battiti quando c'è posto, le battute sempre (una ogni 1, 2, 4… battute)
             val g = pc.grid
@@ -279,9 +280,9 @@ internal fun WaveformView(
                 val pxBeat = (g.period / span * w).toFloat()
                 val beats = pxBeat >= 7.dp.toPx()
                 val every = barLineStep(g.period * g.meter, span, w, 22.dp.toPx())
-                val labels = (every * g.period * g.meter / span * w).toFloat() >= 26.dp.toPx()
-                label.textSize = 9.sp.toPx()
-                label.color = t.ink.copy(alpha = 0.5f).toArgb()
+                val labels = (every * g.period * g.meter / span * w).toFloat() >= (barText * 2.9f).dp.toPx()
+                label.textSize = barText.sp.toPx()
+                label.color = t.ink.copy(alpha = if (wide != null) 0.75f else 0.5f).toArgb()
                 val i0 = g.nearest(w0) - 1
                 val i1 = g.nearest(w1) + 1
                 if (i1 - i0 < 20000) for (i in i0..i1) {
@@ -295,7 +296,7 @@ internal fun WaveformView(
                         if (bar) 1.dp.toPx() else 0.75.dp.toPx(),
                     )
                     if (bar && labels && Math.floorMod(g.bar(i) - 1, every) == 0) {
-                        drawContext.canvas.nativeCanvas.drawText(g.bar(i).toString(), xb + 3.dp.toPx(), 10.sp.toPx(), label)
+                        drawContext.canvas.nativeCanvas.drawText(g.bar(i).toString(), xb + 3.dp.toPx(), (barText * 1.1f).sp.toPx(), label)
                     }
                 }
             }
@@ -330,9 +331,9 @@ internal fun WaveformView(
                 px += step
             }
             // righello dei tempi
-            val st = rulerStep(span, w, 64.dp.toPx())
-            label.textSize = 10.sp.toPx()
-            label.color = t.ink.copy(alpha = 0.65f).toArgb()
+            val st = rulerStep(span, w, (timeText * 6.4f).dp.toPx())
+            label.textSize = timeText.sp.toPx()
+            label.color = t.ink.copy(alpha = if (wide != null) 0.8f else 0.65f).toArgb()
             var tick = kotlin.math.ceil(w0 / st) * st
             while (tick <= w1) {
                 val xt = x(tick)
@@ -345,7 +346,7 @@ internal fun WaveformView(
                 if (tm == null) continue
                 val xm = x(tm)
                 if (xm < -20f || xm > w + 20f) continue
-                drawLoopMarker(xm, wh, sel == 1, name, dragging == sel, t.primary, t.bg, flag)
+                drawLoopMarker(xm, wh, sel == 1, name, dragging == sel, t.primary, t.bg, flag, if (wide != null) 1.3f else 1f)
             }
             // testina, con una maniglia in basso
             if (played in 0f..w) {
@@ -384,19 +385,19 @@ internal fun WaveformView(
 // Studio sul brano: schede Tempo, Tonalità, Loop (DECISIONI §7z37). Ogni scheda mostra il suo valore e apre i suoi comandi.
 // ------------------------------------------------------------------------------------------------------------------
 
-private fun semitonesText(st: Int) = if (st == 0) "0 st" else "%+d st".format(st).replace('-', '\u2212')
-private fun centsShiftText(ct: Int) = if (ct == 0) "0 ct" else "%+d ct".format(ct).replace('-', '\u2212')
-private fun centsDecimalText(c: Double) = "%+.0f ct".format(c).replace('-', '\u2212')
-private fun backingDbText(db: Float) = "%+.1f dB".format(db).replace('-', '\u2212')
-private fun speedPctText(speed: Float): String {
+internal fun semitonesText(st: Int) = if (st == 0) "0 st" else "%+d st".format(st).replace('-', '\u2212')
+internal fun centsShiftText(ct: Int) = if (ct == 0) "0 ct" else "%+d ct".format(ct).replace('-', '\u2212')
+internal fun centsDecimalText(c: Double) = "%+.0f ct".format(c).replace('-', '\u2212')
+internal fun backingDbText(db: Float) = "%+.1f dB".format(db).replace('-', '\u2212')
+internal fun speedPctText(speed: Float): String {
     val p = speed * 100f
     return if (abs(p - p.roundToInt()) < 0.05f) "${p.roundToInt()} %" else "%.1f %%".format(p)
 }
-private fun factorText(speed: Float) = "%.2f\u00d7".format(speed)
-private fun bpmText(v: Double) = "${v.roundToInt()} BPM"
+internal fun factorText(speed: Float) = "%.2f\u00d7".format(speed)
+internal fun bpmText(v: Double) = "${v.roundToInt()} BPM"
 
 /** Nome per esteso della tonalità nella lingua dell'app: «La minore», «E♭ major». */
-private fun keyLongName(tonic: Int, minor: Boolean): String {
+internal fun keyLongName(tonic: Int, minor: Boolean): String {
     val names = T.s(if (minor) R.string.note_names_minor else R.string.note_names_major).split(',')
     val n = names.getOrNull(MusicKeys.pc(tonic, 0)) ?: MusicKeys.symbol(tonic, false)
     return T.s(if (minor) R.string.key_minor else R.string.key_major, n.trim())
@@ -488,30 +489,33 @@ private fun PracticeTab(value: String, label: String, selected: Boolean, onClick
     }
 }
 
-/** Pulsante −/+ che ripete tenendolo premuto (dopo 0,45 s, ogni 90 ms). */
+/** Pressione che ripete [onStep] finché dura (dopo 0,45 s, ogni 90 ms); per TalkBack è un pulsante con [description]. */
 @Composable
-private fun RepeatButton(text: String, onStep: () -> Unit, description: String, enabled: Boolean, modifier: Modifier = Modifier) {
+internal fun Modifier.repeatPress(enabled: Boolean, description: String, onStep: () -> Unit): Modifier {
     val step by rememberUpdatedState(onStep)
     val scope = rememberCoroutineScope()
+    return semantics {
+        contentDescription = description
+        role = Role.Button
+        if (enabled) onClick { step(); true } else disabled()
+    }.pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        detectTapGestures(onPress = {
+            step()
+            val job = scope.launch { delay(450); while (isActive) { step(); delay(90) } }
+            tryAwaitRelease()
+            job.cancel()
+        })
+    }
+}
+
+/** Pulsante −/+ che ripete tenendolo premuto. */
+@Composable
+private fun RepeatButton(text: String, onStep: () -> Unit, description: String, enabled: Boolean, modifier: Modifier = Modifier) {
+    val h = LocalWide.current?.of(46.dp, 54.dp, 48.dp) ?: 56.dp
     Box(
-        modifier
-            .alpha(if (enabled) 1f else 0.45f)
-            .height(56.dp)
-            .neuSurface(28.dp, small = true, pad = true, border = true)
-            .semantics {
-                contentDescription = description
-                role = Role.Button
-                if (enabled) onClick { step(); true }
-            }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectTapGestures(onPress = {
-                    step()
-                    val job = scope.launch { delay(450); while (isActive) { step(); delay(90) } }
-                    tryAwaitRelease()
-                    job.cancel()
-                })
-            },
+        modifier.alpha(if (enabled) 1f else 0.45f).height(h).neuSurface(h / 2, small = true, pad = true, border = true)
+            .repeatPress(enabled, description, onStep),
         contentAlignment = Alignment.Center,
     ) { NeuText(text, size = 22, weight = FontWeight.Bold, maxLines = 1) }
 }
@@ -621,10 +625,10 @@ private fun KeyTab(pc: PlayerController) {
     }
 }
 
-private val Prerolls = listOf(0, 1, 2, 4, PREROLL_BAR)
+internal val Prerolls = listOf(0, 1, 2, 4, PREROLL_BAR)
 
 @Composable
-private fun LoopTab(lc: LoopControl, rc: RecordingController?, trainer: PlayerController?, editable: Boolean) {
+internal fun LoopTab(lc: LoopControl, rc: RecordingController?, trainer: PlayerController?, editable: Boolean) {
     val has = lc.hasContent && editable
     val a = lc.loopA
     val b = lc.loopB
@@ -746,7 +750,7 @@ private fun TrainerSection(pc: PlayerController) {
 }
 
 @Composable
-private fun BackingVolumeRow(pc: PlayerController) {
+internal fun BackingVolumeRow(pc: PlayerController) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         NeuLabel(T.s(R.string.backing_volume))
         NeuSlider(

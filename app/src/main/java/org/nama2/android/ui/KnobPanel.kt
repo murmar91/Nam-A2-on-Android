@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import org.nama2.android.SliderSpec
 import org.nama2.android.rig.Blocks
@@ -36,7 +38,7 @@ val LocalPedalEnamel = staticCompositionLocalOf<(Int) -> String> { { Blocks.def(
 class PanelColors(val top: Color, val mid: Color, val bottom: Color, val ink: Color)
 
 /** Miscela sui valori sRGB, come nel disegno (il lerp di Compose passa da Oklab e scurisce di più). */
-private fun mix(a: Color, b: Color, t: Float) = Color(
+internal fun mix(a: Color, b: Color, t: Float) = Color(
     red = a.red + (b.red - a.red) * t, green = a.green + (b.green - a.green) * t, blue = a.blue + (b.blue - a.blue) * t,
 )
 
@@ -110,14 +112,32 @@ fun knobRows(count: Int): List<Int> {
     return List(lines) { i -> count / lines + if (i < count % lines) 1 else 0 }
 }
 
-/** Dimensione di una manopola in base alle righe del pannello e all'orientamento. */
-fun knobSize(rows: List<Int>, landscape: Boolean): Dp {
+/** Spazio delle manopole nel riquadro dell'interfaccia orizzontale (§7z56); null in verticale. */
+val LocalKnobArea = compositionLocalOf<DpSize?> { null }
+
+/** Quante manopole per riga in orizzontale: fino a 5, righe il più pari possibile (9 = 5+4). */
+fun wideKnobRows(count: Int): List<Int> {
+    if (count <= 0) return emptyList()
+    val lines = (count + 4) / 5
+    return List(lines) { i -> count / lines + if (i < count % lines) 1 else 0 }
+}
+
+/** In orizzontale le manopole sono grandi quanto permette il riquadro, fra una misura minima (poi si scorre) e una massima. */
+fun wideKnobSize(d: WideDims, rows: List<Int>, area: DpSize): Dp {
+    val texts = (d.knobValueLine + d.knobLabelLine).dp + d.of(8.dp, 18.dp, 6.dp)
+    val high = area.height / rows.size.coerceAtLeast(1) - texts
+    val wide = area.width / (rows.maxOrNull() ?: 1).coerceAtLeast(1) - d.of(8.dp, 16.dp, 14.dp)
+    return minOf(high, wide).coerceIn(d.of(54.dp, 72.dp, 60.dp), d.of(100.dp, 140.dp, 112.dp))
+}
+
+/** Dimensione di una manopola in base alle righe del pannello. */
+fun knobSize(rows: List<Int>): Dp {
     val widest = rows.maxOrNull() ?: 1
     return when {
         widest >= 4 -> 72.dp
         rows.size > 1 -> 80.dp
-        widest == 3 -> if (landscape) 92.dp else 96.dp
-        else -> if (landscape) 96.dp else 104.dp
+        widest == 3 -> 96.dp
+        else -> 104.dp
     }
 }
 
@@ -167,21 +187,27 @@ class KnobSet(private val host: PlayerHost) {
 }
 
 /**
- * Manopole su righe fisse, in colonne uguali. [rows] dice quante per riga (di norma [knobRows]); con [spread] ogni riga si
- * divide in tante colonne quante ne ha (le terne dell'EQ parametrico sotto una riga da quattro).
+ * Manopole su righe fisse, in colonne uguali. [rows] dice quante per riga (di norma [knobRows], in orizzontale
+ * [wideKnobRows]); con [spread] ogni riga si divide in tante colonne quante ne ha (le terne dell'EQ parametrico sotto una riga
+ * da quattro). In orizzontale le righe si dividono l'altezza del riquadro ([LocalKnobArea]).
  */
 @Composable
 fun KnobGrid(
     host: PlayerHost,
-    landscape: Boolean,
     modifier: Modifier = Modifier,
-    rows: (Int) -> List<Int> = ::knobRows,
+    rows: ((Int) -> List<Int>)? = null,
     spread: Boolean = false,
     fill: KnobSet.() -> Unit,
 ) {
     val items = KnobSet(host).apply(fill).items
-    val plan = rows(items.size)
-    val size = knobSize(plan, landscape)
+    val area = LocalKnobArea.current
+    val dims = LocalWide.current
+    val plan = when {
+        rows != null -> rows(items.size)
+        area != null -> wideKnobRows(items.size)
+        else -> knobRows(items.size)
+    }
+    val size = if (area != null && dims != null) wideKnobSize(dims, plan, area) else knobSize(plan)
     Layout(
         content = { items.forEach { k -> key(k.id) { k.content(size) } } },
         modifier = modifier.fillMaxWidth(),
@@ -200,12 +226,14 @@ fun KnobGrid(
             placed
         }
         val heights = lines.map { l -> l.maxOfOrNull { it.first.height } ?: 0 }
-        val total = heights.sum() + between * max(0, lines.size - 1)
+        val room = area?.height?.roundToPx() ?: 0
+        val share = if (room >= heights.sum()) (room - heights.sum()) / (lines.size + 1) else -1
+        val total = if (share >= 0) room else heights.sum() + between * max(0, lines.size - 1)
         layout(width, total.coerceIn(constraints.minHeight, constraints.maxHeight)) {
-            var y = 0
+            var y = max(0, share)
             lines.forEachIndexed { r, l ->
                 l.forEach { (p, s) -> p.placeRelative(s.x + (s.w - p.width) / 2, y) }
-                y += heights[r] + between
+                y += heights[r] + if (share >= 0) share else between
             }
         }
     }

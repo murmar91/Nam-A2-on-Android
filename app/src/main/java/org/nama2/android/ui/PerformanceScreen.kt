@@ -67,7 +67,6 @@ import org.nama2.android.rig.PresetKind
 import org.nama2.android.rig.SceneSet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -83,19 +82,19 @@ import kotlin.math.roundToInt
  * impostazioni ferme fino all'uscita da «Modifica» (5/12).
  */
 @Composable
-fun PerformanceScreen(host: PlayerHost, landscape: Boolean, modifier: Modifier = Modifier) {
+fun PerformanceScreen(host: PlayerHost, modifier: Modifier = Modifier) {
     host.perfVersion // ricompone a ogni modifica della configurazione
     val scan = host.midi.pedalScan
     when {
         scan != null -> PedalScanPanel(host, scan, modifier)
         !host.perf.configured -> PerfIntro(host, modifier)
-        else -> PerfBoard(host, landscape, modifier)
+        else -> PerfBoard(host, modifier)
     }
 }
 
 /** Prima volta: che cos'è e il pulsante per configurare la pedaliera. */
 @Composable
-private fun PerfIntro(host: PlayerHost, modifier: Modifier) {
+internal fun PerfIntro(host: PlayerHost, modifier: Modifier) {
     val t = LocalNeu.current
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 6.dp),
@@ -110,7 +109,7 @@ private fun PerfIntro(host: PlayerHost, modifier: Modifier) {
 
 /** Configurazione: si premono i tasti uno alla volta; l'elenco cresce a ogni tasto nuovo. */
 @Composable
-private fun PedalScanPanel(host: PlayerHost, scan: PedalScan, modifier: Modifier) {
+internal fun PedalScanPanel(host: PlayerHost, scan: PedalScan, modifier: Modifier) {
     val t = LocalNeu.current
     val midi = host.midi
     midi.pedalScanVersion // ricompone a ogni messaggio della pedaliera
@@ -159,30 +158,44 @@ private fun PedalScanPanel(host: PlayerHost, scan: PedalScan, modifier: Modifier
     }
 }
 
+/** Cambio di modalità col piede: il nome della nuova, in grande per un attimo; null = niente da mostrare. */
+@Composable
+internal fun rememberModeFlash(host: PlayerHost): String? {
+    var flash by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(host.perfModeSwitches) {
+        if (host.perfModeSwitches > 0) {
+            flash = host.perf.modeName(host.perf.current)
+            delay(MODE_FLASH_MS)
+            flash = null
+        }
+    }
+    return flash
+}
+
+/** Nome della scena e del preset di adesso. */
+internal fun perfNow(host: PlayerHost): Pair<String, String> {
+    host.scenesVersion // scena cambiata dal piede o dallo schermo
+    val sc = host.scenes
+    return (sc.activeScene()?.let { sceneTitle(it, sc.active) } ?: "") to
+        (host.presets(PresetKind.GLOBAL).firstOrNull { it.id == host.activeGlobalId }?.name ?: "—")
+}
+
 /** La pedaliera configurata: riquadri dei tasti, modalità, barra dei 3 s; in «Modifica» le impostazioni. */
 @Composable
-private fun PerfBoard(host: PlayerHost, landscape: Boolean, modifier: Modifier) {
+private fun PerfBoard(host: PlayerHost, modifier: Modifier) {
     val perf = host.perf
     host.scenesVersion // scena attiva e nomi delle scene
     var edit by rememberSaveable { mutableStateOf(false) }
     var editingKey by remember { mutableIntStateOf(-1) }
     var naming by remember { mutableIntStateOf(-1) }
     var choosingExpression by remember { mutableStateOf(false) }
-    var flash by remember { mutableStateOf<String?>(null) }
-    // cambio di modalità col piede: il nome della nuova in grande per un attimo
-    LaunchedEffect(host.perfModeSwitches) {
-        if (host.perfModeSwitches > 0) {
-            flash = perf.modeName(perf.current)
-            delay(MODE_FLASH_MS)
-            flash = null
-        }
-    }
+    val flash = rememberModeFlash(host)
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PerfHeader(host, edit) { edit = it }
             ModeRow(host, edit) { i -> naming = i }
             HoldBar(host)
-            KeyGrid(host, landscape, edit) { editingKey = it }
+            KeyGrid(host, edit) { editingKey = it }
             if (edit) NeuText(
                 T.s(R.string.perf_touch_to_edit),
                 Modifier.fillMaxWidth().padding(horizontal = 6.dp), size = 12, alpha = 0.7f, textAlign = TextAlign.Center, maxLines = 3,
@@ -200,10 +213,7 @@ private fun PerfBoard(host: PlayerHost, landscape: Boolean, modifier: Modifier) 
 /** Scena e preset di adesso, e «Modifica». */
 @Composable
 private fun PerfHeader(host: PlayerHost, edit: Boolean, onEdit: (Boolean) -> Unit) {
-    host.scenesVersion // scena cambiata dal piede o dallo schermo
-    val sc = host.scenes
-    val scene = sc.activeScene()?.let { sceneTitle(it, sc.active) } ?: ""
-    val preset = host.presets(PresetKind.GLOBAL).firstOrNull { it.id == host.activeGlobalId }?.name ?: "—"
+    val (scene, preset) = perfNow(host)
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             NeuName(scene, size = 26)
@@ -236,15 +246,17 @@ private fun ModeRow(host: PlayerHost, edit: Boolean, onName: (Int) -> Unit) {
     }
 }
 
+/** Quanto manca mentre si tiene premuto un tasto: che cosa succede ([text]) e a che punto è ([progress], sotto 0 = non si vede). */
+internal class PerfHold(val text: String, val progress: Float)
+
 /**
- * Barra del tasto tenuto premuto: il tasto della modalità (fino al cambio) o un tasto con la molto lunga (dalla soglia della
- * lunga fino alla molto lunga; se il tasto ha anche la lunga dice che cosa fa se lo rilasci adesso). Se c'è un tasto della
- * modalità o una molto lunga, in qualunque modalità, la riga c'è sempre, invisibile finché non serve: tenendo un tasto o
- * cambiando modalità i riquadri non scendono (§7z26). La molto lunga si mostra solo dopo la soglia della lunga: un tocco non
- * fa lampeggiare niente.
+ * Il tasto tenuto premuto: il tasto della modalità (fino al cambio) o un tasto con la molto lunga (dalla soglia della lunga
+ * fino alla molto lunga; se il tasto ha anche la lunga dice che cosa fa se lo rilasci adesso). null = nessun tasto della
+ * modalità e nessuna molto lunga, in nessuna modalità: la barra non serve mai. La molto lunga si mostra solo dopo la soglia
+ * della lunga: un tocco non fa lampeggiare niente.
  */
 @Composable
-private fun HoldBar(host: PlayerHost) {
+internal fun rememberPerfHold(host: PlayerHost): PerfHold? {
     host.perfVersion
     val perf = host.perf
     val midi = host.midi
@@ -252,8 +264,7 @@ private fun HoldBar(host: PlayerHost) {
     val vlHold = midi.veryLongHold
     val modeKeyOn = perf.modeKey >= 0 && perf.modes.size > 1
     val anyVeryLong = perf.modes.any { m -> m.mappings.any { it.veryLong } }
-    if (modeStart == null && vlHold == null && !modeKeyOn && !anyVeryLong) return
-    val t = LocalNeu.current
+    if (modeStart == null && vlHold == null && !modeKeyOn && !anyVeryLong) return null
     val holdMs = midi.holdMs
     val vlKey = vlHold?.let { held -> perf.keys.indexOfFirst { it.trigger == held.first } } ?: -1
     val vlFun = if (vlKey >= 0) perf.functions(vlKey) else null
@@ -276,17 +287,37 @@ private fun HoldBar(host: PlayerHost) {
         modeStart != null -> T.s(R.string.perf_hold_for_mode_0, perf.modeName(if (perf.modes.isEmpty()) 0 else (perf.current + 1) % perf.modes.size))
         vl != null && vlLong != null -> T.s(R.string.perf_release_or_hold_0_1, perfActionLabel(host, vlLong), perfActionLabel(host, vl))
         vl != null -> T.s(R.string.perf_hold_for_mode_0, perfActionLabel(host, vl))
-        else -> T.s(R.string.perf_hold_for_mode_0, "") // invisibile: tiene solo l'altezza della riga
+        else -> T.s(R.string.perf_hold_for_mode_0, "") // non si vede: tiene solo l'altezza della riga
     }
+    return PerfHold(text, if (start != null) progress else -1f)
+}
+
+/**
+ * La barra del tasto tenuto premuto ([rememberPerfHold]). Se può servire la riga c'è sempre, invisibile finché non serve:
+ * tenendo un tasto o cambiando modalità i riquadri non scendono (§7z26).
+ */
+@Composable
+private fun HoldBar(host: PlayerHost) {
+    val hold = rememberPerfHold(host) ?: return
+    val t = LocalNeu.current
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp).shownIf(start != null && progress >= 0f),
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp).shownIf(hold.progress >= 0f),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        NeuText(text, size = 13, weight = FontWeight.SemiBold, color = t.primary, maxLines = 1)
+        NeuText(hold.text, size = 13, weight = FontWeight.SemiBold, color = t.primary, maxLines = 1)
         Box(Modifier.fillMaxWidth().height(10.dp).background(t.surfaceVar, RoundedCornerShape(5.dp))) {
-            Box(Modifier.fillMaxWidth(progress.coerceAtLeast(0f)).fillMaxHeight().background(t.primary, RoundedCornerShape(5.dp)))
+            Box(Modifier.fillMaxWidth(hold.progress.coerceAtLeast(0f)).fillMaxHeight().background(t.primary, RoundedCornerShape(5.dp)))
         }
     }
+}
+
+/** Tap tempo a tasto acceso: «Tap tempo · 120 BPM» e quale tasto lo batte; null = spento. */
+internal fun perfTap(host: PlayerHost): Pair<String, String>? {
+    val tk = host.midi.perfTapKey ?: return null
+    host.perfVersion
+    val i = host.perf.keys.indexOfFirst { it.trigger == tk }
+    val bpm = host.params.getOrNull(Param.DELAY_BPM)?.roundToInt() ?: 0
+    return T.s(R.string.perf_tap_title_0, if (bpm > 0) bpm.toString() else "—") to T.s(R.string.perf_tap_hint_0, if (i >= 0) PedalKey.letter(i) else tk.label())
 }
 
 /**
@@ -295,12 +326,9 @@ private fun HoldBar(host: PlayerHost) {
  */
 @Composable
 private fun TapBanner(host: PlayerHost, modifier: Modifier) {
-    val tk = host.midi.perfTapKey ?: return
-    host.perfVersion
+    val (title, hint) = perfTap(host) ?: return
     val t = LocalNeu.current
     val shape = RoundedCornerShape(16.dp)
-    val i = host.perf.keys.indexOfFirst { it.trigger == tk }
-    val bpm = host.params.getOrNull(Param.DELAY_BPM)?.roundToInt() ?: 0
     Row(
         modifier
             .fillMaxWidth()
@@ -312,158 +340,169 @@ private fun TapBanner(host: PlayerHost, modifier: Modifier) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            NeuCardTitle(T.s(R.string.perf_tap_title_0, if (bpm > 0) bpm.toString() else "—"), maxLines = 1)
-            NeuText(T.s(R.string.perf_tap_hint_0, if (i >= 0) PedalKey.letter(i) else tk.label()), size = 12, alpha = 0.8f, maxLines = 2)
+            NeuCardTitle(title, maxLines = 1)
+            NeuText(hint, size = 12, alpha = 0.8f, maxLines = 2)
         }
         NeuButton(T.s(R.string.perf_tap_exit), { host.midi.endTapMode() }, primary = true)
     }
 }
 
-/** I riquadri dei tasti, come sulla pedaliera: in verticale due per riga, in orizzontale fino a quattro. */
+/** I riquadri dei tasti, come sulla pedaliera: due per riga. */
 @Composable
-private fun KeyGrid(host: PlayerHost, landscape: Boolean, edit: Boolean, onEditKey: (Int) -> Unit) {
+private fun KeyGrid(host: PlayerHost, edit: Boolean, onEditKey: (Int) -> Unit) {
     host.perfVersion
     val n = host.perf.keys.size
-    val cols = if (landscape) min(n, if (n <= 4) 4 else (n + 1) / 2).coerceAtLeast(1) else if (n <= 1) 1 else 2
+    val cols = if (n <= 1) 1 else 2
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         (0 until n).chunked(cols).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { i ->
-                    KeyTile(host, i, edit, Modifier.weight(1f).aspectRatio(if (landscape) 1.3f else 1.05f)) { onEditKey(i) }
-                }
+                row.forEach { i -> KeyTile(host, i, edit, Modifier.weight(1f).aspectRatio(1.05f)) { onEditKey(i) } }
                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
-/**
- * Un tasto: lettera, breve in grande, lunga, molto lunga o «tenuto» sotto; acceso se la sua azione è attiva (pedale acceso,
- * scena in uso, accordatore aperto…), bordo quando il tasto è premuto. Tocco = la breve, tocco lungo = la lunga, tenuto =
- * «tenuto premuto»; su un tasto con la molto lunga conta quanto si tiene il dito, come col piede. Con il tap tempo a tasto il
- * riquadro del tasto batte il tempo e gli altri lo chiudono. In «Modifica» il tocco apre le impostazioni del tasto.
- */
+/** Quello che si legge su un tasto e com'è acceso. */
+internal class KeyFace(
+    val letter: String, val main: String, val empty: Boolean, val second: String?, val third: String?, val modeHint: String?,
+    val lit: Boolean, val pressed: Boolean, val dim: Boolean,
+)
+
 @Composable
-private fun KeyTile(host: PlayerHost, index: Int, edit: Boolean, modifier: Modifier, onEdit: () -> Unit) {
+internal fun keyFace(host: PlayerHost, index: Int): KeyFace? {
     host.perfVersion; host.scenesVersion // senza queste letture il riquadro resterebbe com'era (vedi PerformanceScreen)
-    val t = LocalNeu.current
     val perf = host.perf
     val midi = host.midi
-    val key = perf.keys.getOrNull(index) ?: return
+    val key = perf.keys.getOrNull(index) ?: return null
     val f = perf.functions(index)
     val own = f.own
-    val long = f.long
-    val veryLong = f.veryLong
     val main = own ?: f.short
     val tapping = midi.perfTapKey
     val isTapKey = tapping == key.trigger
-    val lit = isTapKey || isLit(host, main)
-    val pressed = key.trigger in midi.perfDown
-    val isModeKey = perf.modeKey == index && perf.modes.size > 1
+    return KeyFace(
+        letter = PedalKey.letter(index),
+        main = when {
+            isTapKey -> T.s(R.string.perf_tap_here)
+            main != null -> perfActionLabel(host, main)
+            else -> T.s(R.string.perf_none)
+        },
+        empty = main == null && !isTapKey,
+        second = when {
+            own != null && own.action.momentary -> T.s(R.string.perf_while_held)
+            f.long != null -> T.s(R.string.perf_long_0, perfActionLabel(host, f.long))
+            else -> null
+        },
+        third = f.veryLong?.let { T.s(R.string.perf_very_long_0, perfActionLabel(host, it)) },
+        modeHint = if (perf.modeKey == index && perf.modes.size > 1) T.s(R.string.perf_mode_key_hint_0, secs(perf.modeHoldMs)) else null,
+        lit = isTapKey || isLit(host, main),
+        pressed = key.trigger in midi.perfDown,
+        dim = tapping != null && !isTapKey,
+    )
+}
+
+/**
+ * I gesti di un tasto: tocco = la breve, tocco lungo = la lunga, tenuto = «tenuto premuto»; su un tasto con la molto lunga
+ * conta quanto si tiene il dito, come col piede. Con il tap tempo a tasto il riquadro del tasto batte il tempo e gli altri lo
+ * chiudono. In «Modifica» il tocco apre le impostazioni del tasto.
+ */
+internal fun Modifier.keyTouch(host: PlayerHost, index: Int, face: KeyFace, edit: Boolean, onEdit: () -> Unit): Modifier = this
+    .pointerInput(index, edit) {
+        // il gesto l'ha già fatto onPress (tap tempo a tasto, «tenuto premuto», tasto con la molto lunga)
+        var byPress = false
+        detectTapGestures(
+            onPress = {
+                byPress = false
+                if (edit) return@detectTapGestures
+                val trig = host.perf.keys.getOrNull(index)?.trigger ?: return@detectTapGestures
+                if (host.midi.perfTapKey != null) {
+                    byPress = true
+                    host.midi.touchTapMode(trig) // subito, alla pressione: il tempo lo dà il dito
+                    return@detectTapGestures
+                }
+                val fx = host.perf.functions(index)
+                val ownNow = fx.own
+                val vl = fx.veryLong
+                if (ownNow != null) {
+                    // «tenuto premuto» anche col dito: acceso finché si tiene il riquadro
+                    byPress = true
+                    host.midi.touchOwn(ownNow, true)
+                    tryAwaitRelease()
+                    host.midi.touchOwn(ownNow, false)
+                } else if (vl != null) {
+                    // breve, lunga e molto lunga secondo quanto si tiene il dito, con le soglie dei tasti
+                    byPress = true
+                    val startMs = SystemClock.uptimeMillis()
+                    val released = withTimeoutOrNull(MidiMapper.veryLongAt(host.midi.holdMs, host.perf.veryLongMs)) { tryAwaitRelease() }
+                    if (released == null) {
+                        host.midi.performTouch(vl)
+                        tryAwaitRelease()
+                    } else if (released) {
+                        val heldMs = SystemClock.uptimeMillis() - startMs
+                        (if (heldMs >= host.midi.holdMs) fx.long else fx.short)?.let { host.midi.performTouch(it) }
+                    }
+                }
+            },
+            onTap = {
+                when {
+                    edit -> onEdit()
+                    byPress || host.midi.perfTapKey != null || host.perf.functions(index).veryLong != null -> {}
+                    else -> host.perf.functions(index).short?.let { host.midi.performTouch(it) }
+                }
+            },
+            onLongPress = {
+                when {
+                    edit -> onEdit()
+                    byPress || host.midi.perfTapKey != null || host.perf.functions(index).veryLong != null -> {}
+                    else -> host.perf.functions(index).long?.let { host.midi.performTouch(it) }
+                }
+            },
+        )
+    }
+    .semantics {
+        contentDescription = T.s(R.string.perf_key_0, face.letter) + ": " + listOfNotNull(face.main, face.second, face.third).joinToString(", ")
+        stateDescription = if (face.lit) T.s(R.string.active) else ""
+        onClick {
+            when {
+                edit -> onEdit()
+                host.midi.perfTapKey != null -> host.perf.keys.getOrNull(index)?.let { host.midi.touchTapMode(it.trigger) }
+                else -> host.perf.functions(index).short?.let { host.midi.performTouch(it) }
+            }
+            true
+        }
+    }
+
+/** Un tasto: lettera, breve in grande, lunga, molto lunga o «tenuto» sotto; acceso se la sua azione è attiva, bordo se è premuto. */
+@Composable
+private fun KeyTile(host: PlayerHost, index: Int, edit: Boolean, modifier: Modifier, onEdit: () -> Unit) {
+    val t = LocalNeu.current
+    val f = keyFace(host, index) ?: return
     val shape = RoundedCornerShape(22.dp)
-    val mainText = when {
-        isTapKey -> T.s(R.string.perf_tap_here)
-        main != null -> perfActionLabel(host, main)
-        else -> T.s(R.string.perf_none)
-    }
-    val second = when {
-        own != null && own.action.momentary -> T.s(R.string.perf_while_held)
-        long != null -> T.s(R.string.perf_long_0, perfActionLabel(host, long))
-        else -> null
-    }
-    val third = veryLong?.let { T.s(R.string.perf_very_long_0, perfActionLabel(host, it)) }
-    // con tutte e due le righe piccole una riga ciascuna, se no il riquadro in orizzontale non basta
-    val smallLines = if (second != null && third != null) 1 else 2
+    // con tutte e due le righe piccole una riga ciascuna, se no il riquadro non basta
+    val smallLines = if (f.second != null && f.third != null) 1 else 2
     Box(
         modifier
-            .alpha(if (tapping != null && !isTapKey) 0.55f else 1f)
+            .alpha(if (f.dim) 0.55f else 1f)
             .then(
-                if (lit) Modifier.background(t.primary.copy(alpha = 0.22f), shape).border(2.dp, t.primary, shape)
+                if (f.lit) Modifier.background(t.primary.copy(alpha = 0.22f), shape).border(2.dp, t.primary, shape)
                 else Modifier.neuSurface(22.dp, pad = true, border = true)
             )
-            .then(if (pressed) Modifier.border(4.dp, t.ink, shape) else Modifier)
+            .then(if (f.pressed) Modifier.border(4.dp, t.ink, shape) else Modifier)
             .clip(shape)
-            .pointerInput(index, edit) {
-                // il gesto l'ha già fatto onPress (tap tempo a tasto, «tenuto premuto», tasto con la molto lunga)
-                var byPress = false
-                detectTapGestures(
-                    onPress = {
-                        byPress = false
-                        if (edit) return@detectTapGestures
-                        val trig = perf.keys.getOrNull(index)?.trigger ?: return@detectTapGestures
-                        if (midi.perfTapKey != null) {
-                            byPress = true
-                            midi.touchTapMode(trig) // subito, alla pressione: il tempo lo dà il dito
-                            return@detectTapGestures
-                        }
-                        val fx = perf.functions(index)
-                        val ownNow = fx.own
-                        val vl = fx.veryLong
-                        if (ownNow != null) {
-                            // «tenuto premuto» anche col dito: acceso finché si tiene il riquadro
-                            byPress = true
-                            midi.touchOwn(ownNow, true)
-                            tryAwaitRelease()
-                            midi.touchOwn(ownNow, false)
-                        } else if (vl != null) {
-                            // breve, lunga e molto lunga secondo quanto si tiene il dito, con le soglie dei tasti
-                            byPress = true
-                            val startMs = SystemClock.uptimeMillis()
-                            val released = withTimeoutOrNull(MidiMapper.veryLongAt(midi.holdMs, perf.veryLongMs)) { tryAwaitRelease() }
-                            if (released == null) {
-                                midi.performTouch(vl)
-                                tryAwaitRelease()
-                            } else if (released) {
-                                val heldMs = SystemClock.uptimeMillis() - startMs
-                                (if (heldMs >= midi.holdMs) fx.long else fx.short)?.let { midi.performTouch(it) }
-                            }
-                        }
-                    },
-                    onTap = {
-                        when {
-                            edit -> onEdit()
-                            byPress || midi.perfTapKey != null || perf.functions(index).veryLong != null -> {}
-                            else -> perf.functions(index).short?.let { midi.performTouch(it) }
-                        }
-                    },
-                    onLongPress = {
-                        when {
-                            edit -> onEdit()
-                            byPress || midi.perfTapKey != null || perf.functions(index).veryLong != null -> {}
-                            else -> perf.functions(index).long?.let { midi.performTouch(it) }
-                        }
-                    },
-                )
-            }
-            .semantics {
-                contentDescription = T.s(R.string.perf_key_0, PedalKey.letter(index)) + ": " + mainText +
-                    (second?.let { ", $it" } ?: "") + (third?.let { ", $it" } ?: "")
-                stateDescription = if (lit) T.s(R.string.active) else ""
-                onClick {
-                    when {
-                        edit -> onEdit()
-                        midi.perfTapKey != null -> midi.touchTapMode(key.trigger)
-                        else -> perf.functions(index).short?.let { midi.performTouch(it) }
-                    }
-                    true
-                }
-            }
+            .keyTouch(host, index, f, edit, onEdit)
             .padding(12.dp),
     ) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                NeuText(PedalKey.letter(index), size = 15, weight = FontWeight.Bold, alpha = 0.75f)
+                NeuText(f.letter, size = 15, weight = FontWeight.Bold, alpha = 0.75f)
                 Spacer(Modifier.weight(1f))
-                Led(lit, size = 12.dp)
+                Led(f.lit, size = 12.dp)
             }
-            NeuText(
-                mainText, size = 20, weight = FontWeight.Bold, maxLines = 2,
-                color = if (main == null && !isTapKey) t.ink.copy(alpha = 0.45f) else t.ink,
-            )
+            NeuText(f.main, size = 20, weight = FontWeight.Bold, maxLines = 2, color = if (f.empty) t.ink.copy(alpha = 0.45f) else t.ink)
             Column {
-                if (second != null) NeuText(second, size = 12, alpha = 0.75f, maxLines = smallLines)
-                if (third != null) NeuText(third, size = 12, alpha = 0.75f, maxLines = smallLines)
-                if (isModeKey) NeuText(T.s(R.string.perf_mode_key_hint_0, secs(perf.modeHoldMs)), size = 11, alpha = 0.6f, maxLines = 2)
+                if (f.second != null) NeuText(f.second, size = 12, alpha = 0.75f, maxLines = smallLines)
+                if (f.third != null) NeuText(f.third, size = 12, alpha = 0.75f, maxLines = smallLines)
+                if (f.modeHint != null) NeuText(f.modeHint, size = 11, alpha = 0.6f, maxLines = 2)
             }
         }
     }
@@ -519,7 +558,7 @@ private fun holdModeShort(h: HoldMode): String = when (h) {
 
 /** Il nome della modalità nuova, in grande, dopo il cambio col piede. */
 @Composable
-private fun ModeFlash(name: String, modifier: Modifier) {
+internal fun ModeFlash(name: String, modifier: Modifier) {
     val t = LocalNeu.current
     Box(
         modifier
@@ -537,7 +576,7 @@ private fun ModeFlash(name: String, modifier: Modifier) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PerfSettings(host: PlayerHost, onExpression: () -> Unit) {
+internal fun PerfSettings(host: PlayerHost, onExpression: () -> Unit) {
     host.perfVersion // il tasto o il tempo scelti si vedono subito (prima solo uscendo e rientrando in «Modifica»)
     val perf = host.perf
     var confirmForget by remember { mutableStateOf(false) }
@@ -612,7 +651,7 @@ private fun secs(ms: Long): String = if (ms % 1000L == 0L) (ms / 1000L).toString
  * l'azione. Sul tasto della modalità la riga della molto lunga dice che lì tenuto a lungo cambia modalità.
  */
 @Composable
-private fun KeyEditorDialog(host: PlayerHost, key: Int, onDismiss: () -> Unit) {
+internal fun KeyEditorDialog(host: PlayerHost, key: Int, onDismiss: () -> Unit) {
     host.perfVersion
     val perf = host.perf
     val k = perf.keys.getOrNull(key) ?: return
@@ -795,7 +834,7 @@ private fun ActionPickerDialog(host: PlayerHost, key: Int, gesture: PerfGesture,
 
 /** Nome ed eliminazione di una modalità. */
 @Composable
-private fun ModeDialog(host: PlayerHost, index: Int, onDismiss: () -> Unit) {
+internal fun ModeDialog(host: PlayerHost, index: Int, onDismiss: () -> Unit) {
     host.perfVersion
     val perf = host.perf
     var name by remember(index) { mutableStateOf(perf.modes.getOrNull(index)?.name ?: "") }
@@ -836,7 +875,7 @@ private fun ModeDialog(host: PlayerHost, index: Int, onDismiss: () -> Unit) {
 /** Manopola del pedale d'espressione (uguale in tutte le modalità). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExpressionDialog(host: PlayerHost, onDismiss: () -> Unit) {
+internal fun ExpressionDialog(host: PlayerHost, onDismiss: () -> Unit) {
     host.perfVersion
     val perf = host.perf
     val groups = remember { expressionGroups() }
