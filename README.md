@@ -29,7 +29,7 @@ Each model can have its own cab (IR): on the model's page tap **Load IR** and ch
 
 Long IRs can be shortened with the length selector, even while you play. Some files have a defect that sounds like a faint echo right after the attack: the app removes it automatically and shows "echo removed". Load the model first, then the IR; the IR is saved in the global presets.
 
-The app comes with the **mattfig pack**: 32 free NAM A2 profiles by [mattfig](https://www.mattfig.com) and 29 ready-made
+The app comes with the **mattfig pack**: 32 free NAM A2 profiles by [mattfig](https://www.mattfig.com) and 30 ready-made
 global presets, added to the Library at startup without touching yours (see [third-party notices](THIRD_PARTY_NOTICES.md)).
 
 ## The pedalboard

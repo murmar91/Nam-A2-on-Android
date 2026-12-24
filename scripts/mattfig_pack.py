@@ -40,7 +40,7 @@ BARE = dict(AMP1_ON=1, AMP1_IN_DB=0, AMP1_OUT_DB=0, AMP1_IR_ON=0, AMP2_ON=0, BOO
 
 DIGITAL, ANALOG, TAPE = 0, 1, 2
 QUARTER, DOTTED = 0, 1
-ROOM, HALL, PLATE, SPRING = 0, 1, 2, 3
+ROOM, HALL, PLATE, SPRING, SHIMMER = 0, 1, 2, 3, 4
 SINE, TRIANGLE = 0, 1
 
 
@@ -97,9 +97,9 @@ def preset(number, name, folder, profile, *blocks, order=STANDARD):
     PRESETS.append(dict(id=f"mattfig-{number:02d}", name=name, model=f"{folder}/{profile}{SUFFIX}", order=order, values=values))
 
 
-preset(1, "Pink Floyd · solo (HW 412)", "HW", "HW C50 MG 412", gate(-60),
+preset(1, "Pinky Fluid · solo (HW 412)", "HW", "HW C50 MG 412", gate(-60),
        delay(TAPE, .30, .34, .40, .25, note=QUARTER, bpm=100), reverb(HALL, .22, .6, .6))
-preset(2, "Pink Floyd · clean rhythm", "Sir Hedgie", "Sir Hedgie MG 212", gate(-66, 150), eq(-2, -4, 280, 5), dcomp(.30, 5),
+preset(2, "Pinky Fluid · clean rhythm", "Sir Hedgie", "Sir Hedgie MG 212", gate(-66, 150), eq(-2, -4, 280, 5), dcomp(.30, 5),
        chorus(.6, .45, .38), delay(TAPE, .28, .30, .50, .20, note=DOTTED, bpm=100), reverb(PLATE, .42, .6, .5, .35, 25),
        order=COMP_AFTER)
 preset(3, "JCM800 · classic rock", "RockMonster800", "RMonster MG 212", gate(-56),
@@ -109,14 +109,14 @@ preset(4, "JCM800 hot-rod · dirtier hard rock", "Stealth", "Stealth Ch2 MG 412-
        delay(TAPE, .14, .06, .55, ms=110), reverb(ROOM, .26, .4, .35))
 preset(5, "Wizard 800 · hard rock", "Wiz800", "Wiz800 MG 412.1", gate(-56),
        delay(TAPE, .15, .08, .55, ms=120), reverb(ROOM, .26, .4, .35))
-preset(6, "Edge · chime and dotted delay", "Royalish", "Royalish Ch2 1967 Low Gain 212", gate(-64, 120), eq(-5, -2, 250, 2.5),
+preset(6, "Edge of Pop · chime and dotted delay", "Royalish", "Royalish Ch2 1967 Low Gain 212", gate(-64, 120), eq(-5, -2, 250, 2.5),
        dcomp(.25, 1.5), delay(DIGITAL, .55, .32, .45, .45, note=DOTTED, bpm=120), reverb(HALL, .30, .6, .5, .4, 30),
        order=COMP_AFTER)
-preset(7, "Queen · May-style solo", "VXThirty", "VXThirty Nrm Nrm Pushed 212", gate(-58),
+preset(7, "Queentarist · solo", "VXThirty", "VXThirty Nrm Nrm Pushed 212", gate(-58),
        delay(ANALOG, .20, .30, .50, .10, ms=380), reverb(ROOM, .26, .45, .4))
-preset(8, "Santana · singing solo", "Dumbell", "Dumbell OD MG 212", gate(-60),
+preset(8, "San Tana · singing solo", "Dumbell", "Dumbell OD MG 212", gate(-60),
        delay(ANALOG, .22, .35, .40, .15, ms=450), reverb(HALL, .25, .6, .65))
-preset(9, "Mayer · transparent blues", "Sir Hedgie", "Sir Hedgie MG 212", gate(-64, 120),
+preset(9, "Clean Pop Blues", "Sir Hedgie", "Sir Hedgie MG 212", gate(-64, 120),
        delay(ANALOG, .18, .22, .45, ms=340), reverb(SPRING, .28), master(-5))
 preset(10, "Blues · tremolo and spring", "Imperial", "Imperial Ch2 MG 212", gate(-62), tremolo(SINE, 4.5, .35),
        reverb(SPRING, .30, .5, .55), master(-4.5))
@@ -130,7 +130,7 @@ preset(14, "'80s · hot-rod with phaser", "Healios", "H-Lios 80s Hot MG 212", ga
        reverb(PLATE, .24, .5, .45), master(-4.5))
 preset(15, "Wizard · solo (amp lead boost)", "Wiz", "Wiz LeadBst LG 412", gate(-56),
        delay(DIGITAL, .24, .36, .55, note=DOTTED, bpm=110), reverb(HALL, .20, .55, .55))
-preset(16, "Jubilee · rock solo (Slash style)", "2555X", "2555X Ch2 MG 412-2", gate(-56),
+preset(16, "Jubilee · rock solo", "2555X", "2555X Ch2 MG 412-2", gate(-56),
        delay(ANALOG, .20, .30, .45, .10, ms=380), reverb(HALL, .18))
 preset(17, "Butterslax · hi-gain solo", "Bslx", "Bslx Ch2 HG 412-2", gate(-52),
        delay(DIGITAL, .22, .34, .55, note=DOTTED, bpm=110), reverb(HALL, .18, .55, .55))
@@ -148,11 +148,15 @@ preset(25, "JJ100 · modern hi-gain", "V2 JJNR", "V2 JJ'NR BE MG 412", gate(-50,
        delay(DIGITAL, .16, .30, .55, note=DOTTED, bpm=120), reverb(HALL, .18))
 preset(26, "Orange OR120 · warm '70s crunch", "OR120", "OR120 Nrm LG 412", gate(-58), reverb(ROOM, .26, .45, .4))
 preset(27, "Bass · Orange OR120 rock", "OR120", "OR120 Bass LG 810", gate(-70, 100))
-preset(28, "Edge · pushed AC30 and delay", "Acey30", "Acey30 TB MG 212", gate(-60),
+preset(28, "Edge of Pop · pushed AC30 and delay", "Acey30", "Acey30 TB MG 212", gate(-60),
        delay(DIGITAL, .36, .32, .62, .30, note=DOTTED, bpm=120), reverb(HALL, .26, .6, .5, .4, 30))
-preset(29, "Pink Floyd · arpeggios and phaser (HW 212)", "HW", "HW DR Hot 212", gate(-66, 200), eq(treble=6), dcomp(.30, 5.5),
+preset(29, "Pinky Fluid · arpeggios and phaser (HW 212)", "HW", "HW DR Hot 212", gate(-66, 200), eq(treble=6), dcomp(.30, 5.5),
        phaser4(.18, .55, .1, .40), delay(TAPE, .30, .35, .45, .25, note=DOTTED, bpm=100), reverb(HALL, .34, .7, .6, .4, 30),
        order=COMP_AFTER)
+# pulitissimo: gate largo, EQ che toglie corpo, compressore leggero e riverbero shimmer (ottava) morbido
+preset(30, "Super Clean · shimmer", "Royalish", "Royalish Ch2 1967 Low Gain 212", gate(-68, 200), eq(-3, -3, 350, 2.5),
+       dcomp(.22, 2.5), reverb(SHIMMER, .36, .8, .72, .45, 30),
+       dict(REVERB_SHIMMER=.4, REVERB_SWELL_MS=300, REVERB_INTERVAL=0, REVERB_MOD=.3), order=COMP_AFTER)
 
 
 # ---------------------------------------------------------------------------- indice

@@ -1231,9 +1231,8 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     )
 
     /**
-     * Suoni di serie (modalità Easy): copia il modello A2 incluso e crea tre preset globali che lo usano. Una volta sola.
-     * Con l'app vuota (nessun preset, nessun modello) li carica subito; se c'è già qualcosa (aggiornamento, prove fatte)
-     * li aggiunge soltanto all'elenco, senza toccare il suono attuale. Chi li ha cancellati non li ritrova.
+     * Suono di partenza: copia il modello A2 incluso e, con l'app vuota (nessun preset, nessun modello), lo carica.
+     * Una volta sola, senza creare preset (§7z61).
      */
     private fun installFactorySounds() {
         if (prefs.getBoolean("factory_v2", false)) return
@@ -1246,12 +1245,8 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         try {
             dir.mkdirs()
             assets.open(FactorySounds.ASSET).use { src -> file.outputStream().use { dst -> src.copyTo(dst) } }
-            val list = FactorySounds.presets(Uri.fromFile(file).toString())
-            list.forEach { presetStore.save(it) }
-            presetsVersion++
             if (fresh) {
-                rig.apply(list[0], scenes) // parametri, modello e scene (si carica come ogni altro)
-                markActive(list[0])
+                rig.apply(FactorySounds.start(Uri.fromFile(file).toString()), scenes) // parametri, modello e scene
                 // app appena installata: nella catena solo i blocchi dell'impostazione di partenza (2/12); gli altri si
                 // rimettono dalla vista Setup della Board
                 hiddenBlocks = (0 until Block.COUNT).toSet() - org.nama2.android.rig.LiveSetup.DEFAULT_PRESENT
