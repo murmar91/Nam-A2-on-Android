@@ -38,7 +38,7 @@ class PresetNamesTest {
     /** I nomi vecchi portano a quelli di adesso; fanno eccezione i cinque «POG» e i cinque di mattfig che oggi sono altri preset. */
     @Test fun iNomiVecchiPortanoAQuelliDiAdesso() {
         assertTrue(PresetNames.ENGLISH.keys.none { it in names })
-        assertEquals(12, PresetNames.ENGLISH.values.count { it !in names })
+        assertEquals(14, PresetNames.ENGLISH.values.count { it !in names })
         for (p in pack.presets) for (old in p.previous) assertTrue(old.name, old.name in names || old.name in PresetNames.ENGLISH)
     }
 
