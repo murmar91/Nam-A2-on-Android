@@ -494,15 +494,12 @@ class RigLogicTest {
     }
 
     @Test fun suonoBaseAccendeSoloNam1() {
-        val base = org.nama2.android.rig.FactorySounds.presets("file:///a.nam")[0]
+        val base = org.nama2.android.rig.FactorySounds.start("file:///a.nam")
         val params = base.data["params"] as Map<*, *>
         val accesi = Blocks.all.filter { (params[it.onParam.toString()] as Double) > 0.5 }.map { it.id }
         assertEquals(listOf(Block.NAM1), accesi)
         assertEquals(Block.DEFAULT_ORDER, base.data["order"])
-        // NAM 2 spento anche negli altri suoni di serie: non ha un modello e non fa parte della catena di partenza
-        for (p in org.nama2.android.rig.FactorySounds.presets("file:///a.nam")) {
-            assertEquals(0.0, (p.data["params"] as Map<*, *>)[Param.AMP2_ON.toString()] as Double, 0.0)
-        }
+        assertEquals(0.0, params[Param.AMP2_ON.toString()] as Double, 0.0)
     }
 
     @Test fun spostamentoDentroLaSezione() {

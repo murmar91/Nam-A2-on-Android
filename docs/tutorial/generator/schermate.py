@@ -3,10 +3,10 @@ from kit import *
 from testi import S, L
 import random
 
-N_PRESET = 32
-PRESET = ['Amp A2 · base', 'Amp A2 · more grit', 'Amp A2 · echo and reverb', 'Pink Floyd · solo (HW 412)', 'Pink Floyd · clean rhythm',
-          'JCM800 · classic rock', 'JCM800 hot-rod · dirtier hard rock', 'Wizard 800 · hard rock', 'Edge · chime and dotted delay',
-          'Queen · May-style solo', 'Santana · singing solo', 'Mayer · transparent blues']
+N_PRESET = 30
+PRESET = ['Pinky Fluid · solo (HW 412)', 'Pinky Fluid · clean rhythm',
+          'JCM800 · classic rock', 'JCM800 hot-rod · dirtier hard rock', 'Wizard 800 · hard rock', 'Edge of Pop · chime and dotted delay',
+          'Queentarist · solo', 'San Tana · singing solo', 'Clean Pop Blues']
 
 
 # ------------------------------------------------------------------ Board

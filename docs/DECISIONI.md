@@ -3517,3 +3517,11 @@ contrasti. Disegnata nel browser coi font veri e le misure del codice, dopo aver
 coincidesse con lo screenshot. Compilazione e JUnit nella CI. Mai provata sul telefono.
 
 **Da provare.** Le due skin; NAM 2 vuoto; IR spenta e tolta; un NAM parametrico; nomi lunghi; la Libreria; la pagina in verticale.
+
+## 7z60. Preset: via i nomi di band e musicisti, via i tre «Amp A2», nuovo «Super Clean · shimmer» (24/12)
+
+- I tre preset globali «Amp A2» non si creano più. Il modello A2 incluso si copia e si carica come prima ad app appena installata (`FactorySounds.start`).
+- Pink Floyd → Pinky Fluid, Queen/May → Queentarist, Santana → San Tana, Mayer → Clean Pop Blues, Edge → Edge of Pop; tolti «Gilmour» e «Slash style».
+- Gli id dei preset non cambiano; chi li ha già prende il nome nuovo (`PresetNames`). Chi ha già gli «Amp A2» li tiene: l'app non cancella preset installati.
+- Nuovo `mattfig-30` «Super Clean · shimmer»: Royalish Ch2 1967 Low Gain 212, compressore leggero e riverbero Shimmer.
+- Compilazione e test nella CI; mai provato su un telefono.

@@ -2,7 +2,7 @@ package org.nama2.android.rig
 
 /**
  * I preset inclusi nell'app hanno il nome in inglese, in qualunque lingua sia l'app (§7z54). Le versioni di prima li creavano
- * in italiano: qui c'è il nome inglese di ognuno, per chi li ha già. Funzione pura: provata nei test.
+ * in italiano: qui c'è il nome di adesso di ognuno, per chi li ha già. Funzione pura: provata nei test.
  */
 object PresetNames {
     /** Il nome inglese di [p], se è un preset dell'app che porta ancora quello italiano. Altrimenti null: resta com'è. */
@@ -12,14 +12,30 @@ object PresetNames {
     private val OWN = listOf("factory-", "fx-", "mattfig-")
 
     internal val ENGLISH: Map<String, String> = mapOf(
+        // nomi di prima con band e musicisti (§7z60)
+        "Pink Floyd · solo (HW 412)" to "Pinky Fluid · solo (HW 412)",
+        "Pink Floyd · clean rhythm" to "Pinky Fluid · clean rhythm",
+        "Pink Floyd · arpeggios and phaser (HW 212)" to "Pinky Fluid · arpeggios and phaser (HW 212)",
+        "Pink Floyd · rhythm and arpeggios (HW 212)" to "Pinky Fluid · rhythm and arpeggios (HW 212)",
+        "Queen · May-style solo" to "Queentarist · solo",
+        "Queen · May-style treble booster" to "Queentarist · treble booster",
+        "Santana · singing solo" to "San Tana · singing solo",
+        "Mayer · transparent blues" to "Clean Pop Blues",
+        "Edge · chime and dotted delay" to "Edge of Pop · chime and dotted delay",
+        "Edge · pushed AC30 and delay" to "Edge of Pop · pushed AC30 and delay",
+        "Edge · dotted 1/8" to "Edge of Pop · dotted 1/8",
+        "Edge · wide ping-pong" to "Edge of Pop · wide ping-pong",
+        "Gilmour · 1/4 tape" to "Tape · 1/4 notes",
+        "Gilmour · long solo" to "Long solo tape",
+        "Jubilee · rock solo (Slash style)" to "Jubilee · rock solo",
         // suoni di serie
         "Amp A2 · più grinta" to "Amp A2 · more grit",
         "Amp A2 · eco e riverbero" to "Amp A2 · echo and reverb",
         // effetti
-        "Edge · 1/8 puntato" to "Edge · dotted 1/8",
-        "Edge · ping-pong largo" to "Edge · wide ping-pong",
-        "Gilmour · nastro 1/4" to "Gilmour · 1/4 tape",
-        "Gilmour · assolo lungo" to "Gilmour · long solo",
+        "Edge · 1/8 puntato" to "Edge of Pop · dotted 1/8",
+        "Edge · ping-pong largo" to "Edge of Pop · wide ping-pong",
+        "Gilmour · nastro 1/4" to "Tape · 1/4 notes",
+        "Gilmour · assolo lungo" to "Long solo tape",
         "Assolo · ducked pulito" to "Solo · clean ducking",
         "Assolo · ducked caldo" to "Solo · warm ducking",
         "Slapback rockabilly" to "Rockabilly slapback",
@@ -147,21 +163,21 @@ object PresetNames {
         "POG · shimmer (+2 ottave)" to "POG · shimmer (+2 octaves)",
         "POG · completo (±2 ottave)" to "POG · full (±2 octaves)",
         // mattfig pack, prima versione: copie ritoccate (quelle intatte le rinnova MattfigPack.PackPreset.renews)
-        "Pink Floyd · assolo (HW 412)" to "Pink Floyd · solo (HW 412)",
-        "Pink Floyd · ritmica e arpeggi (HW 212)" to "Pink Floyd · rhythm and arpeggios (HW 212)",
+        "Pink Floyd · assolo (HW 412)" to "Pinky Fluid · solo (HW 412)",
+        "Pink Floyd · ritmica e arpeggi (HW 212)" to "Pinky Fluid · rhythm and arpeggios (HW 212)",
         "JCM800 · rock classico" to "JCM800 · classic rock",
         "JCM800 · hard rock più sporco" to "JCM800 · dirtier hard rock",
-        "Edge · chime e delay puntato" to "Edge · chime and dotted delay",
-        "Queen · treble booster in stile May" to "Queen · May-style treble booster",
-        "Santana · assolo cantato" to "Santana · singing solo",
-        "Mayer · blues trasparente" to "Mayer · transparent blues",
+        "Edge · chime e delay puntato" to "Edge of Pop · chime and dotted delay",
+        "Queen · treble booster in stile May" to "Queentarist · treble booster",
+        "Santana · assolo cantato" to "San Tana · singing solo",
+        "Mayer · blues trasparente" to "Clean Pop Blues",
         "Blues · tremolo e spring" to "Blues · tremolo and spring",
         "Surf · spring e tremolo" to "Surf · spring and tremolo",
         "Plexi anni '70 · hard rock" to "'70s Plexi · hard rock",
         "Hard rock '70 · plexi" to "'70s hard rock · Plexi",
         "Anni '80 · hot-rod con phaser" to "'80s · hot-rod with phaser",
         "Wizard · assolo (boost inserito)" to "Wizard · solo (boost engaged)",
-        "Jubilee · assolo rock (stile Slash)" to "Jubilee · rock solo (Slash style)",
+        "Jubilee · assolo rock (stile Slash)" to "Jubilee · rock solo",
         "Butterslax · assolo hi-gain" to "Butterslax · hi-gain solo",
         "CCV · ritmica metal moderna" to "CCV · modern metal rhythm",
         "Shiva · lead con sustain" to "Shiva · lead with sustain",
