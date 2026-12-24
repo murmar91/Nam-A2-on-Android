@@ -3446,3 +3446,45 @@ nella copia privata (`develop`). Mai provato su un telefono o un tablet.
 
 **Da provare.** Rotazione con l'audio acceso; le pagine sul telefono e sul tablet nelle due skin; trascinare pedali e scene; Studio con
 una sessione di più tracce; la Performance coi tasti tenuti premuti; le finestre di dialogo (le barre di Android tornano un attimo).
+
+## 7z58. Pagina Amp in oro e argento, con le scritte intere — FATTO (24/12), da provare sul telefono
+
+**Richiesta.** «La scritta Rimuovi non è perfettamente leggibile e in realtà non lo è nemmeno il nome del titolo del preset. Cerca di
+rendere tutto più leggibile e più ordinato, ed inoltre, come abbiamo fatto per i pedali, anche questa tab deve avere il suo colore: in
+Classic M dello stesso colore giallo oro, in Classic F dello stesso colore argento.» (screenshot della pagina Amp in orizzontale)
+
+**Colore.** In orizzontale modello e IR stanno ognuno in un pannello di metallo, gli stessi toni dei pedali NAM della Board e delle targhe
+della Live: oro in Classic M, alluminio in Classic F. Ogni pannello segue il suo interruttore: spento è scurito del 58 %, con le scritte
+crema e le manopole a luce bassa. Senza IR il suo pannello è spento. Anche Collegamento e Normalizza sono pannelli di metallo. I comandi
+sopra restano scuri. Contrasto delle scritte almeno 5,4:1 in ogni punto della sfumatura (`KnobPanelTest`).
+
+**Scritte intere.** I quattro pulsanti sono larghi uguali, due per riga, in fila fra i due pannelli. Il nome del file è come nella
+Libreria (`LibNames.clean`: senza estensione e trattini bassi): grande su una riga, i più lunghi su due o tre, più piccoli. Durante il
+caricamento il pulsante dice «Attendi…», che ci sta. Non c'è più Acceso/Spento accanto all'interruttore: lo dice il colore.
+
+**Ordine.** Le scelte (A2-Lite/Full, lunghezza della IR, serie/parallelo) sono su un binario come le schede, con la voce scelta in
+metallo. La scheda del NAM aperto non ripete il nome del file: sta intero nel pannello; quella dell'altro lo mostra anche su due righe.
+Nella riga dei dati il nome scritto nel modello compare solo se dice qualcosa in più del nome del file (`LibNames.repeats`), e la IR
+ricampionata è «44,1 → 48,0 kHz» invece di «file 44,1 kHz → 48,0 kHz».
+
+**Nome del preset.** Nella targa del telefono prende tutto lo spazio libero: da 22 a 26 sp, con «33 di 35» di fianco invece che sotto.
+Un nome lungo si restringe e poi va su due righe. Prima le due righe erano più alte della casella: in Compose una riga di testo non è
+mai più bassa del suo font (1,3 em Atkinson, 1,2 em Big Shoulders), anche con un'interlinea minore. Vale per i prossimi conti.
+
+**Tablet.** Per ogni NAM due pannelli, modello sopra e IR sotto. Collegamento e Normalizza stanno in fondo anche sul tablet piccolo, che
+non ha più la loro scheda.
+
+**Libreria.** A sinistra il NAM che riceve i file è lo stesso pannello di metallo; l'altro resta scuro. Sul tablet i pulsanti non si
+tagliano più e le manopole stanno sotto.
+
+**Verticale.** Tutte le manopole del NAM (quelle del file parametrico, Drive, Volume e livello della IR) stanno in un solo `KnobPanel`
+oro o argento, come nei pedali. Il resto della pagina non cambia.
+
+**Codice.** `WideAmp.kt` rifatto (`AmpPanel`, `AmpHead`, `AmpKeys`, `AmpControls`, `LinkRow`, `SidePanel`, `TwinPanel`); in `WideKit.kt`
+`fitLines`, `PageInk`, `WSegments`, e `WAmpPlate` con margini a scelta; `PlatePreset` in `WideFrame.kt`; `AmpScreen.kt`.
+
+**Verifiche.** Sintassi, importazioni, tipi contro le firme di Compose riscritte a mano, `check_strings.py`, `check_params.py`,
+contrasti. Disegnata nel browser coi font veri e le misure del codice, dopo aver controllato che la pagina vecchia disegnata così
+coincidesse con lo screenshot. Compilazione e JUnit nella CI. Mai provata sul telefono.
+
+**Da provare.** Le due skin; NAM 2 vuoto; IR spenta e tolta; un NAM parametrico; nomi lunghi; la Libreria; la pagina in verticale.

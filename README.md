@@ -229,7 +229,7 @@ Nam-A2-on-Android/
         │   │   ├── Components.kt      knob, pedal, chip, switch, meter, icons, titles (page, section, card)
         │   │   ├── StableText.kt      texts that change without moving anything: fixed-width digits, reserved space
         │   │   ├── NamApp.kt          shell: top bar, navigation, dialogs
-        │   │   ├── Wide*.kt           landscape interface for phones and tablets (§7z56): WideKit measures and building blocks, WideFrame frame and plate, WideApp which page is shown, then one file per page
+        │   │   ├── Wide*.kt           landscape interface for phones and tablets (§7z56, Amp page §7z58): WideKit measures and building blocks, WideFrame frame and plate, WideApp which page is shown, then one file per page
         │   │   ├── RigScreen.kt       Board with Pre / Amp / Post tabs, Setup view (the whole chain), series/parallel
         │   │   ├── BoardWidgets.kt    identical tiles (drawing only), tabs, Output tile
         │   │   ├── DragGrid.kt        pedal grid: tap, double tap, press and hold to move within the section

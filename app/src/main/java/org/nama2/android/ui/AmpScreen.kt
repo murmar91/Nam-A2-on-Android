@@ -1,7 +1,6 @@
 package org.nama2.android.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -24,12 +22,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.nama2.android.Param
+import org.nama2.android.tone.LibNames
 import org.nama2.android.tone.ModelDownload
 import org.nama2.android.Specs
 import org.nama2.android.R
 import org.nama2.android.T
 
-/** Pagina Modello NAM: scelta slot, file, Lite/Full, manopole Drive e Volume. */
+/** Pagina Modello NAM: scelta slot, file, IR, Lite/Full e, nel pannello di metallo, tutte le manopole. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AmpScreen(
@@ -42,6 +41,7 @@ fun AmpScreen(
     val s = host.slots[slot]
     val onId = if (slot == 0) Param.AMP1_ON else Param.AMP2_ON
     val on = host.params[onId] > 0.5f
+    val irOn = host.params[if (slot == 0) Param.AMP1_IR_ON else Param.AMP2_IR_ON] > 0.5f
 
     val slotChips: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -65,7 +65,7 @@ fun AmpScreen(
                     )
                     NeuSwitch(on, { host.setParam(onId, if (it) 1f else 0f) })
                 }
-                NeuText(s.fileName ?: T.s(R.string.no_model_loaded), size = 16, weight = FontWeight.SemiBold, maxLines = 2)
+                NeuText(s.fileName?.let { LibNames.clean(it) } ?: T.s(R.string.no_model_loaded), size = 16, weight = FontWeight.SemiBold, maxLines = 3)
                 if (s.info.isNotEmpty()) NeuText(s.info, size = 12, alpha = 0.65f)
                 // riga 1: carica e TONE3000; riga 2: libreria e rimuovi
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -96,12 +96,19 @@ fun AmpScreen(
     }
 
     val knobs: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // NAM parametrico: le manopole della cattura (tutte insieme), poi ingresso e uscita
-            s.pnam?.let { PnamControls(host, it, slot, on) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                ParamKnob(host, Specs.ampIn(slot), size = 104.dp, enabled = on)
-                ParamKnob(host, Specs.ampOut(slot), size = 104.dp, enabled = on)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            val info = s.pnam
+            // gli interruttori a posizioni del file sono tasti: sopra il pannello, come nel pedale NAM parametrico
+            if (info != null) PnamSwitches(host, info, slot, on)
+            // tutte le manopole nel metallo dei NAM, come i pedali: oro in Classic M, alluminio in Classic F (§7z58)
+            KnobPanel("NAM", on) {
+                val own = if (s.irName != null) 3 else 2 // Drive, Volume e il livello della IR stanno in una riga loro
+                KnobGrid(host, rows = { n -> knobRows(n - own) + own }) {
+                    if (info != null) pnamKnobs(host, info, slot, on)
+                    knob(Specs.ampIn(slot), on)
+                    knob(Specs.ampOut(slot), on)
+                    if (s.irName != null) knob(Specs.irLevel(slot), irOn)
+                }
             }
         }
     }
@@ -147,7 +154,7 @@ private fun irSection(host: PlayerHost, slot: Int, s: org.nama2.android.SlotStat
     }
     if (s.irName != null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NeuText(s.irName ?: "", size = 14, weight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f))
+            NeuText(LibNames.clean(s.irName ?: ""), size = 14, weight = FontWeight.SemiBold, maxLines = 3, modifier = Modifier.weight(1f))
             NeuLabel(
                 if (irOn) T.s(R.string.on_2) else T.s(R.string.off_2), alpha = 0.7f, textAlign = TextAlign.End,
                 reserve = listOf(T.s(R.string.on_2), T.s(R.string.off_2)),
@@ -158,8 +165,7 @@ private fun irSection(host: PlayerHost, slot: Int, s: org.nama2.android.SlotStat
             })
         }
         if (s.irInfo.isNotEmpty()) NeuText(s.irInfo, size = 12, alpha = 0.65f)
-        IrLengthChoice(host, slot)
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ParamKnob(host, Specs.irLevel(slot), size = 88.dp, enabled = irOn) }
+        IrLengthChoice(host, slot) // il livello sta con le altre manopole, nel pannello di metallo
     }
 }
 

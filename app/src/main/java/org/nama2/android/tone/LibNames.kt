@@ -10,7 +10,7 @@ object LibNames {
     /** «SLAMMIN_DUMBLE_FORD_OD_SMOOTH_2.nam» → «SLAMMIN DUMBLE FORD OD SMOOTH 2»: senza estensione, con spazi al posto dei trattini bassi. */
     fun clean(name: String): String {
         var n = name.trim()
-        for (ext in listOf(".nam", ".wav")) if (n.endsWith(ext, ignoreCase = true)) { n = n.dropLast(ext.length); break }
+        for (ext in listOf(".nam", ".pnam", ".wav")) if (n.endsWith(ext, ignoreCase = true)) { n = n.dropLast(ext.length); break }
         return n.replace('_', ' ').replace(Regex("\\s+"), " ").trim().ifEmpty { name }
     }
 
@@ -37,6 +37,16 @@ object LibNames {
         while (k < minLen - 1 && tokens.all { it[k].equals(tokens[0][k], ignoreCase = true) }) k++
         if (k == 0) return cleaned
         return tokens.map { it.drop(k).joinToString(" ") }
+    }
+
+    /**
+     * Il nome scritto dentro il modello ripete quello del suo file («SLAMMIN_DUMBLE_FORD_OD_2» per «SLAMMIN_DUMBLE_FORD_OD_2_SM57.nam»)?
+     * Allora mostrarlo una seconda volta non serve.
+     */
+    fun repeats(inner: String, file: String?): Boolean {
+        fun key(s: String) = fold(clean(s)).filter { it.isLetterOrDigit() }
+        val k = key(inner)
+        return file != null && k.isNotEmpty() && k in key(file)
     }
 
     private fun fold(s: String): String =

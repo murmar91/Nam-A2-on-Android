@@ -5,6 +5,8 @@ import org.nama2.android.ui.Skin
 import org.nama2.android.ui.knobRows
 import org.nama2.android.ui.knobSlots
 import org.nama2.android.ui.panelColors
+import org.nama2.android.ui.pedalColors
+import org.nama2.android.ui.tokensFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,13 +44,25 @@ class KnobPanelTest {
     @Test fun textIsReadableOnEveryPedal() {
         val names = listOf(
             "Gate", "Comp", "Boost", "Drive", "EQ", "Chorus", "Phaser", "Delay", "Reverb", "IR", "NAM param", "Tremolo", "Wah",
-            "Pitch", "Rotary", "Pad",
+            "Pitch", "Rotary", "Pad", "NAM",
         )
         for (skin in Skin.choices) for (name in names) for (on in listOf(true, false)) {
             val c = panelColors(skin, name, on)
             // le scritte stanno sotto le manopole: dal colore pieno fino al fondo del pannello
             for (back in listOf(c.mid, c.bottom)) assertTrue("$name $on", contrast(c.ink, back) >= 4.5)
         }
+    }
+
+    /** Pannelli della pagina Amp (§7z58): scritte leggibili in ogni punto del metallo, e il colore è quello della skin. */
+    @Test fun ampPanelIsReadableMetal() {
+        for (skin in Skin.choices) for (on in listOf(true, false)) {
+            val c = pedalColors(tokensFor(skin), "NAM", on)
+            for (back in listOf(c.top, c.mid, c.bottom)) assertTrue("$skin $on", contrast(c.ink, back) >= 4.5)
+        }
+        val gold = pedalColors(tokensFor(Skin.CLASSIC_M), "NAM", true).mid
+        val silver = pedalColors(tokensFor(Skin.CLASSIC_F), "NAM", true).mid
+        assertTrue("oro in Classic M", gold.red - gold.blue > 0.3f)
+        assertTrue("argento in Classic F", max(silver.red, max(silver.green, silver.blue)) - min(silver.red, min(silver.green, silver.blue)) < 0.03f)
     }
 
     private fun contrast(a: Color, b: Color): Double {

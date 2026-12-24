@@ -28,7 +28,7 @@ import kotlin.math.max
 // Pannello delle manopole nel colore del pedale (DECISIONI §7z55)
 // ------------------------------------------------------------------------------------------
 
-/** Dentro un [KnobPanel]: vero = pedale acceso, falso = spento. Null fuori dal pannello (pagina Amp, skin non classiche). */
+/** Dentro un [KnobPanel] o un pannello della pagina Amp: vero = acceso, falso = spento. Null fuori dal pannello (skin non classiche). */
 val LocalKnobPanel = staticCompositionLocalOf<Boolean?> { null }
 
 /** Nome con cui si cerca lo smalto di un blocco ([enamel]): la Live lo cambia per i pedali che lì hanno un altro colore. */

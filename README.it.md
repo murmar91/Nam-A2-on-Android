@@ -229,7 +229,7 @@ Nam-A2-on-Android/
         │   │   ├── Components.kt      manopola, pedale, chip, interruttore, meter, icone, titoli (pagina, sezione, scheda)
         │   │   ├── StableText.kt      testi che cambiano senza spostare niente: cifre a larghezza fissa, spazio riservato
         │   │   ├── NamApp.kt          guscio: barra superiore, navigazione, dialoghi
-        │   │   ├── Wide*.kt           interfaccia orizzontale per telefono e tablet (§7z56): WideKit misure e mattoni, WideFrame cornice e targa, WideApp quale pagina si vede, poi un file per pagina
+        │   │   ├── Wide*.kt           interfaccia orizzontale per telefono e tablet (§7z56, pagina Amp §7z58): WideKit misure e mattoni, WideFrame cornice e targa, WideApp quale pagina si vede, poi un file per pagina
         │   │   ├── RigScreen.kt       Board a schede Pre / Amp / Post, vista Setup (tutta la catena), serie/parallelo
         │   │   ├── BoardWidgets.kt    riquadri uguali (solo disegno), schede, tile Uscita
         │   │   ├── DragGrid.kt        griglia dei pedali: tocco, doppio tocco, tieni premuto e sposta nella sezione

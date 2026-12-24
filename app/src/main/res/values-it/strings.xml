@@ -164,7 +164,6 @@
     <string name="export_saved">Esportazione salvata</string>
     <string name="expression">"Espressione → "</string>
     <string name="expression_pedal">Pedale d\'espressione</string>
-    <string name="file_0_khz">file %1$s kHz</string>
     <string name="file_cant_be_opened">file non apribile</string>
     <string name="file_contains_no_audio">Il file non contiene audio</string>
     <string name="file_too_large">File troppo grande</string>
@@ -406,7 +405,6 @@
     <string name="s_0_fixed_size">%1$s (dimensione fissa)</string>
     <string name="s_0_goes_through_amp">" · «%1$s» passa dall\'ampli"</string>
     <string name="s_0_has_video">«%1$s» ha il video</string>
-    <string name="s_0_khz">" → %1$s kHz"</string>
     <string name="s_0_saved_1">%1$s salvata (%2$s)</string>
     <string name="s_0_saved_with_video">%1$s salvata con il video</string>
     <string name="s_0_takes">%1$s take</string>
@@ -1195,4 +1193,5 @@
     <string name="display_strobe_short">Strobo</string>
     <string name="a4_lower">La4 più basso</string>
     <string name="a4_higher">La4 più alto</string>
+    <string name="place_0_1">%1$s di %2$s</string>
 </resources>

@@ -344,26 +344,31 @@ internal fun PlateCpu(host: PlayerHost) {
     }
 }
 
-/** Il preset globale in uso, a parole: [name], «Preset 2 di 36» ([note]). In Live si parla di suoni. */
-internal class PresetNow(val name: String, val note: String, val known: Boolean, val any: Boolean)
+/** Il preset globale in uso, a parole: [name], «Preset 2 di 36» ([note]) o solo «2 di 36» ([place]). In Live si parla di suoni. */
+internal class PresetNow(val name: String, val note: String, val place: String, val known: Boolean, val any: Boolean)
 
 @Composable
 internal fun presetNow(host: PlayerHost, live: Boolean = host.easy): PresetNow {
     host.presetsVersion // ricompone quando cambiano i preset
     val list = host.presets(PresetKind.GLOBAL)
     val i = list.indexOfFirst { it.id == host.activeGlobalId }
+    val place = if (i >= 0) T.s(R.string.place_0_1, i + 1, list.size) else ""
     return if (live) PresetNow(
         name = if (i >= 0) list[i].name else T.s(if (list.isEmpty()) R.string.no_sound else R.string.modified_sound),
         note = if (i >= 0) T.s(R.string.sound_0_1, i + 1, list.size) else T.s(if (list.isEmpty()) R.string.global_preset else R.string.pick_sound_with_arrows),
-        known = i >= 0, any = list.isNotEmpty(),
+        place = place, known = i >= 0, any = list.isNotEmpty(),
     ) else PresetNow(
         name = if (i >= 0) list[i].name else T.s(if (list.isEmpty()) R.string.no_global_preset_saved else R.string.modified_not_saved),
         note = if (i >= 0) T.s(R.string.preset_0_1, i + 1, list.size) else T.s(R.string.global_preset),
-        known = i >= 0, any = list.isNotEmpty(),
+        place = place, known = i >= 0, any = list.isNotEmpty(),
     )
 }
 
-/** Il preset sulla targa del telefono: frecce e nome; il nome apre l'elenco. [big] = pagina Rig della Live. */
+/** Corpi con cui si prova il nome del preset nella targa: grande su una riga, i nomi lunghi interi su due (§7z58). */
+private val PlateNames =
+    listOf(TextFit(26f, 1), TextFit(24f, 1), TextFit(22f, 1), TextFit(20f, 1), TextFit(18f, 2), TextFit(16f, 2), TextFit(14f, 2))
+
+/** Il preset sulla targa del telefono: frecce e nome, grande quanto c'è posto; il nome apre l'elenco. [big] = pagina Rig della Live. */
 @Composable
 internal fun PlatePreset(host: PlayerHost, onOpen: () -> Unit, modifier: Modifier = Modifier, big: Boolean = false) {
     val p = presetNow(host)
@@ -383,11 +388,18 @@ internal fun PlatePreset(host: PlayerHost, onOpen: () -> Unit, modifier: Modifie
             Modifier.weight(1f).fillMaxHeight().clip(shape).clickable(role = Role.Button, onClickLabel = T.s(R.string.manage_presets), onClick = onOpen),
             contentAlignment = Alignment.Center,
         ) {
-            val max = if (big) 31f else 22f
             val room = maxWidth
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                WName(p.name, fitText(p.name, room, max, max * 0.72f, spacing = 0.02f), color = t.ink, line = max)
-                WText(p.note, if (big) 14f else 13f, weight = FontWeight.SemiBold, color = t.ink, line = if (big) 16f else 15f)
+            // una riga di testo non è mai più bassa del suo font: le due righe si avvicinano, o la seconda finisce sul bordo
+            if (big) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-4).dp)) {
+                WName(p.name, fitText(p.name, room, 31f, 31f * 0.72f, spacing = 0.02f), color = t.ink, line = 31f)
+                WText(p.note, 14f, weight = FontWeight.SemiBold, color = t.ink, line = 16f)
+            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                    val fit = fitLines(p.name, maxWidth, PlateNames, FontWeight.ExtraBold, NeuFonts.heading, 0.02f)
+                    WName(p.name, fit.size, color = t.ink, line = fit.size, maxLines = fit.lines, align = TextAlign.Center)
+                }
+                // con le spie del Pad e del loop accese il posto è poco: resta solo il nome
+                if (p.place.isNotEmpty() && room >= 215.dp) WText(p.place, 14f, weight = FontWeight.SemiBold, color = t.ink)
             }
         }
         PlateIcon(T.s(if (host.easy) R.string.next_sound else R.string.next_preset), { host.stepPreset(1) }, width = w, height = h, enabled = p.any) {
@@ -416,8 +428,7 @@ internal fun RowScope.PlateMain(host: PlayerHost, onPresets: () -> Unit, extra: 
     PlateSignals(host)
     extra()
     if (d.phone) {
-        PlatePreset(host, onPresets, Modifier.padding(start = 4.dp).width(if (host.easy) 270.dp else 282.dp))
-        Spacer(Modifier.weight(1f))
+        PlatePreset(host, onPresets, Modifier.weight(1f).padding(start = 4.dp, end = 8.dp))
     } else {
         WText(
             if (host.busy) T.s(R.string.wait) else APP_TITLE, d.of(19f, 21f, 19f), Modifier.padding(start = 8.dp, end = 10.dp), FontWeight.Bold,
