@@ -1199,4 +1199,5 @@
     <string name="tutorial_hint">Scegli un capitolo e rivedilo quando vuoi.</string>
     <string name="tutorial_open">Rivedi il tutorial</string>
     <string name="place_0_1">%1$s di %2$s</string>
+    <string name="diag_record_hint">Per la diagnosi: suona una corda alla volta. Il file contiene solo il segnale della chitarra che arriva dalla scheda.</string>
 </resources>

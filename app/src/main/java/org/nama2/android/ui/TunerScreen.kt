@@ -305,7 +305,7 @@ internal fun DiagnosticsRows(host: PlayerHost, tc: TunerController) {
             { tc.startRecording() }, enabled = host.running,
         )
         NeuText(
-            "Per la diagnosi: suona una corda alla volta. Il file contiene solo il segnale della chitarra che arriva dalla scheda.",
+            T.s(R.string.diag_record_hint),
             size = 11, alpha = 0.6f,
         )
     }
