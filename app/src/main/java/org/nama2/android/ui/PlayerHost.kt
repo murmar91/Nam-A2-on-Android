@@ -125,6 +125,13 @@ interface PlayerHost {
     /** Pagina del Pad aperta sopra tutto (tocco sul ❄ della barra in alto, quando il Pad suona fuori dalla Board). */
     var padOpen: Boolean
 
+    /** Tutorial aperto sopra tutto: da solo al primo accesso, anche dopo un aggiornamento, poi da Impostazioni (§7z57). */
+    var tutorialOpen: Boolean
+    /** Già chiuso o saltato una volta: finché è false il tutorial si apre da solo e mostra «Salta». */
+    val tutorialSeen: Boolean
+    /** Chiude (o salta) il tutorial: da solo non si apre più. */
+    fun closeTutorial()
+
     // ---- modalità Live ----
     val live: org.nama2.android.rig.LiveSetup
 

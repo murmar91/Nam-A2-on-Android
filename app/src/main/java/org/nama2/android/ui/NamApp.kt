@@ -366,6 +366,7 @@ fun NamApp(host: PlayerHost) {
                     }
                 }
             }
+            if (host.tutorialOpen) TutorialScreen(skip = !host.tutorialSeen) { host.closeTutorial() }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (landscape) 8.dp else 96.dp))
         }
 

@@ -20,3 +20,8 @@
 *.keystore
 keystore.properties
 /tests/host/build/
+
+# Tavole del canvas del tutorial: si rifanno con docs/tutorial/generator/build.py
+/docs/tutorial/it/
+/docs/tutorial/en/
+__pycache__/

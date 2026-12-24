@@ -191,6 +191,7 @@ Nam-A2-on-Android/
 ├── scripts/fetch_fonts.sh            downloads the interface fonts (Big Shoulders, Atkinson Hyperlegible Next)
 ├── scripts/mattfig_pack.py           writes the mattfig pack presets (app/src/main/assets/mattfig/index.json)
 ├── docs/                             technical decisions and interface design
+├── docs/tutorial/                    texts and generator of the in-app tutorial (writes app/src/main/assets/tutorial, §7z57)
 ├── LICENSE / THIRD_PARTY_NOTICES.md  the project's license (GPLv3; MIT up to v0.2.0, in `LICENSE.MIT`) and third-party components
 ├── tests/check_strings.py            checks the texts: same keys and placeholders in English and Italian, arguments of every T.s(...)
 ├── tests/check_params.py             checks parameters, blocks, stats, player state, tuner and JNI functions Kotlin <-> C++
@@ -229,6 +230,7 @@ Nam-A2-on-Android/
         │   │   ├── Components.kt      knob, pedal, chip, switch, meter, icons, titles (page, section, card)
         │   │   ├── StableText.kt      texts that change without moving anything: fixed-width digits, reserved space
         │   │   ├── NamApp.kt          shell: top bar, navigation, dialogs
+        │   │   ├── TutorialScreen.kt  tutorial over the app: index, chapters, X to close (Settings › Tutorial, §7z57)
         │   │   ├── Wide*.kt           landscape interface for phones and tablets (§7z56, Amp page §7z58): WideKit measures and building blocks, WideFrame frame and plate, WideApp which page is shown, then one file per page
         │   │   ├── RigScreen.kt       Board with Pre / Amp / Post tabs, Setup view (the whole chain), series/parallel
         │   │   ├── BoardWidgets.kt    identical tiles (drawing only), tabs, Output tile
@@ -318,6 +320,8 @@ Kotlin logic (pedalboard, per-type memory, presets, MIDI): `./gradlew testDebugU
 > If Gradle can't find `com.google.oboe:oboe:1.11.0`, set `oboe = "1.10.0"` in `gradle/libs.versions.toml`: the API used is the same.
 
 ## Usage
+The first time you open the app a short tutorial starts: go through it or tap **Skip**. You can open it again, chapter by chapter, from **Settings › Tutorial**.
+
 1. Connect the USB audio interface with an OTG adapter (preferably a powered one) and plug the guitar into any input: in **Settings › Guitar channel** you choose between IN1…IN8, and a meter for each channel shows where the signal is coming in. If you plug in the interface while the audio is already running, the app switches to it automatically.
 2. Allow the **microphone** (record audio) permission: Android treats the USB input as a microphone. Nothing is recorded or saved unless you record a take.
 3. Choose the input and output (the USB interface is selected automatically) and press **Start**.
@@ -390,7 +394,7 @@ These documents are in Italian.
 - [`docs/DECISIONI.md`](docs/DECISIONI.md): technical choices and licenses, and the reasoning behind them
 - [`docs/ANALISI.md`](docs/ANALISI.md): project analysis, issues and proposals
 - [`docs/COMPATIBILITA-USB.md`](docs/COMPATIBILITA-USB.md): interfaces, phones and USB driver tests
-- [`docs/design/`](docs/design/) and [`docs/tutorial/`](docs/tutorial/): interface design and step-by-step tutorials
+- [`docs/design/`](docs/design/) and [`docs/tutorial/`](docs/tutorial/): interface design and the in-app tutorial's generator
 
 ## License
 The app is released under the **GNU GPL v3**: see [`LICENSE`](LICENSE). It includes NewPipeExtractor (GPLv3) for the YouTube feature, so the app as a whole is GPLv3. Up to v0.2.0 the code was released under the MIT license (text in [`LICENSE.MIT`](LICENSE.MIT)); those releases stay MIT. Third-party files and libraries

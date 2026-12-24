@@ -191,6 +191,7 @@ Nam-A2-on-Android/
 ├── scripts/fetch_fonts.sh            scarica i font dell'interfaccia (Big Shoulders, Atkinson Hyperlegible Next)
 ├── scripts/mattfig_pack.py           scrive i preset del mattfig pack (app/src/main/assets/mattfig/index.json)
 ├── docs/                             decisioni tecniche e design dell'interfaccia
+├── docs/tutorial/                    testi e generatore del tutorial dell'app (scrive app/src/main/assets/tutorial, §7z57)
 ├── LICENSE / THIRD_PARTY_NOTICES.md  licenza del progetto (GPLv3; MIT fino alla v0.2.0, in `LICENSE.MIT`) e componenti di terze parti
 ├── tests/check_strings.py            verifica i testi: stesse chiavi e segnaposto in inglese e italiano, argomenti di ogni T.s(...)
 ├── tests/check_params.py             verifica parametri, blocchi, statistiche, stato player, accordatore e funzioni JNI Kotlin <-> C++
@@ -229,6 +230,7 @@ Nam-A2-on-Android/
         │   │   ├── Components.kt      manopola, pedale, chip, interruttore, meter, icone, titoli (pagina, sezione, scheda)
         │   │   ├── StableText.kt      testi che cambiano senza spostare niente: cifre a larghezza fissa, spazio riservato
         │   │   ├── NamApp.kt          guscio: barra superiore, navigazione, dialoghi
+        │   │   ├── TutorialScreen.kt  tutorial sopra l'app: indice, capitoli, X per chiudere (Impostazioni › Tutorial, §7z57)
         │   │   ├── Wide*.kt           interfaccia orizzontale per telefono e tablet (§7z56, pagina Amp §7z58): WideKit misure e mattoni, WideFrame cornice e targa, WideApp quale pagina si vede, poi un file per pagina
         │   │   ├── RigScreen.kt       Board a schede Pre / Amp / Post, vista Setup (tutta la catena), serie/parallelo
         │   │   ├── BoardWidgets.kt    riquadri uguali (solo disegno), schede, tile Uscita
@@ -318,6 +320,8 @@ Logica Kotlin (pedalboard, memoria per tipo, preset, MIDI): `./gradlew testDebug
 > Se Gradle non trova `com.google.oboe:oboe:1.11.0`, imposta `oboe = "1.10.0"` in `gradle/libs.versions.toml`: l'API usata è la stessa.
 
 ## Uso
+La prima volta che apri l'app parte un breve tutorial: scorrilo o tocca **Salta**. Lo riapri, capitolo per capitolo, da **Impostazioni › Tutorial**.
+
 1. Collega la scheda audio USB con adattatore OTG (meglio se alimentata), chitarra in un ingresso qualsiasi: in Impostazioni › **Canale chitarra** si sceglie fra IN1…IN8 e un meter per canale mostra dove arriva il segnale. Se colleghi la scheda con l'audio già acceso, l'app ci passa da sola.
 2. Concedi il permesso **Registrazione audio**: Android tratta l'ingresso USB come un microfono. L'audio non viene salvato.
 3. Scegli ingresso/uscita (la scheda USB viene selezionata da sola), **Avvia**.
@@ -388,7 +392,7 @@ A volte il servizio audio di Android si blocca mentre apre una scheda USB (visto
 - [`docs/DECISIONI.md`](docs/DECISIONI.md): le scelte tecniche e le licenze, con il perché
 - [`docs/ANALISI.md`](docs/ANALISI.md): analisi del progetto, criticità e proposte
 - [`docs/COMPATIBILITA-USB.md`](docs/COMPATIBILITA-USB.md): schede, telefoni e prove del driver USB
-- [`docs/design/`](docs/design/) e [`docs/tutorial/`](docs/tutorial/): design dell'interfaccia e tutorial a passi
+- [`docs/design/`](docs/design/) e [`docs/tutorial/`](docs/tutorial/): design dell'interfaccia e generatore del tutorial dell'app
 
 ## Licenza
 L'app è distribuita con licenza **GNU GPL v3**: vedi [`LICENSE`](LICENSE). Include NewPipeExtractor (GPLv3) per la funzione YouTube, quindi l'app nel suo insieme è GPLv3. Fino alla v0.2.0 il codice era sotto licenza MIT (testo in [`LICENSE.MIT`](LICENSE.MIT)); quelle versioni restano MIT. I file e le librerie di terze parti

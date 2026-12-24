@@ -283,6 +283,9 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     override var activeGlobalId by mutableStateOf<String?>(null)
     override var tunerOpen by mutableStateOf(false)
     override var padOpen by mutableStateOf(false)
+    override var tutorialOpen by mutableStateOf(false)
+    override var tutorialSeen by mutableStateOf(false)
+        private set
     override var tone3000Slot by mutableIntStateOf(-1)
     override var tone3000Url by mutableStateOf(org.nama2.android.tone.ModelDownload.START_URL)
     override val slots = List(2) { SlotState() }
@@ -695,6 +698,9 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         AppLog.log("Uscite precedenti del processo:\n" + exitReasonsText())
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         prefs = getSharedPreferences("nam_a2_player", MODE_PRIVATE)
+        // tutorial (§7z57): al primo accesso si apre da solo, anche a chi aggiorna, finché non lo si chiude o salta una volta
+        tutorialSeen = prefs.getBoolean("tutorial_seen", false)
+        tutorialOpen = !tutorialSeen
         usbDriver = UsbDriver.ofProcess(this) // uno per processo (§7z49): in un'Activity ricreata la scheda aperta resta sua
         usbDriverAll = prefs.getBoolean("usb_driver_all", true)
 
@@ -1882,6 +1888,12 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     override fun chooseEasy(easy: Boolean) {
         this.easy = easy
         prefs.edit().putBoolean("easy", easy).apply()
+    }
+
+    override fun closeTutorial() {
+        tutorialOpen = false
+        tutorialSeen = true
+        prefs.edit().putBoolean("tutorial_seen", true).apply()
     }
 
     override fun chooseSkin(skin: Skin) {

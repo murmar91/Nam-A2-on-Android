@@ -3390,8 +3390,7 @@ lunghe; un effetto doppio con «Copia su…»; il Chorus aperto dalla Live.
 **Richiesta.** «Parte dal minimo, sale da sola è una descrizione da togliere da qualsiasi app. Per il resto scrivi il codice di tutto
 e importalo nelle due repo.» I disegni sono le due tele aperte prima: telefono 780×360 e tablet 1280×800 (con la variante 960×600).
 
-**Frase tolta.** «Parte dal minimo, sale da sola» non c'è più da nessuna parte: Android (privata e pubblica) e macOS. Non rimetterla,
-nemmeno dietro la «i».
+**Frase tolta.** «Parte dal minimo, sale da sola» non c'è più da nessuna parte. Non rimetterla, nemmeno dietro la «i».
 
 **Verticale.** Resta com'era. Cambia solo il codice sotto: i pezzi che servono anche in orizzontale sono usciti dalle pagine.
 
@@ -3441,11 +3440,41 @@ ingresso e uscita sono microfono e cassa del telefono: fischierebbe.
 verticale: i componenti comuni (`Neu*`) prendono da lì le misure. Tolto il parametro `landscape` dalle pagine. Testi nuovi:
 35, in italiano e inglese.
 
-**Verifiche.** Solo sintassi, `check_strings.py` e `check_params.py`. La compilazione la fa GitHub. Nessun APK né AAB. Stesse pagine
-nella copia privata (`develop`). Mai provato su un telefono o un tablet.
+**Verifiche.** Solo sintassi, `check_strings.py` e `check_params.py`. La compilazione la fa GitHub. Nessun APK. Mai provato su
+un telefono o un tablet.
 
 **Da provare.** Rotazione con l'audio acceso; le pagine sul telefono e sul tablet nelle due skin; trascinare pedali e scene; Studio con
 una sessione di più tracce; la Performance coi tasti tenuti premuti; le finestre di dialogo (le barre di Android tornano un attimo).
+
+## 7z57. Tutorial dentro l'app — FATTO (24/12), da provare sul telefono
+
+**Richiesta.** Il tutorial dentro l'app e, nelle impostazioni, la possibilità di rivederlo: si apre, si sceglie la parte che si vuole
+vedere e lo si chiude.
+
+**Com'è.** Impostazioni › Tutorial › «Rivedi il tutorial» (in orizzontale sta in «Modalità e aspetto»). Si apre l'indice con gli 11
+capitoli; un tocco apre il capitolo, la X torna all'indice e da lì chiude. Il tasto Indietro fa lo stesso. L'audio non si ferma.
+
+**Da solo** si apre al primo accesso, anche a chi aggiorna, finché non lo si chiude o salta una volta (`tutorial_seen`). In quel caso
+c'è «Salta» nell'indice e in ogni pagina: un tocco e si chiude. Aperto da Impostazioni «Salta» non c'è, resta la X.
+
+**Codice.** `ui/TutorialScreen.kt`: una WebView sopra l'app con `assets/tutorial/it.html` o `en.html` (stringa `tutorial_page`).
+Pagine e font arrivano dagli assets con `shouldInterceptRequest`; ogni altra richiesta prende 404, quindi niente rete. Se manca il
+componente WebView di Android o il suo processo muore, il tutorial si chiude e l'app resta aperta. Le pagine le scrive
+`docs/tutorial/generator/app.py`, che prende il posto delle tavole vecchie.
+
+**Schermi.** Le pagine sono 390×844, quelle «In orizzontale» 780×360. Se lo schermo è nell'altro verso la schermata si rimpicciolisce
+e il riquadro col testo le va accanto o sotto, a grandezza leggibile.
+
+**Accordatore.** Le sue due pagine mostrano quello cromatico: la scala dei cent in «Accorda», La4 e «Silenzia l'uscita» in «Opzioni».
+
+**Testi corretti.** «da left a right» in `perf_scan_hint` e `tremolo_hint_pan`; «La4» era fisso nell'accordatore, ora in inglese è
+«A4» (`a4_name`).
+
+**Verifiche.** Pagine rigenerate e controllate con `controlla.py` nelle due lingue, guardate in Chromium; `check_strings.py`,
+`check_params.py`. Compilazione e JUnit nella CI.
+
+**Da provare.** La comparsa dopo un aggiornamento, «Salta», la seconda apertura dell'app (non deve tornare), la rotazione a tutorial
+aperto, il tasto Indietro, l'audio acceso mentre è aperto.
 
 ## 7z58. Pagina Amp in oro e argento, con le scritte intere — FATTO (24/12), da provare sul telefono
 

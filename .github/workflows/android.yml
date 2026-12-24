@@ -226,5 +226,6 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           cp "$APK" "NamA2OnAndroid-$VER.apk"
           NOTES="docs/RELEASE-v$VER.md"; [ -f "$NOTES" ] || { echo "Note di rilascio" > /tmp/n.md; NOTES=/tmp/n.md; }
+          PRE=""; case "$VER" in *-*) PRE="--prerelease";; esac   # es. 0.5.0-beta1: non prende il posto dell'ultima versione
           gh release delete "v$VER" --yes 2>/dev/null || true
-          gh release create "v$VER" "NamA2OnAndroid-$VER.apk" --draft --target "${{ github.sha }}" --title "v$VER" --notes-file "$NOTES"
+          gh release create "v$VER" "NamA2OnAndroid-$VER.apk" --draft $PRE --target "${{ github.sha }}" --title "v$VER" --notes-file "$NOTES"

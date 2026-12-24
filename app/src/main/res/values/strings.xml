@@ -1194,5 +1194,10 @@
     <string name="display_strobe_short">Strobe</string>
     <string name="a4_lower">Lower A4</string>
     <string name="a4_higher">Higher A4</string>
+    <string name="a4_name">A4</string>
+    <string name="tutorial_page">en</string>
+    <string name="tutorial_title">Tutorial</string>
+    <string name="tutorial_hint">Pick a chapter and review it whenever you like.</string>
+    <string name="tutorial_open">Open the tutorial</string>
     <string name="place_0_1">%1$s of %2$s</string>
 </resources>
