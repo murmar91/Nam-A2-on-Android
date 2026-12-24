@@ -94,11 +94,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -377,6 +379,32 @@ internal fun fitText(
     }
 }
 
+/** Un passo di [fitLines]: il corpo e su quante righe. */
+@Immutable
+internal data class TextFit(val size: Float, val lines: Int)
+
+/**
+ * Il primo dei passi [steps] con cui [text] entra intero in [width]; se non basta nessuno l'ultimo, e il testo finisce coi puntini.
+ * Per i nomi dei file e dei preset, che possono essere lunghi: prima grande su una riga, poi più piccolo su due (§7z58).
+ */
+@Composable
+internal fun fitLines(
+    text: String, width: Dp, steps: List<TextFit>, weight: FontWeight = FontWeight.Bold, family: FontFamily = NeuFonts.sans, spacing: Float = 0f,
+): TextFit {
+    val measurer = rememberTextMeasurer()
+    val digits = LocalDigitCells.current
+    val room = with(LocalDensity.current) { width.roundToPx() }.coerceAtLeast(1)
+    val base = wStyle(14f, 14f, weight, family, spacing)
+    return remember(text, room, steps, base) {
+        steps.firstOrNull { step ->
+            val style = base.copy(fontSize = step.size.sp, lineHeight = (step.size * 1.2f).sp)
+            // si misura il testo com'è disegnato, con le cifre a celle fisse ([CellText])
+            val shown = digits?.cells(text, style) ?: AnnotatedString(text)
+            measurer.measure(shown, style, constraints = Constraints(maxWidth = room)).lineCount <= step.lines
+        } ?: steps.last()
+    }
+}
+
 // ------------------------------------------------------------------------------------------
 // Riquadri
 // ------------------------------------------------------------------------------------------
@@ -390,6 +418,13 @@ internal fun Modifier.wWell(radius: Dp = wd.wellR): Modifier = background(LocalN
 @Composable
 internal fun Modifier.wTrack(radius: Dp = wd.trackR): Modifier =
     background(LocalNeu.current.track, RoundedCornerShape(radius)).neuSunken(radius, small = true)
+
+/** Dentro un pannello di metallo o smaltato: i comandi scuri (pulsanti, interruttori, scelte) tornano ai colori della pagina. */
+@Composable
+internal fun PageInk(content: @Composable () -> Unit) {
+    val page = LocalPageNeu.current
+    if (page == null) content() else CompositionLocalProvider(LocalNeu provides page, content = content)
+}
 
 /** Filo orizzontale. */
 @Composable
@@ -674,42 +709,71 @@ internal fun WInfo(title: String, text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Una voce di [WTabs]: nome e, accanto, una scritta piccola. */
-internal class WTab(val name: String, val small: String = "", val weight: Float = 1f)
+/** Una voce di [WTabs]: nome e, accanto, una scritta piccola. Con [wrap] la scritta lunga va su due righe invece di finire coi puntini. */
+internal class WTab(val name: String, val small: String = "", val weight: Float = 1f, val wrap: Boolean = false)
 
 /** Schede: binario incavato, la scelta è una targhetta di metallo. */
 @Composable
 internal fun WTabs(
     tabs: List<WTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, height: Dp = 42.dp, size: Float = 19f,
     spacing: Float = 0.04f, smallReserve: List<String> = emptyList(),
+) = Row(
+    modifier.height(height).wTrack(12.dp).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+) {
+    tabs.forEachIndexed { i, tab ->
+        WTabKey(tab, i == selected, { onSelect(i) }, Modifier.weight(tab.weight).fillMaxHeight(), size, spacing, smallReserve = smallReserve)
+    }
+}
+
+/**
+ * Scelta fra poche voci corte, sullo stesso binario delle schede: si vede subito qual è quella scelta anche sopra un pannello di
+ * metallo (§7z58). [weights] = larghezze relative; con [stacked] le voci stanno una sopra l'altra, alte [height] ognuna.
+ */
+@Composable
+internal fun WSegments(
+    options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, height: Dp = wd.miniH,
+    size: Float = wd.of(16f, 20f, 18f), weights: List<Float> = emptyList(), stacked: Boolean = false,
+) {
+    val item: @Composable (Int, String, Modifier) -> Unit = { i, s, m ->
+        WTabKey(WTab(s), i == selected, { onSelect(i) }, m, size, 0f, role = Role.RadioButton, pad = 0.dp)
+    }
+    if (stacked) Column(modifier.wTrack(12.dp).padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        options.forEachIndexed { i, s -> item(i, s, Modifier.fillMaxWidth().height(height)) }
+    } else Row(modifier.height(height).wTrack(12.dp).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        options.forEachIndexed { i, s -> item(i, s, Modifier.weight(weights.getOrElse(i) { 1f }).fillMaxHeight()) }
+    }
+}
+
+/** Una targhetta del binario: di metallo quella scelta. */
+@Composable
+private fun WTabKey(
+    tab: WTab, selected: Boolean, onClick: () -> Unit, modifier: Modifier, size: Float, spacing: Float, role: Role = Role.Tab, pad: Dp = 5.dp,
+    smallReserve: List<String> = emptyList(),
 ) {
     val t = LocalNeu.current
+    val shape = RoundedCornerShape(9.dp)
     Row(
-        modifier.height(height).wTrack(12.dp).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier
+            .then(if (selected) Modifier.wMetal(shape) else Modifier)
+            .clip(shape)
+            .selectable(selected, role = role, onClick = onClick)
+            .padding(horizontal = pad),
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        tabs.forEachIndexed { i, tab ->
-            val sel = i == selected
-            val shape = RoundedCornerShape(9.dp)
-            Row(
-                Modifier
-                    .weight(tab.weight)
-                    .fillMaxHeight()
-                    .then(if (sel) Modifier.wMetal(shape) else Modifier)
-                    .clip(shape)
-                    .selectable(sel, role = Role.Tab, onClick = { onSelect(i) })
-                    .padding(horizontal = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val ink = if (sel && t.skin.classic) t.plateInk else t.ink
-                WTile(tab.name, size, color = ink, spacing = spacing)
-                if (tab.small.isNotEmpty()) WText(
-                    tab.small, 14f, Modifier.weight(1f, fill = false), FontWeight.SemiBold, if (sel) ink else t.ink2, reserve = smallReserve,
-                )
-            }
+        val ink = if (selected && t.skin.classic) t.plateInk else t.ink
+        val soft = if (selected) ink else t.ink2
+        WTile(tab.name, size, color = ink, spacing = spacing)
+        if (tab.small.isNotEmpty()) {
+            if (tab.wrap) BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                val fit = fitLines(tab.small, maxWidth, SmallSteps, FontWeight.SemiBold)
+                WText(tab.small, fit.size, weight = FontWeight.SemiBold, color = soft, line = fit.size * 1.12f, maxLines = fit.lines)
+            } else WText(tab.small, 14f, Modifier.weight(1f, fill = false), FontWeight.SemiBold, soft, reserve = smallReserve)
         }
     }
 }
+
+private val SmallSteps = listOf(TextFit(14f, 1), TextFit(13f, 2))
 
 /** Metallo della targa (oro o alluminio). */
 @Composable
@@ -984,16 +1048,19 @@ internal fun WLivePedal(name: String, enamelName: String, on: Boolean, modifier:
     }
 }
 
-/** Targa di un ampli della Live (metallo della skin); spento = molto scurito. */
+/** Targa di un ampli (metallo della skin), nella Live e nella pagina Amp; spento = molto scurito. */
 @Composable
-internal fun WAmpPlate(on: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun WAmpPlate(
+    on: Boolean, modifier: Modifier = Modifier, hPad: Dp = wd.of(10.dp, 18.dp, 14.dp), vPad: Dp = wd.of(6.dp, 10.dp, 7.dp),
+    arrangement: Arrangement.Vertical = Arrangement.SpaceBetween, content: @Composable ColumnScope.() -> Unit,
+) {
     val t = LocalNeu.current
     val c = pedalColors(t, "NAM", on)
     val r = pedalRadius(t, wd.of(11.dp, 10.dp), wd.of(9.dp, 8.dp))
     CompositionLocalProvider(LocalNeu provides t.copy(ink = c.ink, primary = c.ink, title = c.ink, secondary = c.ink)) {
         Column(
-            modifier.wEnamel(c, r, edge = if (on) t.pipe else Color.Black).padding(horizontal = wd.of(10.dp, 18.dp, 14.dp), vertical = wd.of(6.dp, 10.dp, 7.dp)),
-            verticalArrangement = Arrangement.SpaceBetween, content = content,
+            modifier.wEnamel(c, r, edge = if (on) t.pipe else Color.Black).padding(horizontal = hPad, vertical = vPad),
+            verticalArrangement = arrangement, content = content,
         )
     }
 }

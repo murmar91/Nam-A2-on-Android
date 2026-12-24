@@ -265,6 +265,12 @@ private fun ColumnScope.LookPart(host: PlayerHost, row: Boolean) {
         }
     }
     if (row) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { mode(); look() } else { mode(); look() }
+    WHair()
+    Column {
+        WCard(T.s(R.string.tutorial_title), size = wd.of(20f, 24f, 22f))
+        WMeta(T.s(R.string.tutorial_hint), maxLines = 2)
+    }
+    WBtn(T.s(R.string.tutorial_open), { host.tutorialOpen = true })
 }
 
 @Composable

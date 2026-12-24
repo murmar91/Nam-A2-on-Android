@@ -283,6 +283,9 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     override var activeGlobalId by mutableStateOf<String?>(null)
     override var tunerOpen by mutableStateOf(false)
     override var padOpen by mutableStateOf(false)
+    override var tutorialOpen by mutableStateOf(false)
+    override var tutorialSeen by mutableStateOf(false)
+        private set
     override var tone3000Slot by mutableIntStateOf(-1)
     override var tone3000Url by mutableStateOf(org.nama2.android.tone.ModelDownload.START_URL)
     override val slots = List(2) { SlotState() }
@@ -695,6 +698,9 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         AppLog.log("Uscite precedenti del processo:\n" + exitReasonsText())
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         prefs = getSharedPreferences("nam_a2_player", MODE_PRIVATE)
+        // tutorial (§7z57): al primo accesso si apre da solo, anche a chi aggiorna, finché non lo si chiude o salta una volta
+        tutorialSeen = prefs.getBoolean("tutorial_seen", false)
+        tutorialOpen = !tutorialSeen
         usbDriver = UsbDriver.ofProcess(this) // uno per processo (§7z49): in un'Activity ricreata la scheda aperta resta sua
         usbDriverAll = prefs.getBoolean("usb_driver_all", true)
 
@@ -1884,6 +1890,12 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         prefs.edit().putBoolean("easy", easy).apply()
     }
 
+    override fun closeTutorial() {
+        tutorialOpen = false
+        tutorialSeen = true
+        prefs.edit().putBoolean("tutorial_seen", true).apply()
+    }
+
     override fun chooseSkin(skin: Skin) {
         this.skin = skin
         prefs.edit().putInt("skin", skin.ordinal).apply()
@@ -2837,7 +2849,9 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             parts += "%.0f ms".format(o.optDouble("seconds") * 1000.0)
             val fileRate = o.optDouble("fileRate", 0.0)
             val engineRate = o.optDouble("engineRate", 0.0)
-            if (fileRate > 0) parts += T.s(R.string.file_0_khz, "%.1f".format(fileRate / 1000.0)) + if (abs(fileRate - engineRate) > 1.0 && engineRate > 0) T.s(R.string.s_0_khz, (engineRate / 1000.0).let { "%.1f".format(it) }) else ""
+            // «44,1 → 48,0 kHz» = ricampionata; una sola frequenza = il file è già a quella del motore
+            if (fileRate > 0) parts += if (abs(fileRate - engineRate) > 1.0 && engineRate > 0) "%.1f → %.1f kHz".format(fileRate / 1000.0, engineRate / 1000.0)
+            else "%.1f kHz".format(fileRate / 1000.0)
             if (o.optInt("channels", 1) > 1) parts += T.s(R.string.stereo_mono)
             if (o.optBoolean("truncated")) parts += T.s(R.string.cut_0_s, "%.0f".format(o.optDouble("maxSeconds", 1.0)))
             if (o.optDouble("echoCut", 0.0) > 0.0) parts += T.s(R.string.ir_echo_removed)
@@ -2873,7 +2887,8 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
             pendingPedalCopy.remove(slot)?.let { v -> v.forEachIndexed { i, x -> setParamRaw(Param.pnamControl(pedalControls(slot), i), x) } }
             s.slimmable = o.optBoolean("slimmable") || (pn?.hasLite == true)
             val parts = mutableListOf<String>()
-            o.optString("name").takeIf { it.isNotBlank() }?.let { parts += it }
+            // il nome scritto nel modello si mostra solo se dice qualcosa in più di quello del file, che si legge appena sopra
+            o.optString("name").takeIf { it.isNotBlank() && !org.nama2.android.tone.LibNames.repeats(it, s.fileName) }?.let { parts += it }
             if (pn != null) parts += T.s(R.string.pnam_parametric, pn.controls.size.toString())
             // se il modello è «slimmable» l'app mostra da sola la scelta Lite/Full; qui si scrive solo la dimensione fissa
             if (!s.slimmable) parts += T.s(R.string.s_0_fixed_size, o.optString("architecture"))

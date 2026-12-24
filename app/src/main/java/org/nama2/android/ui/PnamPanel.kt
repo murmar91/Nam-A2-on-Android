@@ -90,7 +90,8 @@ private fun PnamSwitch(host: PlayerHost, c: PnamControl, id: Int, enabled: Boole
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             c.positions.forEachIndexed { k, name ->
                 val pos = c.min.roundToInt() + k
-                NeuChip(name, pos == cur, { if (enabled) host.setParam(id, pos.toFloat()) })
+                // nella pagina Amp i tasti stanno sul pannello di metallo: tornano ai colori della pagina
+                PageInk { NeuChip(name, pos == cur, { if (enabled) host.setParam(id, pos.toFloat()) }) }
             }
         }
     }

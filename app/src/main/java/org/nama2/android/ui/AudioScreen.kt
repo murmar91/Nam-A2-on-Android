@@ -207,6 +207,13 @@ fun AudioScreen(host: PlayerHost, modifier: Modifier = Modifier) {
             // solo le skin offerte (Classic M e Classic F, §7z29)
             val skins = Skin.choices
             NeuChoiceRow(skins.map { it.label }, skins.indexOf(host.skin), { host.chooseSkin(skins[it]) })
+            NeuWell(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NeuCardTitle(T.s(R.string.tutorial_title))
+                    NeuText(T.s(R.string.tutorial_hint), size = 12, alpha = 0.7f)
+                    NeuButton(T.s(R.string.tutorial_open), { host.tutorialOpen = true })
+                }
+            }
             BackupCard(host)
             if (host.running) NeuWell(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

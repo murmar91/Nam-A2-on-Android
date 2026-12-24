@@ -164,7 +164,6 @@
     <string name="export_saved">Esportazione salvata</string>
     <string name="expression">"Espressione → "</string>
     <string name="expression_pedal">Pedale d\'espressione</string>
-    <string name="file_0_khz">file %1$s kHz</string>
     <string name="file_cant_be_opened">file non apribile</string>
     <string name="file_contains_no_audio">Il file non contiene audio</string>
     <string name="file_too_large">File troppo grande</string>
@@ -406,7 +405,6 @@
     <string name="s_0_fixed_size">%1$s (dimensione fissa)</string>
     <string name="s_0_goes_through_amp">" · «%1$s» passa dall\'ampli"</string>
     <string name="s_0_has_video">«%1$s» ha il video</string>
-    <string name="s_0_khz">" → %1$s kHz"</string>
     <string name="s_0_saved_1">%1$s salvata (%2$s)</string>
     <string name="s_0_saved_with_video">%1$s salvata con il video</string>
     <string name="s_0_takes">%1$s take</string>
@@ -697,7 +695,7 @@
     <string name="gate_auto_needs_engine">Accendi il motore per regolare il gate.</string>
     <string name="tremolo_hint_classic">Classic: il volume sale e scende, come il tremolo di un ampli.</string>
     <string name="tremolo_hint_harmonic">Harmonic: bassi e alti si alternano (divisi a 700 Hz): uno scintillio più morbido, vintage.</string>
-    <string name="tremolo_hint_pan">Pan: il suono passa da left a right a potenza costante (serve l\'uscita stereo).</string>
+    <string name="tremolo_hint_pan">Pan: il suono passa da sinistra a destra a potenza costante (serve l\'uscita stereo).</string>
     <string name="tremolo_sync_hint" formatted="false">Frequenza dal tempo (%1$.0f BPM): tocca un valore di nota.</string>
     <string name="tremolo_sync_none">Imposta il tempo con TAP nella pagina Delay per agganciare la frequenza.</string>
     <string name="pitch_hint_poly">Poly: fino a due ottave sopra e sotto, ogni nota dell\'accordo per conto suo, con poco ritardo. Detune sulle ottave sopra dà il luccichio delle 12 corde; Attack fa entrare piano ogni nota; Q rende il filtro risonante.</string>
@@ -863,7 +861,7 @@
     <string name="perf_connect_first">Prima collega la pedaliera in Impostazioni › Controller MIDI.</string>
     <string name="perf_configure">Configura la pedaliera</string>
     <string name="perf_scan_title">Premi i tasti, uno alla volta</string>
-    <string name="perf_scan_hint">Premi e rilascia ogni tasto una volta, da left a right. Se c\'è un pedale d\'espressione, muovilo. Poi tocca Fine.</string>
+    <string name="perf_scan_hint">Premi e rilascia ogni tasto una volta, da sinistra a destra. Se c\'è un pedale d\'espressione, muovilo. Poi tocca Fine.</string>
     <string name="perf_scan_waiting">In attesa del primo tasto…</string>
     <string name="perf_key_momentary">Manda il rilascio: breve, lunga, molto lunga e tasto dedicato</string>
     <string name="perf_key_no_release">Senza rilascio (Program Change o a levetta): solo breve</string>
@@ -1195,4 +1193,10 @@
     <string name="display_strobe_short">Strobo</string>
     <string name="a4_lower">La4 più basso</string>
     <string name="a4_higher">La4 più alto</string>
+    <string name="a4_name">La4</string>
+    <string name="tutorial_page">it</string>
+    <string name="tutorial_title">Tutorial</string>
+    <string name="tutorial_hint">Scegli un capitolo e rivedilo quando vuoi.</string>
+    <string name="tutorial_open">Rivedi il tutorial</string>
+    <string name="place_0_1">%1$s di %2$s</string>
 </resources>

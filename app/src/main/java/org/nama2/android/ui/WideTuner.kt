@@ -102,7 +102,7 @@ private fun RowScope.TunerPlate(host: PlayerHost, tc: TunerController, onClose: 
         Box {
             var menu by remember { mutableStateOf(false) }
             val page = LocalPageNeu.current ?: LocalNeu.current
-            PlateText("La4 ${tc.a4.roundToInt()} Hz", { menu = true }, arrow = true)
+            PlateText(T.s(R.string.a4_name) + " ${tc.a4.roundToInt()} Hz", { menu = true }, arrow = true)
             DropdownMenu(menu, { menu = false }, containerColor = page.surfaceVar) {
                 CompositionLocalProvider(LocalNeu provides page) { A4Keys(tc, Modifier.padding(horizontal = 14.dp, vertical = 6.dp).width(236.dp)) }
             }
@@ -134,7 +134,7 @@ private fun ColumnScope.TunerPanel(tc: TunerController, onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f)) {
             WTitle(T.s(R.string.tuner), size = 44f)
-            WMeta(T.s(R.string.chromatic) + " · La4 ${tc.a4.roundToInt()} Hz")
+            WMeta(T.s(R.string.chromatic) + " · " + T.s(R.string.a4_name) + " ${tc.a4.roundToInt()} Hz")
         }
         WRound(NavKind.CLOSE, T.s(R.string.close_tuner), onClose, size = 48.dp)
     }
@@ -144,7 +144,7 @@ private fun ColumnScope.TunerPanel(tc: TunerController, onClose: () -> Unit) {
         WChip(T.s(R.string.display_strobe), tc.strobe, { tc.chooseDisplayStyle(TunerController.STYLE_STROBE) }, hPad = 15.dp)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        WText("La4", 20f, Modifier.weight(1f), FontWeight.Bold, LocalNeu.current.secondary, family = NeuFonts.heading, spacing = 0.05f)
+        WText(T.s(R.string.a4_name), 20f, Modifier.weight(1f), FontWeight.Bold, LocalNeu.current.secondary, family = NeuFonts.heading, spacing = 0.05f)
         A4Keys(tc, Modifier.width(if (tc.a4.roundToInt() == 440) 222.dp else 290.dp))
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

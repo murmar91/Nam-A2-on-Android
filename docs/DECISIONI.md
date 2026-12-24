@@ -3390,8 +3390,7 @@ lunghe; un effetto doppio con «Copia su…»; il Chorus aperto dalla Live.
 **Richiesta.** «Parte dal minimo, sale da sola è una descrizione da togliere da qualsiasi app. Per il resto scrivi il codice di tutto
 e importalo nelle due repo.» I disegni sono le due tele aperte prima: telefono 780×360 e tablet 1280×800 (con la variante 960×600).
 
-**Frase tolta.** «Parte dal minimo, sale da sola» non c'è più da nessuna parte: Android (privata e pubblica) e macOS. Non rimetterla,
-nemmeno dietro la «i».
+**Frase tolta.** «Parte dal minimo, sale da sola» non c'è più da nessuna parte. Non rimetterla, nemmeno dietro la «i».
 
 **Verticale.** Resta com'era. Cambia solo il codice sotto: i pezzi che servono anche in orizzontale sono usciti dalle pagine.
 
@@ -3441,8 +3440,80 @@ ingresso e uscita sono microfono e cassa del telefono: fischierebbe.
 verticale: i componenti comuni (`Neu*`) prendono da lì le misure. Tolto il parametro `landscape` dalle pagine. Testi nuovi:
 35, in italiano e inglese.
 
-**Verifiche.** Solo sintassi, `check_strings.py` e `check_params.py`. La compilazione la fa GitHub. Nessun APK né AAB. Stesse pagine
-nella copia privata (`develop`). Mai provato su un telefono o un tablet.
+**Verifiche.** Solo sintassi, `check_strings.py` e `check_params.py`. La compilazione la fa GitHub. Nessun APK. Mai provato su
+un telefono o un tablet.
 
 **Da provare.** Rotazione con l'audio acceso; le pagine sul telefono e sul tablet nelle due skin; trascinare pedali e scene; Studio con
 una sessione di più tracce; la Performance coi tasti tenuti premuti; le finestre di dialogo (le barre di Android tornano un attimo).
+
+## 7z57. Tutorial dentro l'app — FATTO (24/12), da provare sul telefono
+
+**Richiesta.** Il tutorial dentro l'app e, nelle impostazioni, la possibilità di rivederlo: si apre, si sceglie la parte che si vuole
+vedere e lo si chiude.
+
+**Com'è.** Impostazioni › Tutorial › «Rivedi il tutorial» (in orizzontale sta in «Modalità e aspetto»). Si apre l'indice con gli 11
+capitoli; un tocco apre il capitolo, la X torna all'indice e da lì chiude. Il tasto Indietro fa lo stesso. L'audio non si ferma.
+
+**Da solo** si apre al primo accesso, anche a chi aggiorna, finché non lo si chiude o salta una volta (`tutorial_seen`). In quel caso
+c'è «Salta» nell'indice e in ogni pagina: un tocco e si chiude. Aperto da Impostazioni «Salta» non c'è, resta la X.
+
+**Codice.** `ui/TutorialScreen.kt`: una WebView sopra l'app con `assets/tutorial/it.html` o `en.html` (stringa `tutorial_page`).
+Pagine e font arrivano dagli assets con `shouldInterceptRequest`; ogni altra richiesta prende 404, quindi niente rete. Se manca il
+componente WebView di Android o il suo processo muore, il tutorial si chiude e l'app resta aperta. Le pagine le scrive
+`docs/tutorial/generator/app.py`, che prende il posto delle tavole vecchie.
+
+**Schermi.** Le pagine sono 390×844, quelle «In orizzontale» 780×360. Se lo schermo è nell'altro verso la schermata si rimpicciolisce
+e il riquadro col testo le va accanto o sotto, a grandezza leggibile.
+
+**Accordatore.** Le sue due pagine mostrano quello cromatico: la scala dei cent in «Accorda», La4 e «Silenzia l'uscita» in «Opzioni».
+
+**Testi corretti.** «da left a right» in `perf_scan_hint` e `tremolo_hint_pan`; «La4» era fisso nell'accordatore, ora in inglese è
+«A4» (`a4_name`).
+
+**Verifiche.** Pagine rigenerate e controllate con `controlla.py` nelle due lingue, guardate in Chromium; `check_strings.py`,
+`check_params.py`. Compilazione e JUnit nella CI.
+
+**Da provare.** La comparsa dopo un aggiornamento, «Salta», la seconda apertura dell'app (non deve tornare), la rotazione a tutorial
+aperto, il tasto Indietro, l'audio acceso mentre è aperto.
+
+## 7z58. Pagina Amp in oro e argento, con le scritte intere — FATTO (24/12), da provare sul telefono
+
+**Richiesta.** «La scritta Rimuovi non è perfettamente leggibile e in realtà non lo è nemmeno il nome del titolo del preset. Cerca di
+rendere tutto più leggibile e più ordinato, ed inoltre, come abbiamo fatto per i pedali, anche questa tab deve avere il suo colore: in
+Classic M dello stesso colore giallo oro, in Classic F dello stesso colore argento.» (screenshot della pagina Amp in orizzontale)
+
+**Colore.** In orizzontale modello e IR stanno ognuno in un pannello di metallo, gli stessi toni dei pedali NAM della Board e delle targhe
+della Live: oro in Classic M, alluminio in Classic F. Ogni pannello segue il suo interruttore: spento è scurito del 58 %, con le scritte
+crema e le manopole a luce bassa. Senza IR il suo pannello è spento. Anche Collegamento e Normalizza sono pannelli di metallo. I comandi
+sopra restano scuri. Contrasto delle scritte almeno 5,4:1 in ogni punto della sfumatura (`KnobPanelTest`).
+
+**Scritte intere.** I quattro pulsanti sono larghi uguali, due per riga, in fila fra i due pannelli. Il nome del file è come nella
+Libreria (`LibNames.clean`: senza estensione e trattini bassi): grande su una riga, i più lunghi su due o tre, più piccoli. Durante il
+caricamento il pulsante dice «Attendi…», che ci sta. Non c'è più Acceso/Spento accanto all'interruttore: lo dice il colore.
+
+**Ordine.** Le scelte (A2-Lite/Full, lunghezza della IR, serie/parallelo) sono su un binario come le schede, con la voce scelta in
+metallo. La scheda del NAM aperto non ripete il nome del file: sta intero nel pannello; quella dell'altro lo mostra anche su due righe.
+Nella riga dei dati il nome scritto nel modello compare solo se dice qualcosa in più del nome del file (`LibNames.repeats`), e la IR
+ricampionata è «44,1 → 48,0 kHz» invece di «file 44,1 kHz → 48,0 kHz».
+
+**Nome del preset.** Nella targa del telefono prende tutto lo spazio libero: da 22 a 26 sp, con «33 di 35» di fianco invece che sotto.
+Un nome lungo si restringe e poi va su due righe. Prima le due righe erano più alte della casella: in Compose una riga di testo non è
+mai più bassa del suo font (1,3 em Atkinson, 1,2 em Big Shoulders), anche con un'interlinea minore. Vale per i prossimi conti.
+
+**Tablet.** Per ogni NAM due pannelli, modello sopra e IR sotto. Collegamento e Normalizza stanno in fondo anche sul tablet piccolo, che
+non ha più la loro scheda.
+
+**Libreria.** A sinistra il NAM che riceve i file è lo stesso pannello di metallo; l'altro resta scuro. Sul tablet i pulsanti non si
+tagliano più e le manopole stanno sotto.
+
+**Verticale.** Tutte le manopole del NAM (quelle del file parametrico, Drive, Volume e livello della IR) stanno in un solo `KnobPanel`
+oro o argento, come nei pedali. Il resto della pagina non cambia.
+
+**Codice.** `WideAmp.kt` rifatto (`AmpPanel`, `AmpHead`, `AmpKeys`, `AmpControls`, `LinkRow`, `SidePanel`, `TwinPanel`); in `WideKit.kt`
+`fitLines`, `PageInk`, `WSegments`, e `WAmpPlate` con margini a scelta; `PlatePreset` in `WideFrame.kt`; `AmpScreen.kt`.
+
+**Verifiche.** Sintassi, importazioni, tipi contro le firme di Compose riscritte a mano, `check_strings.py`, `check_params.py`,
+contrasti. Disegnata nel browser coi font veri e le misure del codice, dopo aver controllato che la pagina vecchia disegnata così
+coincidesse con lo screenshot. Compilazione e JUnit nella CI. Mai provata sul telefono.
+
+**Da provare.** Le due skin; NAM 2 vuoto; IR spenta e tolta; un NAM parametrico; nomi lunghi; la Libreria; la pagina in verticale.

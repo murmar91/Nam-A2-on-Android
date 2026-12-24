@@ -112,7 +112,7 @@ internal fun NoteReadout(
 @Composable
 private fun ReferenceStepper(tc: TunerController) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        NeuLabel("La4", Modifier.padding(end = 2.dp))
+        NeuLabel(T.s(R.string.a4_name), Modifier.padding(end = 2.dp))
         NeuButton("−", { tc.chooseA4(tc.a4 - 1f) }, enabled = tc.a4 > TunerController.A4_MIN, height = 40.dp)
         NeuText("${tc.a4.roundToInt()} Hz", size = 15, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.width(64.dp), textAlign = TextAlign.Center)
         NeuButton("+", { tc.chooseA4(tc.a4 + 1f) }, enabled = tc.a4 < TunerController.A4_MAX, height = 40.dp)
@@ -229,7 +229,7 @@ private fun TunerHeader(tc: TunerController, onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             NeuPageTitle(T.s(R.string.tuner))
-            NeuMeta(T.s(R.string.chromatic) + " · La4 ${tc.a4.roundToInt()} Hz")
+            NeuMeta(T.s(R.string.chromatic) + " · " + T.s(R.string.a4_name) + " ${tc.a4.roundToInt()} Hz")
         }
         NeuIconButton(NavKind.CLOSE, onClose, size = 44.dp, description = T.s(R.string.close_tuner))
     }

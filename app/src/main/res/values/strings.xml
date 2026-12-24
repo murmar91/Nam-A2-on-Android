@@ -165,7 +165,6 @@
     <string name="export_saved">Export saved</string>
     <string name="expression">"Expression → "</string>
     <string name="expression_pedal">Expression pedal</string>
-    <string name="file_0_khz">file %1$s kHz</string>
     <string name="file_cant_be_opened">file can\'t be opened</string>
     <string name="file_contains_no_audio">The file contains no audio</string>
     <string name="file_too_large">File too large</string>
@@ -407,7 +406,6 @@
     <string name="s_0_fixed_size">%1$s (fixed size)</string>
     <string name="s_0_goes_through_amp">" · “%1$s” goes through the amp"</string>
     <string name="s_0_has_video">“%1$s” has video</string>
-    <string name="s_0_khz">" → %1$s kHz"</string>
     <string name="s_0_saved_1">%1$s saved (%2$s)</string>
     <string name="s_0_saved_with_video">%1$s saved with video</string>
     <string name="s_0_takes">%1$s takes</string>
@@ -1196,4 +1194,10 @@
     <string name="display_strobe_short">Strobe</string>
     <string name="a4_lower">Lower A4</string>
     <string name="a4_higher">Higher A4</string>
+    <string name="a4_name">A4</string>
+    <string name="tutorial_page">en</string>
+    <string name="tutorial_title">Tutorial</string>
+    <string name="tutorial_hint">Pick a chapter and review it whenever you like.</string>
+    <string name="tutorial_open">Open the tutorial</string>
+    <string name="place_0_1">%1$s of %2$s</string>
 </resources>

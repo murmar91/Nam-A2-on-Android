@@ -17,6 +17,16 @@ class LibNamesTest {
     fun cleanRemovesExtensionAndUnderscores() {
         assertEquals("SLAMMIN DUMBLE FORD OD 2", LibNames.clean("SLAMMIN_DUMBLE_FORD_OD_2.nam"))
         assertEquals("cab 1", LibNames.clean("cab_1.WAV"))
+        assertEquals("King of Tone", LibNames.clean("King_of_Tone.pnam"))
+    }
+
+    @Test
+    fun modelNameAlreadyInTheFileIsNotRepeated() {
+        assertTrue(LibNames.repeats("SLAMMIN_DUMBLE_FORD_OD_MAIN_S", "SLAMMIN_DUMBLE_FORD_OD_MAIN_SM57.nam"))
+        assertTrue(LibNames.repeats("Plexi 100W", "plexi-100w_di.nam"))
+        assertFalse(LibNames.repeats("JCM 800", "model.nam"))
+        assertFalse(LibNames.repeats("JCM 800", null))
+        assertFalse(LibNames.repeats(" - ", "model.nam"))
     }
 
     @Test
