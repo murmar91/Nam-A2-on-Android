@@ -25,12 +25,24 @@ def pag(titolo, passi=(), guida='', coda='', schermo='', segni=(), sopra='', **k
 
 # ------------------------------------------------------------------ disegni dei primi passi
 
+def jack(x, y):
+    return f'<g><circle cx="{x}" cy="{y}" r="17" fill="#8D8F8C"/><circle cx="{x}" cy="{y}" r="14" fill="#2B2C2C"/><circle cx="{x}" cy="{y}" r="8.5" fill="#050505"/></g>'
+
+
+def spina(x, y):
+    return f'<rect x="{x-8}" y="{y-6}" width="16" height="20" rx="3" fill="#C9CAC5"/><rect x="{x-13}" y="{y+12}" width="26" height="46" rx="6" fill="#23201A" stroke="#4A4335"/><path d="M{x-13} {y+24}h26M{x-13} {y+32}h26" stroke="#4A4335" stroke-width="2"/>'
+
+
+def cavo(d, c):
+    return f'<path d="{d}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="11" stroke-linecap="round" transform="translate(2 4)"/><path d="{d}" fill="none" stroke="{c}" stroke-width="9" stroke-linecap="round"/><path d="{d}" fill="none" stroke="{mix(c, "#FFFFFF", .32)}" stroke-width="2" stroke-linecap="round" transform="translate(-2 -1)"/>'
+
+
+def nastro(x, y, t, w):
+    return f'<div class="tape" style="position:absolute;left:{x}px;top:{y}px;width:{w}px;justify-content:center;padding:0 4px;height:28px;font-size:16px">{t}</div>'
+
+
 def collegamenti():
     """Chitarra e cuffie nella scheda, scheda nel telefono."""
-    jack = lambda x, y: (f'<g><circle cx="{x}" cy="{y}" r="17" fill="#8D8F8C"/><circle cx="{x}" cy="{y}" r="14" fill="#2B2C2C"/><circle cx="{x}" cy="{y}" r="8.5" fill="#050505"/></g>')
-    spina = lambda x, y: (f'<rect x="{x-8}" y="{y-6}" width="16" height="20" rx="3" fill="#C9CAC5"/><rect x="{x-13}" y="{y+12}" width="26" height="46" rx="6" fill="#23201A" stroke="#4A4335"/><path d="M{x-13} {y+24}h26M{x-13} {y+32}h26" stroke="#4A4335" stroke-width="2"/>')
-    cavo = lambda d, c: f'<path d="{d}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="11" stroke-linecap="round" transform="translate(2 4)"/><path d="{d}" fill="none" stroke="{c}" stroke-width="9" stroke-linecap="round"/><path d="{d}" fill="none" stroke="{mix(c, "#FFFFFF", .32)}" stroke-width="2" stroke-linecap="round" transform="translate(-2 -1)"/>'
-    nastro = lambda x, y, t, w: (f'<div class="tape" style="position:absolute;left:{x}px;top:{y}px;width:{w}px;justify-content:center;padding:0 4px;height:28px;font-size:16px">{t}</div>')
     pad = ''.join(f'<rect x="{150+i%3*31}" y="{98+i//3*31}" width="26" height="26" rx="4" fill="{c}"/>' for i, c in enumerate(('#6F7275', '#9A2F27', '#E07B1A', '#2F7D33', '#CAA24F', '#7DB4DA')))
     svg = (f'<svg width="390" height="620" viewBox="0 0 390 620" style="position:absolute;left:0;top:0" aria-hidden="true">'
            f'{cavo("M195 206 C195 250 195 240 195 292", "#6F7275")}'
@@ -63,6 +75,42 @@ def lente():
     return (f'<div style="position:absolute;z-index:3;left:12px;top:148px;width:236px;background:#EFE3C4;color:#15110A;border-radius:10px;box-shadow:0 0 0 1.5px #15110A,0 10px 28px #000000B3;padding:16px 22px 12px;display:flex;align-items:center;justify-content:space-between">'
             f'<svg width="26" height="14" viewBox="0 0 26 14" style="position:absolute;left:30px;top:-13px" aria-hidden="true"><path d="M0 14L13 0L26 14Z" fill="#EFE3C4" stroke="#15110A" stroke-width="1.5"/><path d="M1 14.6h24" stroke="#EFE3C4" stroke-width="3"/></svg>'
             f'{v(False, S("off"))}<svg width="34" height="20" viewBox="0 0 34 20" aria-hidden="true" style="margin-top:-22px"><path d="M2 10H30M22 3L30 10L22 17" fill="none" stroke="#15110A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{v(True, S("on"))}</div>')
+
+
+# ------------------------------------------------------------------ disegno dell'ultima pagina
+
+def valvola(x):
+    """Una valvola accesa, nella vetrina di grazie()."""
+    return (f'<g transform="translate({x} 4)"><ellipse cx="0" cy="138" rx="58" ry="78" fill="url(#alone)" class="scalda"/>'
+            f'<path d="M-13 98V186M13 98V186" stroke="#8C7B60" stroke-width="1.6"/><rect x="-11" y="106" width="22" height="66" rx="3" fill="url(#placca)"/>'
+            f'<g class="scalda"><rect x="-3" y="110" width="6" height="58" rx="3" fill="url(#filo)"/><ellipse cx="0" cy="180" rx="15" ry="9" fill="url(#brace)"/><ellipse cx="0" cy="101" rx="12" ry="6" fill="url(#brace)"/></g>'
+            f'<path d="M-17 105H17M-17 174H17" stroke="#D8CDB0" stroke-opacity=".75" stroke-width="2.4" stroke-linecap="round"/>'
+            f'<path d="M-22 190V98C-22 82 -14 74 -5 71.5C-3.5 71 -3.5 63 0 63S3.5 71 5 71.5C14 74 22 82 22 98V190Z" fill="url(#vetro)" stroke="#FFE9C8" stroke-opacity=".5" stroke-width="1.4"/>'
+            f'<path d="M-20.5 96C-20 83 -13 76 -5 73C-2 72 2 72 5 73C13 76 20 83 20.5 96C10 90 -10 90 -20.5 96Z" fill="url(#specchio)"/>'
+            f'<path d="M-16 104V170" stroke="#FFF6E2" stroke-opacity=".5" stroke-width="2.4" stroke-linecap="round"/>'
+            f'<rect x="-19" y="186" width="38" height="20" rx="4" fill="#0D0B08" stroke="#4A4335"/><path d="M-18 190H18" stroke="#8D8F8C" stroke-width="2"/></g>')
+
+
+def grazie():
+    """Il rapporto entra come un jack nell'ampli: le valvole si scaldano e sei manopole salgono a 10 sopra GRAZIE (THANKS)."""
+    sfuma = lambda i, *f, k='linear', a='x1="0" y1="0" x2="0" y2="1"': f'<{k}Gradient id="{i}" {a}>' + ''.join(f'<stop offset="{o}" stop-color="{c}" stop-opacity="{q}"/>' for o, c, q in f) + f'</{k}Gradient>'
+    tondo = dict(k='radial', a='cx=".5" cy=".5" r=".5"')
+    defs = (sfuma('alone', (0, '#FF9A3C', .62), (.45, '#F0761E', .26), (1, '#F0761E', 0), **tondo)
+            + sfuma('riverbero', (0, '#F0761E', .3), (1, '#F0761E', 0), **tondo)
+            + sfuma('brace', (0, '#FFE3AE', 1), (.4, '#FF9D3F', .75), (1, '#FF7A1A', 0), **tondo)
+            + sfuma('filo', (0, '#FF9A3C', 1), (.5, '#FFE9BE', 1), (1, '#FF9A3C', 1))
+            + sfuma('placca', (0, '#17130E', 1), (.35, '#584C3D', 1), (.65, '#3A3127', 1), (1, '#120F0B', 1), a='x1="0" y1="0" x2="1" y2="0"')
+            + sfuma('vetro', (0, '#FFE9C8', .16), (.3, '#FFE9C8', .03), (1, '#FFB566', .12))
+            + sfuma('specchio', (0, '#E4E7E6', .85), (1, '#8D8F8C', .12))
+            + sfuma('fondo', (0, '#0A0806', 1), (.55, '#1A0F07', 1), (1, '#4A230B', 1)))
+    svg = (f'<svg width="390" height="640" viewBox="0 0 390 640" style="position:absolute;left:0;top:0" aria-hidden="true"><defs>{defs}<clipPath id="vano"><rect x="12" y="46" width="366" height="166" rx="10"/></clipPath></defs>'
+           f'<ellipse cx="195" cy="206" rx="230" ry="120" fill="url(#riverbero)" class="scalda"/><rect x="12" y="46" width="366" height="166" rx="10" fill="url(#fondo)"/><g clip-path="url(#vano)">{"".join(valvola(x) for x in (62, 151, 239, 328))}</g>'
+           f'<rect x="12.75" y="46.75" width="364.5" height="164.5" rx="9.5" fill="none" stroke="#000" stroke-width="1.5"/><path d="M22 212.5H368" stroke="#FFFFFF" stroke-opacity=".12"/>'
+           f'{cavo("M195 448 C195 506 238 520 236 640", "#7DB4DA")}{jack(195, 394)}{spina(195, 396)}</svg>')
+    pom = ''.join(f'<div class="col w1 sale" style="align-items:center;gap:1px;--i:{i}">{knob(1, 54, DARK, .9)}<span class="bs" style="font-size:38px;line-height:38px">{x}</span></div>' for i, x in enumerate(L('GRAZIE', 'THANKS')))
+    larg = 128 if testi.lingua == 'it' else 108  # il nastro sta a cavallo del cavo, che lì passa da x = 204
+    return (f'<div class="tex"></div>{svg}<div class="plate" style="position:absolute;left:12px;right:12px;top:224px;height:118px;display:flex;padding:11px 7px 0">{pom}</div>'
+            f'<span class="lbl" style="position:absolute;left:155px;top:354px;width:80px;text-align:center;opacity:.9">Input</span>{nastro(204 - larg // 2, 482, L("Il tuo rapporto", "Your report"), larg)}')
 
 
 # ------------------------------------------------------------------ capitoli
@@ -104,12 +152,12 @@ def capitoli():
         pag(L('Cambia suono', 'Change sound'),
             [L(f'{b("◀ ▶")} cambiano preset.', f'{b("◀ ▶")} change preset.'),
              L(f'Tocca il {b("nome")}: apre l’elenco preset.', f'Tap the {b("name")} to see the preset list.')],
-            schermo=sch(V.board(1)), segni=[s('prev', 1, pad=2, r=25), s('next', None, pad=2, r=25), s('nome', 2, 'tap', gx=.55, gy=1.1, pad=(6, 5), r=12, at='bl')]),
+            schermo=sch(V.board()), segni=[s('prev', 1, pad=2, r=25), s('next', None, pad=2, r=25), s('nome', 2, 'tap', gx=.55, gy=1.1, pad=(6, 5), r=12, at='bl')]),
         pag(S('global_preset'),
             [L(f'{b("Tocca")}: carica. {b("Tieni premuto")}: sposta.', f'{b("Tap")}: load. {b("Hold")}: move.'),
              L(f'{b("⋮")} rinomina o elimina.', f'{b("⋮")} rename or delete.'),
              L('Salva il suono.', 'Save the sound.')],
-            schermo=V.global_preset(), segni=[s('r4', 1, 'tap', gx=.85, gy=.86, pad=0, r=8), s('m2', 2, pad=(-2, -2), r=14, at='bl'), s('salva', 3, pad=(-6, 5), r=30, at='tl')]))
+            schermo=V.global_preset(), segni=[s('r5', 1, 'tap', gx=.85, gy=.86, pad=0, r=8), s('m2', 2, pad=(-2, -2), r=14, at='bl'), s('salva', 3, pad=(-6, 5), r=30, at='tl')]))
 
     cap('Setup', 'Setup', 'Setup', (SMALTI['drive'][0], '#FFFFFF'),
         pag(L('I pedali', 'The pedals'),
@@ -233,5 +281,18 @@ def capitoli():
             [L(f'Lascia {b("Auto")}.', f'Leave it on {b("Auto")}.'), L('Scatti? Alza il buffer.', 'Crackles? Raise the buffer.'),
              L(f'{b(S("minimum_latency"))}: meno ritardo.', f'{b(S("minimum_latency"))}: less delay.')],
             schermo=sch(V.imp_buffer(), 'audio'), segni=[s('auto', 1, pad=4, r=22), s('num', 2, pad=4, r=22, at='tr'), s('lat', 3, pad=4, r=22, at='bl')]))
+
+    # sempre l'ultimo: chiude il tutorial con un grazie
+    cap('Errore', 'Segnala un errore', 'Report a problem', SMALTI['reverb'],
+        pag(L('Qualcosa non va?', 'Something wrong?'),
+            [L(f'Apri {b(S("nav_settings"))} e scorri in fondo.', f'Open {b(S("nav_settings"))} and scroll to the bottom.'),
+             L(f'{b(S("save_report"))}: scegli la cartella.', f'{b(S("save_report"))}: pick a folder.'),
+             L('Allegalo a una segnalazione su GitHub.', 'Attach it to a GitHub issue.')],
+            guida=L('Mandaci un rapporto.', 'Send us a report.'),
+            schermo=sch(V.imp_diagnosi(), 'audio', gap=14), segni=[s('nav-audio', 1, pad=3, r=28), chiaro('diag', 22), s('salva', 2, 'tap', gx=.14, gy=.92, pad=4, r=26, at='br')]),
+        pag(L('Grazie di cuore!', 'Thank you so much!'),
+            guida=L('Il tuo rapporto ci aiuta a correggere gli errori. Se l’app migliora, è anche merito tuo.',
+                    'Your report helps us fix bugs. If the app keeps getting better, it’s thanks to you too.'),
+            schermo=grazie()))
 
     return out

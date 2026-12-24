@@ -3525,3 +3525,26 @@ coincidesse con lo screenshot. Compilazione e JUnit nella CI. Mai provata sul te
 - Gli id dei preset non cambiano; chi li ha già prende il nome nuovo (`PresetNames`). Chi ha già gli «Amp A2» li tiene: l'app non cancella preset installati.
 - Nuovo `mattfig-30` «Super Clean · shimmer»: Royalish Ch2 1967 Low Gain 212, compressore leggero e riverbero Shimmer.
 - Compilazione e test nella CI; mai provato su un telefono.
+
+## 7z62. Tutorial: ultimo capitolo «Segnala un errore», e pulsante «Salva rapporto» — FATTO (24/12), da provare sul telefono
+
+**Richiesta.** Come ultima parte del tutorial, un invito a mandare un rapporto in caso di errori e un grazie caldo a chi lo fa, perché
+contribuisce a migliorare l'app.
+
+**Com'è.** Capitolo 11, sempre l'ultimo; nell'indice sta in «Quando ti serve», nel colore del Reverb, e chiude la riga. Due pagine:
+- «Qualcosa non va?»: Impostazioni, in fondo; «Salva rapporto» e la cartella; poi si allega a una segnalazione su GitHub. In questa copia
+  «Invia rapporto» non ha un destinatario, quindi si segue la strada del README.
+- «Grazie di cuore!»: il cavo «Il tuo rapporto» entra nell'INPUT di un ampli a valvole con sei manopole sopra le lettere di GRAZIE
+  (THANKS in inglese: sei anche lì). All'apertura le valvole si scaldano e le manopole salgono a 10, una volta sola; con «riduci
+  movimento» sono già ferme così.
+
+**Pulsante.** In Impostazioni › Diagnosi «Salva rapporto di diagnosi» non ci stava accanto a «Invia rapporto» sotto i 392 dp circa e
+finiva coi puntini. Ora è «Salva rapporto» (`save_report`), come negli avvisi d'errore; tolto `save_diagnostic_report`.
+
+**Esempi.** Con i nomi del §7z61 nelle schermate del tutorial capitavano preset tagliati o su tre righe: ora si vedono «Clean Pop Blues»
+e «JCM800 · classic rock».
+
+**Verifiche.** `controlla.py` nelle due lingue; pagine guardate in Chromium in verticale e in orizzontale; `check_strings.py`,
+`check_params.py`. Compilazione e JUnit nella CI.
+
+**Da provare.** Le due pagine sul telefono, anche girato; il pulsante in italiano su uno schermo stretto.

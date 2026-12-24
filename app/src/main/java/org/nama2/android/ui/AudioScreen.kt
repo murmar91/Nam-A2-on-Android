@@ -227,7 +227,7 @@ fun AudioScreen(host: PlayerHost, modifier: Modifier = Modifier) {
                     NeuText(T.s(R.string.if_problems_send_report), size = 12, alpha = 0.75f)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         NeuButton(T.s(R.string.send_report), { host.sendDiagnosticReport() }, primary = true)
-                        NeuButton(T.s(R.string.save_diagnostic_report), { host.saveDiagnosticReport() })
+                        NeuButton(T.s(R.string.save_report), { host.saveDiagnosticReport() })
                     }
                 }
             }

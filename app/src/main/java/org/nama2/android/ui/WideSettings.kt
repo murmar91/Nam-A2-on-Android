@@ -291,7 +291,7 @@ private fun ColumnScope.BackupPart(host: PlayerHost) {
     }
     WFlow(gap = 9.dp) {
         WBtn(T.s(R.string.send_report), { host.sendDiagnosticReport() }, primary = true)
-        WBtn(T.s(R.string.save_diagnostic_report), { host.saveDiagnosticReport() })
+        WBtn(T.s(R.string.save_report), { host.saveDiagnosticReport() })
     }
 }
 

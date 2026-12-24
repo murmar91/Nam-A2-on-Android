@@ -143,17 +143,17 @@ def indice(caps):
     out = ''
     for g, (nome, cc) in enumerate(gruppi):
         celle = ''
-        for c in cc:
+        for k, c in enumerate(cc, 1):
+            due = 'grid-column:span 2;' if k == len(cc) and k % 3 == 2 else ''  # l'ultima chiude la riga
             ink = c['ink']
             grad = f'linear-gradient(180deg,{kit.mix(c["colore"], "#FFFFFF", .14)},{c["colore"]} 30%,{c["colore"]} 60%,{kit.mix(c["colore"], "#000000", .14)})'
             n = len(c['pagine'])
-            celle += (f'<a class="cel" href="{c["id"]}-1.dc.html" style="background:{grad};color:{ink}"><span class="cn">{c["nome"]}</span><span class="cp">{n} {L("passi", "steps")}</span></a>')
-        out += f'<div class="gr{" quattro" if len(cc) == 4 else ""}"><div class="sub">{nome}</div><div class="gg">{celle}</div></div>'
+            celle += (f'<a class="cel" href="{c["id"]}-1.dc.html" style="{due}background:{grad};color:{ink}"><span class="cn">{c["nome"]}</span><span class="cp">{n} {L("passi", "steps")}</span></a>')
+        out += f'<div class="gr"><div class="sub">{nome}</div><div class="gg">{celle}</div></div>'
     css = '''
 .idx{position:absolute;inset:32px 0 24px;display:flex;flex-direction:column;gap:16px;padding:14px 12px 12px}
 .gr{display:flex;flex-direction:column;gap:9px}.gr .sub{padding-left:4px}
 .gg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.quattro .gg{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cel{height:98px;border:1.5px solid #000;border-radius:12px;padding:10px 9px 9px 10px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:3px 3px 7px #000000E6,-3px -3px 7px #FFE9B014}
 .cn{font-family:'Big Shoulders','Arial Narrow',sans-serif;font-variation-settings:"opsz" 36;font-weight:800;font-size:17px;line-height:20px;letter-spacing:.01em;text-transform:uppercase}
 .cp{font-size:13px;line-height:16px;font-weight:700}

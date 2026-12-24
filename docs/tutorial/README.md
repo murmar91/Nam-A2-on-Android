@@ -1,6 +1,6 @@
 # Tutorial dell'app
 
-10 capitoli e 30 pagine, in italiano e in inglese. Nell'app: `app/src/main/assets/tutorial/it.html` ed `en.html`, aperti da
+11 capitoli e 32 pagine, in italiano e in inglese. Nell'app: `app/src/main/assets/tutorial/it.html` ed `en.html`, aperti da
 `ui/TutorialScreen.kt` (DECISIONI §7z57). Sono file generati: si cambia qui, non lì.
 
 | Che cosa | Dove |

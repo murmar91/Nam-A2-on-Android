@@ -39,7 +39,7 @@ body{color:#EFE3C4;-webkit-tap-highlight-color:transparent;-webkit-user-select:n
 .gr.due{flex:2;max-height:360px}
 .gg{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(84px,1fr);gap:10px}
 .cel{border:1.5px solid #000;border-radius:12px;padding:10px 4px 9px 9px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:3px 3px 7px #000000E6,-3px -3px 7px #FFE9B014}
-.gr.quattro .gg{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cel.lar{grid-column:span 2}
 .cn{font-family:'Big Shoulders','Arial Narrow',sans-serif;font-variation-settings:"opsz" 36;font-weight:800;font-size:min(17.5px,4.1vw);line-height:20px;letter-spacing:0;text-transform:uppercase}
 .cp{font-size:13px;line-height:16px;font-weight:700;white-space:nowrap}
 .via{flex:none;height:54px;border-radius:27px;display:flex;align-items:center;justify-content:center;gap:10px;background:linear-gradient(180deg,#E3C47A,#CBA44F,#B48C3C);border:1.5px solid #F3ECD8;color:#15110A!important;font-size:17px;font-weight:800;box-shadow:3px 3px 7px #000000E6}
@@ -138,12 +138,13 @@ def indice(caps):
     out = ''
     for nome, cc in gruppi:
         celle = ''
-        for c in cc:
+        for k, c in enumerate(cc, 1):
+            lar = ' lar' if k == len(cc) and k % 3 == 2 else ''  # l'ultima chiude la riga
             col = c['colore']
             grad = f'linear-gradient(180deg,{kit.mix(col, "#FFFFFF", .14)},{col} 30%,{col} 60%,{kit.mix(col, "#000000", .14)})'
-            celle += (f'<a class="cel" href="#{c["id"]}-1" style="background:{grad};color:{c["ink"]}"><span class="cn">{c["nome"]}</span>'
+            celle += (f'<a class="cel{lar}" href="#{c["id"]}-1" style="background:{grad};color:{c["ink"]}"><span class="cn">{c["nome"]}</span>'
                       f'<span class="cp">{len(c["pagine"])} {L("passi", "steps")}</span></a>')
-        out += f'<div class="gr{" due" if len(cc) > 3 else ""}{" quattro" if len(cc) == 4 else ""}"><div class="sub">{nome}</div><div class="gg">{celle}</div></div>'
+        out += f'<div class="gr{" due" if len(cc) > 3 else ""}"><div class="sub">{nome}</div><div class="gg">{celle}</div></div>'
     via = f'<a class="via" href="#{caps[0]["id"]}-1">{L("Inizia", "Start")} {ico("next", 15, DARK)}</a>'
     return (f'<div class="in"><div class="cima"><div><div class="pt">Tutorial</div><p>{L("Scegli cosa vedere.", "Pick what to see.")}</p></div>{via}'
             f'<a class="x rz" href="chiudi" aria-label="{build.AVANTI[testi.lingua][3]}">{ico("close", 22, INK, 2.4)}</a>{salta(" rz")}</div>'

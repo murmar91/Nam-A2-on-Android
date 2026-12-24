@@ -142,7 +142,12 @@ CSS_TUT = '''
 .next{padding:0 20px;background:#15110A;color:#EFE3C4!important}
 .hot{position:absolute;z-index:3;display:block}
 .app a:focus-visible{outline:3px solid #E0443A;outline-offset:2px}
-@media (prefers-reduced-motion:reduce){.fin i,.fin b{animation:none!important}}
+/* ultima pagina: le valvole si scaldano e le manopole salgono, una volta sola */
+@keyframes scalda{from{opacity:.1}}
+@keyframes sale{from{transform:rotate(-135deg)}}
+.scalda{animation:scalda 1.8s ease-out .3s backwards}
+.sale .kn i::before{animation:sale 1.1s cubic-bezier(.25,.8,.35,1) calc(.4s + var(--i)*.11s) backwards}
+@media (prefers-reduced-motion:reduce){.fin i,.fin b,.scalda,.sale .kn i::before{animation:none!important}}
 '''
 
 
