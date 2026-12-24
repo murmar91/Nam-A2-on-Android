@@ -7,7 +7,7 @@ com'è, ingrandita; nell'altro verso la schermata si rimpicciolisce e il riquadr
 La X dell'indice va a ./chiudi: la prende l'app e chiude. Con ?salta (primo accesso) c'è anche «Salta», nell'indice e in ogni pagina.
 """
 import html, os, re
-import build, kit, largo, testi
+import build, kit, testi
 from build import ico
 from kit import CSS, CSS_TUT, DARK, INK
 from pagine import capitoli
@@ -39,7 +39,7 @@ body{color:#EFE3C4;-webkit-tap-highlight-color:transparent;-webkit-user-select:n
 .gr.due{flex:2;max-height:360px}
 .gg{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(84px,1fr);gap:10px}
 .cel{border:1.5px solid #000;border-radius:12px;padding:10px 4px 9px 9px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:3px 3px 7px #000000E6,-3px -3px 7px #FFE9B014}
-.cel.lar{grid-column:span 2}
+.gr.quattro .gg{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cn{font-family:'Big Shoulders','Arial Narrow',sans-serif;font-variation-settings:"opsz" 36;font-weight:800;font-size:min(17.5px,4.1vw);line-height:20px;letter-spacing:0;text-transform:uppercase}
 .cp{font-size:13px;line-height:16px;font-weight:700;white-space:nowrap}
 .via{flex:none;height:54px;border-radius:27px;display:flex;align-items:center;justify-content:center;gap:10px;background:linear-gradient(180deg,#E3C47A,#CBA44F,#B48C3C);border:1.5px solid #F3ECD8;color:#15110A!important;font-size:17px;font-weight:800;box-shadow:3px 3px 7px #000000E6}
@@ -56,14 +56,14 @@ a:focus-visible{outline:3px solid #E0443A;outline-offset:2px}
 .in{max-width:1100px;gap:10px}
 .gruppi{flex-direction:row;gap:18px}.gr,.gr.due{max-height:440px}.gr{flex:1 1 0}.gr.due{flex:1.7 1 0}
 .gg{grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(40px,1fr);gap:7px}.cel{padding:5px 9px;flex-direction:row;align-items:center}.cn{font-size:16.5px;line-height:18px}.gr{gap:6px}.gr.due .gg{grid-template-columns:repeat(2,minmax(0,1fr))}
-.cel.lar{grid-column:auto}.in>.via{display:none}.cima .via{display:flex;height:48px;padding:0 24px}
+.in>.via{display:none}.cima .via{display:flex;height:48px;padding:0 24px}
 }
 @media (min-height:600px) and (orientation:landscape){.in{gap:24px;padding:26px 24px}.cel{padding:14px;flex-direction:column;align-items:flex-start}.cn{font-size:24px;line-height:27px}.cp{font-size:16px;line-height:20px}.gr .sub{font-size:21px;line-height:24px}.gr,.gr.due{max-height:none}}
 '''
 
 JS = '''
 if(location.search==='?salta')document.documentElement.classList.add('primo');
-const $=i=>document.getElementById(i),pag=$('pag'),foto=$('foto'),fuori=$('fuori'),indice=$('indice'),largoCss=$('largo');
+const $=i=>document.getElementById(i),pag=$('pag'),foto=$('foto'),fuori=$('fuori'),indice=$('indice');
 let ora='Main',card=null,stile='';
 function apri(id){
   const t=$('t-'+id);
@@ -72,7 +72,6 @@ function apri(id){
   indice.hidden=!!t;pag.hidden=!t;
   if(!t)return;
   foto.appendChild(t.content.cloneNode(true));
-  largoCss.disabled=t.dataset.w==='390';
   card=foto.querySelector('.card');stile=card.getAttribute('style');
   posa();
 }
@@ -142,9 +141,9 @@ def indice(caps):
         for c in cc:
             col = c['colore']
             grad = f'linear-gradient(180deg,{kit.mix(col, "#FFFFFF", .14)},{col} 30%,{col} 60%,{kit.mix(col, "#000000", .14)})'
-            celle += (f'<a class="cel{" lar" if c["largo"] else ""}" href="#{c["id"]}-1" style="background:{grad};color:{c["ink"]}"><span class="cn">{c["nome"]}</span>'
+            celle += (f'<a class="cel" href="#{c["id"]}-1" style="background:{grad};color:{c["ink"]}"><span class="cn">{c["nome"]}</span>'
                       f'<span class="cp">{len(c["pagine"])} {L("passi", "steps")}</span></a>')
-        out += f'<div class="gr{" due" if len(cc) > 3 else ""}"><div class="sub">{nome}</div><div class="gg">{celle}</div></div>'
+        out += f'<div class="gr{" due" if len(cc) > 3 else ""}{" quattro" if len(cc) == 4 else ""}"><div class="sub">{nome}</div><div class="gg">{celle}</div></div>'
     via = f'<a class="via" href="#{caps[0]["id"]}-1">{L("Inizia", "Start")} {ico("next", 15, DARK)}</a>'
     return (f'<div class="in"><div class="cima"><div><div class="pt">Tutorial</div><p>{L("Scegli cosa vedere.", "Pick what to see.")}</p></div>{via}'
             f'<a class="x rz" href="chiudi" aria-label="{build.AVANTI[testi.lingua][3]}">{ico("close", 22, INK, 2.4)}</a>{salta(" rz")}</div>'
@@ -166,7 +165,6 @@ def scrivi(lang, br):
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Tutorial</title>
 <style>{FONT}{CSS}{CSS_TUT}{CSS_APP}</style>
-<style id="largo">{largo.CSS_LARGO}{build.CSS_CARD_LARGO}</style>
 </head>
 <body>
 <div class="tex"></div>

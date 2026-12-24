@@ -7,7 +7,7 @@ Serve Playwright con Chromium. I caratteri arrivano da Google Fonts, o da FONT_D
 """
 import json, os, re, sys, html
 from playwright.sync_api import sync_playwright
-import testi, kit, largo
+import testi, kit
 from kit import CSS, CSS_TUT, DARK, ico
 from pagine import capitoli
 
@@ -129,11 +129,7 @@ def riquadro(cap, i, n, pag, indietro, avanti, dopo):
     dots = ''.join(f'<i{" class=on" if k == i else ""}></i>' for k in range(1, n + 1)) if n > 1 else ''
     ultimo = i == n
     prossimo = f'{dopo}<span aria-hidden="true">›</span>' if ultimo and dopo else (fine if ultimo else av)
-    if cap['largo']:
-        dx = pag.get('dove') == 'dx'
-        st = f'{"right:10px" if dx else "left:122px"};bottom:12px;width:{318 if dx else 286}px'
-    else:
-        st = 'left:12px;right:12px;bottom:112px'
+    st = 'left:12px;right:12px;bottom:112px'
     return (f'<section class="card" style="{st}" aria-label="{html.escape(cap["nome"])}, {passo % (i, n)}"><div class="tag" style="background:{c};color:{ink}">{cap["nome"]} <span>{i}/{n}</span></div>'
             f'<div class="ctop"><h1>{pag["titolo"]}</h1><a class="esc" href="Main.dc.html" aria-label="{chiudi}">{ico("close", 22, DARK, 2.4)}</a></div>{corpo}'
             f'<div class="foot"><div class="dots" aria-hidden="true">{dots}</div><a class="back" href="{indietro}">{ind}</a><a class="next" href="{avanti}">{prossimo}</a></div></section>')
@@ -151,13 +147,13 @@ def indice(caps):
             ink = c['ink']
             grad = f'linear-gradient(180deg,{kit.mix(c["colore"], "#FFFFFF", .14)},{c["colore"]} 30%,{c["colore"]} 60%,{kit.mix(c["colore"], "#000000", .14)})'
             n = len(c['pagine'])
-            largo_ = 'grid-column:span 2;' if c['largo'] else ''
-            celle += (f'<a class="cel" href="{c["id"]}-1.dc.html" style="{largo_}background:{grad};color:{ink}"><span class="cn">{c["nome"]}</span><span class="cp">{n} {L("passi", "steps")}</span></a>')
-        out += f'<div class="gr"><div class="sub">{nome}</div><div class="gg">{celle}</div></div>'
+            celle += (f'<a class="cel" href="{c["id"]}-1.dc.html" style="background:{grad};color:{ink}"><span class="cn">{c["nome"]}</span><span class="cp">{n} {L("passi", "steps")}</span></a>')
+        out += f'<div class="gr{" quattro" if len(cc) == 4 else ""}"><div class="sub">{nome}</div><div class="gg">{celle}</div></div>'
     css = '''
 .idx{position:absolute;inset:32px 0 24px;display:flex;flex-direction:column;gap:16px;padding:14px 12px 12px}
 .gr{display:flex;flex-direction:column;gap:9px}.gr .sub{padding-left:4px}
 .gg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.quattro .gg{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cel{height:98px;border:1.5px solid #000;border-radius:12px;padding:10px 9px 9px 10px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:3px 3px 7px #000000E6,-3px -3px 7px #FFE9B014}
 .cn{font-family:'Big Shoulders','Arial Narrow',sans-serif;font-variation-settings:"opsz" 36;font-weight:800;font-size:17px;line-height:20px;letter-spacing:.01em;text-transform:uppercase}
 .cp{font-size:13px;line-height:16px;font-weight:700}
@@ -226,16 +222,14 @@ def genera(lang, br, out):
     return caps
 
 
-CSS_CARD_LARGO = '.card h1{font-size:27px;line-height:28px}.card p,.card li{font-size:15px;line-height:20px}.card li>i{width:20px;height:20px;font-size:13px}.back,.next{height:44px}\n'
-
 
 def pagine(caps, br):
     """Ogni pagina finita: capitolo, numero, pagina, misure, stile, schermata con i segni, riquadro."""
     fila = [(c, i, p) for c in caps for i, p in enumerate(c['pagine'], 1)]
     nome = lambda k: f'{fila[k][0]["id"]}-{fila[k][1]}.dc.html' if 0 <= k < len(fila) else 'Main.dc.html'
     for k, (c, i, p) in enumerate(fila):
-        W, H = (780, 360) if c['largo'] else (390, 844)
-        css = CSS + (largo.CSS_LARGO if c['largo'] else '') + CSS_TUT + (CSS_CARD_LARGO if c['largo'] else '')
+        W, H = 390, 844
+        css = CSS + CSS_TUT
         pos = br.misura(tavola('x', W, H, p['schermo'], css), W, H)
         cc = next((caps[j + 1]['nome'] for j, x in enumerate(caps[:-1]) if x is c), None)
         velo = segni(p, pos, W, H, nome(k + 1)) if p['segni'] else ''
@@ -251,7 +245,7 @@ def layout(caps, lang, out):
         'Each row is a chapter. In Play, “Next” goes through the steps, the X returns to the index. Numbers on screen match the steps.'))}
     y = 1244
     for r, c in enumerate(caps, 1):
-        w, h = (780, 360) if c['largo'] else (390, 844)
+        w, h = 390, 844
         for i, p in enumerate(c['pagine'], 1):
             boards[f'{c["id"]}-{i}.dc.html'] = dict(x=(i - 1) * (w + 80), y=y, w=w, h=h, is_interactive=True, title=re.sub('<[^>]+>', '', p['titolo']))
         note[f't{r}'] = dict(x=0, y=y - 300, text=f'{r} · {c["nome"]}', kind='title1', maxW=max(1330, len(c['pagine']) * (w + 80) - 80))
