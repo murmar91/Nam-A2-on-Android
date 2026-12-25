@@ -183,6 +183,7 @@
     <string name="format_not_supported_by_this">Format not supported by this phone (%1$s)</string>
     <string name="format_not_supported_for_m4a">format not supported for M4A</string>
     <string name="free_tempo">free tempo</string>
+    <string name="from_0_1">from %1$s · %2$s</string>
     <string name="front">Front</string>
     <string name="full_mix">Full mix</string>
     <string name="gate_closed">Gate closed</string>
@@ -271,6 +272,7 @@
     <string name="move_controllers_expression_pedal_or">Move the expression pedal.</string>
     <string name="move_down">Move down</string>
     <string name="move_up">Move up</string>
+    <string name="multi_head">Multi-head</string>
     <string name="mute_output">Mute the output</string>
     <string name="nam_model_0">NAM model %1$s</string>
     <string name="nams_work_in_mono_for">"NAMs work in mono: for the classic \"pedals → amp → effects\" put them before Chorus, Phaser, "</string>
@@ -429,6 +431,7 @@
     <string name="search_bluetooth">Search Bluetooth</string>
     <string name="searching">Searching…</string>
     <string name="second_only">Second only</string>
+    <string name="selected">selected</string>
     <string name="separate_tracks">Separate tracks</string>
     <string name="series_0_1">"Series  %1$s → %2$s"</string>
     <string name="session">Session</string>

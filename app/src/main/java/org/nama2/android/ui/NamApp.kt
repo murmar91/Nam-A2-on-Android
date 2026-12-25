@@ -117,7 +117,7 @@ private fun TopBar(host: PlayerHost, tunerOpen: Boolean, compact: Boolean, onTun
                 .clickable(enabled = !host.busy, role = Role.Switch) { host.togglePower() }
                 .semantics {
                     contentDescription = T.s(R.string.audio_engine)
-                    stateDescription = if (host.running) "acceso" else "spento"
+                    stateDescription = T.s(if (host.running) R.string.on else R.string.off)
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -142,7 +142,7 @@ private fun TopBar(host: PlayerHost, tunerOpen: Boolean, compact: Boolean, onTun
                 }
                 .semantics {
                     contentDescription = T.s(R.string.tuner)
-                    stateDescription = if (tunerOpen) "aperto" else "chiuso"
+                    stateDescription = T.s(if (tunerOpen) R.string.on else R.string.off)
                 },
             contentAlignment = Alignment.Center,
         ) {

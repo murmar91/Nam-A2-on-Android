@@ -1249,7 +1249,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
                 rig.apply(FactorySounds.start(Uri.fromFile(file).toString()), scenes) // parametri, modello e scene
                 // app appena installata: nella catena solo i blocchi dell'impostazione di partenza (2/12); gli altri si
                 // rimettono dalla vista Setup della Board
-                hiddenBlocks = (0 until Block.COUNT).toSet() - org.nama2.android.rig.LiveSetup.DEFAULT_PRESENT
+                hiddenBlocks = (0 until Block.ALL).toSet() - org.nama2.android.rig.LiveSetup.DEFAULT_PRESENT
                 saveHiddenBlocks()
             }
         } catch (e: Exception) {

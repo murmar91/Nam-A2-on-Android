@@ -200,7 +200,7 @@ private fun NoteView(tc: TunerController) {
                 CentsMeter(shown?.cents, live, height = d.of(84.dp, 100.dp, 90.dp))
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     WMeta(T.s(R.string.flat))
-                    WMeta(shown?.let { "%.2f Hz".format(it.freq).replace('.', ',') } ?: "", align = TextAlign.End, reserve = listOf("0000,00 Hz"))
+                    WMeta(shown?.let { "%.2f Hz".format(it.freq) } ?: "", align = TextAlign.End, reserve = listOf("0000,00 Hz"))
                     WMeta(T.s(R.string.sharp))
                 }
             }

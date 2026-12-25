@@ -182,6 +182,7 @@
     <string name="format_not_supported_by_this">Formato non supportato da questo telefono (%1$s)</string>
     <string name="format_not_supported_for_m4a">formato non supportato per M4A</string>
     <string name="free_tempo">tempo libero</string>
+    <string name="from_0_1">da %1$s · %2$s</string>
     <string name="front">Frontale</string>
     <string name="full_mix">Mix completo</string>
     <string name="gate_closed">Gate chiuso</string>
@@ -270,6 +271,7 @@
     <string name="move_controllers_expression_pedal_or">Muovi il pedale d\'espressione.</string>
     <string name="move_down">Sposta giù</string>
     <string name="move_up">Sposta su</string>
+    <string name="multi_head">Multi-testina</string>
     <string name="mute_output">Silenzia l\'uscita</string>
     <string name="nam_model_0">Modello NAM %1$s</string>
     <string name="nams_work_in_mono_for">"I NAM lavorano in mono: per il classico \"pedali → ampli → effetti\" mettili prima di Chorus, Phaser, "</string>
@@ -428,6 +430,7 @@
     <string name="search_bluetooth">Cerca Bluetooth</string>
     <string name="searching">Ricerca…</string>
     <string name="second_only">Solo il secondo</string>
+    <string name="selected">selezionato</string>
     <string name="separate_tracks">Tracce separate</string>
     <string name="series_0_1">"Serie  %1$s → %2$s"</string>
     <string name="session">Sessione</string>

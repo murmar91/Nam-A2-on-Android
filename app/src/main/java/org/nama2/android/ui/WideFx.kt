@@ -262,7 +262,8 @@ internal fun ColumnScope.WideDelayControls(host: PlayerHost, multi: Boolean) {
         val small = d.of(15f, 17f, 16f)
         WText(ping, small, Modifier.weight(1f), FontWeight.Medium, line = small * 1.13f, maxLines = 2)
         WSwitch(host.params[Param.DELAY_PING_PONG] > 0.5f, ping, { host.setParam(Param.DELAY_PING_PONG, if (it) 1f else 0f) })
-        WText("Multi-testina", small, Modifier.padding(start = 4.dp).then(if (roomy) Modifier else Modifier.width(d.of(52.dp, 60.dp))), FontWeight.Medium, line = small * 1.13f, maxLines = 2)
-        WSwitch(multi, "Multi-testina", { host.setParam(Param.DELAY_MULTI, if (it) 1f else 0f) })
+        val heads = T.s(R.string.multi_head)
+        WText(heads, small, Modifier.padding(start = 4.dp).then(if (roomy) Modifier else Modifier.width(d.of(52.dp, 60.dp))), FontWeight.Medium, line = small * 1.13f, maxLines = 2)
+        WSwitch(multi, heads, { host.setParam(Param.DELAY_MULTI, if (it) 1f else 0f) })
     }
 }

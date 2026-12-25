@@ -286,7 +286,15 @@ class RigLogicTest {
         // fuori scala si ferma agli estremi; il testo è sulla scala 0-10 con la virgola
         h.p[Param.MASTER_DB] = 99f
         assertEquals(1f, EasyMacros.fraction(EasyMacros.VOLUME, read), 0f)
-        assertEquals("5,0", EasyMacros.scaleText(0.5f)); assertEquals("10,0", EasyMacros.scaleText(1f)); assertEquals("0,0", EasyMacros.scaleText(-1f))
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.ITALY)
+            assertEquals("5,0", EasyMacros.scaleText(0.5f)); assertEquals("10,0", EasyMacros.scaleText(1f)); assertEquals("0,0", EasyMacros.scaleText(-1f))
+            java.util.Locale.setDefault(java.util.Locale.US)
+            assertEquals("5.0", EasyMacros.scaleText(0.5f))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
     }
 
     @Test fun saturazioniRicordanoIValoriPerTipo() {

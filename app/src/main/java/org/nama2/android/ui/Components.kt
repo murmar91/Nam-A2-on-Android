@@ -557,7 +557,7 @@ fun NeuChip(
                 else Modifier.neuSurface(18.dp, small = true, pad = true, border = true)
             )
             .clickable(role = Role.RadioButton, onClick = onClick)
-            .semantics { stateDescription = if (selected) "selezionato" else T.s(R.string.not_selected) }
+            .semantics { stateDescription = T.s(if (selected) R.string.selected else R.string.not_selected) }
             .padding(horizontal = sidePadding),
         contentAlignment = Alignment.Center,
     ) {
@@ -588,7 +588,7 @@ fun NeuMiniChoice(options: List<String>, selected: Int, onSelect: (Int) -> Unit,
                         else Modifier.neuSurface(12.dp, small = true, pad = true, border = true)
                     )
                     .clickable(role = Role.RadioButton) { onSelect(i) }
-                    .semantics { stateDescription = if (sel) "selezionato" else T.s(R.string.not_selected) }
+                    .semantics { stateDescription = T.s(if (sel) R.string.selected else R.string.not_selected) }
                     .padding(horizontal = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1155,7 +1155,7 @@ fun NavItem(
                 else Modifier
             )
             .clickable(role = Role.Tab, onClick = onClick)
-            .semantics { contentDescription = label; stateDescription = if (selected) "selezionato" else "" }
+            .semantics { contentDescription = label; stateDescription = if (selected) T.s(R.string.selected) else "" }
             .padding(horizontal = if (selected && showLabel) 16.dp else 0.dp)
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
         verticalAlignment = Alignment.CenterVertically,

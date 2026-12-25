@@ -62,7 +62,7 @@ object EasyMacros {
         else -> listOf(Param.MASTER_DB to lerp(fraction, MASTER_MIN, MASTER_MAX))
     }
 
-    /** Testo sulla scala 0…10 con una cifra decimale e la virgola. */
+    /** Testo sulla scala 0…10 con una cifra decimale, scritta come vuole la lingua del telefono. */
     fun scaleText(fraction: Float): String =
-        "%.1f".format(java.util.Locale.ROOT, fraction.coerceIn(0f, 1f) * 10f).replace('.', ',')
+        "%.1f".format(fraction.coerceIn(0f, 1f) * 10f)
 }

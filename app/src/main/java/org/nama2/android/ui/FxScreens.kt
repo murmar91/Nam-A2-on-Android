@@ -580,7 +580,7 @@ private fun RotarySpeedSwitch(speed: Int, onSelect: (Int) -> Unit) {
                         else Modifier.neuSurface(16.dp, small = true, pad = true, border = true)
                     )
                     .clickable(role = Role.RadioButton) { onSelect(v) }
-                    .semantics { stateDescription = if (sel) "selezionato" else T.s(R.string.not_selected) },
+                    .semantics { stateDescription = T.s(if (sel) R.string.selected else R.string.not_selected) },
                 contentAlignment = Alignment.Center,
             ) {
                 NeuText(Choices.rotarySpeed[v], size = 16, weight = FontWeight.SemiBold, color = if (sel) t.primary else t.ink, maxLines = 1)
@@ -688,7 +688,7 @@ private fun DelayPage(host: PlayerHost) {
             choiceRow(host, Choices.delaySubdiv, Param.DELAY_SUBDIV) { host.applyTempo() }
             NeuSwitchRow(T.s(R.string.ping_pong_l_r_bounce), host.params[Param.DELAY_PING_PONG] > 0.5f,
                 { host.setParam(Param.DELAY_PING_PONG, if (it) 1f else 0f) }, Modifier.padding(horizontal = 4.dp))
-            NeuSwitchRow("Multi-testina", multi,
+            NeuSwitchRow(T.s(R.string.multi_head), multi,
                 { host.setParam(Param.DELAY_MULTI, if (it) 1f else 0f) }, Modifier.padding(horizontal = 4.dp))
             }
             if (multi) {

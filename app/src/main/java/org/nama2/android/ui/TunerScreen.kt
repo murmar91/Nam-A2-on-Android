@@ -53,8 +53,8 @@ internal fun centsText(c: Float): String {
     return when {
         c > 50f -> "> +50"
         c < -50f -> "< −50"
-        r == 0f -> "0,0"
-        else -> (if (r > 0) "+" else "−") + "%.1f".format(abs(r)).replace('.', ',')
+        r == 0f -> "%.1f".format(0f)
+        else -> (if (r > 0) "+" else "−") + "%.1f".format(abs(r))
     }
 }
 
@@ -216,7 +216,7 @@ private fun MonoDisplay(tc: TunerController) {
             reserve = tuneWords(),
         )
         NeuLabel(
-            if (shown) "%.2f Hz".format(r!!.freq).replace('.', ',') else "",
+            if (shown) "%.2f Hz".format(r!!.freq) else "",
             alpha = 0.45f * alpha, textAlign = TextAlign.End, reserve = listOf("0000,00 Hz"),
         )
     }
@@ -254,7 +254,7 @@ private fun TunerControls(tc: TunerController) {
     }
 }
 
-private fun fmt(v: Float, digits: Int) = "%.${digits}f".format(v).replace('.', ',')
+private fun fmt(v: Float, digits: Int) = "%.${digits}f".format(v)
 
 /**
  * Diagnosi: cosa riceve e cosa calcola il motore, più la registrazione di 10 s dell'ingresso grezzo
