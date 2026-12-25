@@ -69,3 +69,8 @@ licenza e finisce nell'app compilata.
 | Font Big Shoulders, Big Shoulders Stencil, Atkinson Hyperlegible Next | SIL Open Font License 1.1 |
 
 I modelli `.nam` e le IR scaricati dagli utenti (per esempio da TONE3000) restano sotto la licenza dei loro autori.
+
+## PayPal logo
+
+`app/src/main/res/drawable-nodpi/paypal.png`: PayPal and the PayPal logo are trademarks of PayPal, Inc. Used only to mark the
+«Support us» link; not covered by the licence of this project.

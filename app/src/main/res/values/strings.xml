@@ -1203,4 +1203,6 @@
     <string name="tutorial_open">Open the tutorial</string>
     <string name="place_0_1">%1$s of %2$s</string>
     <string name="diag_record_hint">For diagnostics: play one string at a time. The file contains only the guitar signal coming from the audio interface.</string>
+    <string name="support_title">Support us</string>
+    <string name="support_coffee">Buy us a coffee</string>
 </resources>

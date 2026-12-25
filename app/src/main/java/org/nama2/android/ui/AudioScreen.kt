@@ -231,6 +231,7 @@ fun AudioScreen(host: PlayerHost, modifier: Modifier = Modifier) {
                     }
                 }
             }
+            SupportCard(host)
         }
     }
 
