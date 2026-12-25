@@ -62,7 +62,7 @@ def permesso_usb():
     """Il dialogo di Android per la scheda USB (non è dell'app: colori di sistema)."""
     f = "font-family:Roboto,system-ui,'Atkinson Hyperlegible Next',sans-serif"
     nome = L('Scheda USB', 'USB interface')
-    q = L(f'Consentire a NAM A2 on Android di accedere a {nome}?', f'Allow NAM A2 on Android to access {nome}?')
+    q = L(f'Consentire a NAM A2 Jam di accedere a {nome}?', f'Allow NAM A2 Jam to access {nome}?')
     return (f'<div style="position:absolute;inset:0;background:#0000007A"></div><div style="position:absolute;left:28px;right:28px;top:210px;background:#2D2F33;color:#E6E7EB;border-radius:28px;padding:24px 24px 14px;{f};box-shadow:0 10px 30px #000000A6" data-t="dlg">'
             f'<div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(180deg,#E3C47A,#B48C3C);display:flex;align-items:center;justify-content:center;margin-bottom:16px">{ico("amp", 24, "#15110A")}</div>'
             f'<div style="font-size:20px;line-height:27px;font-weight:500">{q}</div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:20px;font-size:15px;font-weight:700;color:#A9C7FF"><span style="height:44px;display:flex;align-items:center;padding:0 16px">{L("Annulla", "Cancel")}</span>'

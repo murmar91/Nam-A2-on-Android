@@ -1868,7 +1868,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         tuner.recordingReady = false
         val (samples, rate) = tuner.takeRecording() ?: run { message = T.s(R.string.recording_not_available); return }
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
-        val comment = "NAM A2 on Android $version · accordatore cromatico" +
+        val comment = "NAM A2 Jam $version · accordatore cromatico" +
             " · La4 ${tuner.a4.roundToInt()} Hz · ingresso ${inputDev.name} IN${inputChannel + 1}" +
             " · $rate Hz · Android ${Build.VERSION.RELEASE} ${Build.MANUFACTURER} ${Build.MODEL}"
         pendingWav = org.nama2.android.tuner.WavWriter.float32(samples, rate, comment)
@@ -2546,7 +2546,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     /** Rapporto completo per la diagnosi: app, telefono, schede audio, stato del motore, registri. */
     private fun buildDiagnosticReport(): String = buildString {
         val now = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
-        appendLine("NAM A2 on Android ${appBuild()} · rapporto di diagnosi · $now")
+        appendLine("NAM A2 Jam ${appBuild()} · rapporto di diagnosi · $now")
         appendLine("Telefono: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}), Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("Chip e USB: ${chipAndUsbHostInfo()}")
         appendLine("Motore: ${if (running) "acceso" else "spento"}${if (busy) ", operazione in corso" else ""}")

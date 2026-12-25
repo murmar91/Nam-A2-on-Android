@@ -157,7 +157,7 @@ jobs:
       - name: Carica APK
         uses: actions/upload-artifact@v4
         with:
-          name: NamA2OnAndroid-debug-apk
+          name: NamA2Jam-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 3
@@ -211,7 +211,7 @@ jobs:
       - name: Carica APK
         uses: actions/upload-artifact@v4
         with:
-          name: NamA2OnAndroid-release-apk
+          name: NamA2Jam-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7
@@ -224,8 +224,8 @@ jobs:
         run: |
           VER=$(grep -m1 'versionName' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
-          cp "$APK" "NamA2OnAndroid-$VER.apk"
+          cp "$APK" "NamA2Jam-$VER.apk"
           NOTES="docs/RELEASE-v$VER.md"; [ -f "$NOTES" ] || { echo "Note di rilascio" > /tmp/n.md; NOTES=/tmp/n.md; }
           PRE=""; case "$VER" in *-*) PRE="--prerelease";; esac   # es. 0.5.0-beta1: non prende il posto dell'ultima versione
           gh release delete "v$VER" --yes 2>/dev/null || true
-          gh release create "v$VER" "NamA2OnAndroid-$VER.apk" --draft $PRE --target "${{ github.sha }}" --title "v$VER" --notes-file "$NOTES"
+          gh release create "v$VER" "NamA2Jam-$VER.apk" --draft $PRE --target "${{ github.sha }}" --title "v$VER" --notes-file "$NOTES"

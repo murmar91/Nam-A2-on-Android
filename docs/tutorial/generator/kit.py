@@ -288,7 +288,7 @@ def dialog(titolo, body, bottoni, top=150, st=''):
 def plate(live=False, on=True, cpu='6 %', tuner=True):
     tn = f'<div class="c44" data-t="tuner">{ico("tuner", 22, DARK)}</div>' if tuner else ''
     return (f'<div class="plate row" style="flex:none;gap:10px;padding:10px 12px" data-t="plate"><div class="c44" data-t="led">{led(on, 18)}</div>'
-            f'<div class="w1"><div class="el" style="font-weight:700;font-size:14px;line-height:19px">NAM A2 on Android</div>'
+            f'<div class="w1"><div class="el" style="font-weight:700;font-size:14px;line-height:19px">NAM A2 Jam</div>'
             f'<span class="key" style="margin-top:6px" data-t="mode">{"SETUP MODE" if live else "LIVE MODE"}</span></div>{tn}'
             f'<div class="col" style="align-items:flex-end;gap:2px;flex:none"><span class="lbl">CPU</span><span style="font-size:16px;line-height:21px;font-weight:500;white-space:nowrap">{cpu if on else "—"}</span></div></div>')
 

@@ -164,7 +164,7 @@ Richiesta: un video con tutto l'audio (base + chitarra, ciò che si sente in cuf
   configurazione (si fermerebbe); se la camera si ferma (app in secondo piano, spazio) si ferma anche l'audio e la take si salva col
   video che c'è. Un video non chiuso entro 15 s lascia la take solo audio. Ripresa rimasta a metà dopo un arresto brusco: scartata.
 - **Permessi:** solo `CAMERA` (nessun `RECORD_AUDIO` in più; il video non porta con sé il microfono). Salvataggio con MediaStore in
-  `Movies/NamA2OnAndroid`, senza permessi di archiviazione.
+  `Movies/NAM A2 Jam` (fino al §7z63 `Movies/NamA2OnAndroid`), senza permessi di archiviazione.
 - **Da provare sul telefono (non verificabile qui):** compilazione di CameraX in CI, avvio/arresto della camera, sincronia (valore del
   ritocco su S24), 4K con base e overdub a lungo (calore, interruzioni audio), rotazione del telefono, frontale, passaggio ad altra pagina o app durante la ripresa.
 
@@ -348,7 +348,7 @@ Analisi completa di motore, app e interfaccia (sul codice: senza telefono né SD
 
 L'interfaccia è in **inglese e italiano**. Tutti i testi stavano scritti nel codice (circa 700 righe in 32 file): ora sono in `res/values/strings.xml` (inglese, lingua di base) e `res/values-it/strings.xml` (italiano), 645 testi.
 
-- **Perché l'inglese è la lingua di base.** Chi ha il telefono in una lingua che non abbiamo vede l'inglese, non l'italiano. Con un telefono in italiano non cambia nulla per chi usa già l'app. Android 13+ permette di scegliere la lingua dell'app anche da Impostazioni › App › NAM A2 on Android › Lingua (`locales_config.xml`).
+- **Perché l'inglese è la lingua di base.** Chi ha il telefono in una lingua che non abbiamo vede l'inglese, non l'italiano. Con un telefono in italiano non cambia nulla per chi usa già l'app. Android 13+ permette di scegliere la lingua dell'app anche da Impostazioni › App › NAM A2 Jam › Lingua (`locales_config.xml`).
 - **Come si usano nel codice.** `T.s(R.string.chiave, argomenti…)` (`T.kt`) funziona anche fuori da Compose: nei controller, nel motore e nei messaggi. Il contesto è quello dell'applicazione (`NamApplication`), creato prima di qualsiasi schermata.
 - **Testi che seguono la lingua.** Elenchi che prima si calcolavano una volta (etichette delle manopole, tipi di effetto, nomi dei tipi di preset) ora si leggono a ogni uso o si rifanno quando cambia la lingua, così un cambio di lingua non lascia metà schermata nella lingua vecchia.
 - **Messaggi del motore C++.** Gli errori che l'utente può vedere (modello o IR non valida, file troppo lungo…) nascono in italiano nel C++. `EngineText.kt` li traduce con una tabella; un messaggio che non c'è nella tabella passa com'è. Il testo lungo del fallimento di avvio (i tentativi, con i dati tecnici) resta in italiano: è un dato per la diagnosi.
@@ -3548,3 +3548,15 @@ e «JCM800 · classic rock».
 `check_params.py`. Compilazione e JUnit nella CI.
 
 **Da provare.** Le due pagine sul telefono, anche girato; il pulsante in italiano su uno schermo stretto.
+
+## 7z63. Nome dell'app: NAM A2 Jam — FATTO (25/12)
+
+**Cambiato.** L'app si chiamava «NAM A2 on Android». Nome nuovo sotto l'icona, nella barra in alto e nella targa in orizzontale, nel
+percorso delle autorizzazioni, nel rapporto di diagnosi, nel commento delle registrazioni dell'accordatore, nel backup, nel tutorial
+(rigenerato) e nei README. I video vanno in `Film/NAM A2 Jam`; quelli già salvati restano in `Film/NamA2OnAndroid`. L'APK della CI si
+chiama `NamA2Jam-<versione>.apk`.
+
+**Resta com'era.** Pacchetto `org.nama2.android`, quindi l'aggiornamento si installa sopra; progetto Gradle; numero di versione; note
+delle release già uscite. I backup di prima si leggono ancora: il ripristino guarda solo `format` e `version`.
+
+**Verifiche.** `check_strings.py`, `check_params.py`. Non compilato.

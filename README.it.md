@@ -1,4 +1,4 @@
-# NAM A2 on Android
+# NAM A2 Jam
 
 [English](README.md) · **Italiano**
 
@@ -131,7 +131,7 @@ Velocità e tonalità della base restano quelle della prima take (la base è reg
 | **Come funziona** | Rec avvia prima la camera e, quando conferma, la registrazione audio. Dopo Stop il video passa **senza ricodificarsi** in un MP4 con il mix della sessione (AAC 256 kbit/s): lavoro di pochi secondi, qualità della ripresa intatta. |
 | **Sincronia** | I due flussi si allineano con l'orologio monotono (primo campione audio ↔ avvio della camera) più metà ritardo di uscita; ritocco fra −500 e +500 ms dalla finestra del video, ricordato per il telefono. |
 | **Rotazione** | «Ruota 90°» gira l'immagine a quarti di giro (orari), sia nell'anteprima **prima di riprendere** sia nella finestra del video **dopo**, quando controlli la sincronia. Il file esce con la rotazione scelta (la ripresa si somma a quella della camera). Il video non si ricodifica: cambia solo l'orientamento nel file, quindi nessuna perdita di qualità e il video si prepara **una volta sola**, quando premi Salva in Film o Condividi (puoi ruotare quante volte vuoi senza attese; il suono non si rifà). La rotazione si ricorda nella take. |
-| **Salvataggio** | Film/NamA2OnAndroid (si vede nella Galleria, nessun permesso di archiviazione) e Condividi. La take conserva il suo video: «Video» sulla scheda della take lo rigenera con il mix attuale. |
+| **Salvataggio** | Film/NAM A2 Jam (si vede nella Galleria, nessun permesso di archiviazione) e Condividi. La take conserva il suo video: «Video» sulla scheda della take lo rigenera con il mix attuale. |
 
 ## Accordatore
 
@@ -280,7 +280,7 @@ Nam-A2-on-Android/
 ### Opzione A — GitHub Actions (nessuna installazione)
 1. Fai un fork del repository.
 2. Push e pull request eseguono solo i test (nessun APK). Per l'APK: **Actions › CI › Run workflow**; dopo i test compila
-   l'APK di debug: **Artifacts › NamA2OnAndroid-debug-apk**.
+   l'APK di debug: **Artifacts › NamA2Jam-debug-apk**.
 3. Installa l'APK (firmato con la chiave di debug del runner: per aggiornarlo sopra una versione precedente serve la stessa
    chiave, vedi *Firma dell'APK* più sotto).
 

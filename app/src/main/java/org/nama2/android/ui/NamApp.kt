@@ -63,7 +63,7 @@ import org.nama2.android.midi.MidiActionKind
 import org.nama2.android.T
 
 /** Nome dell'app nella barra in alto. */
-internal const val APP_TITLE = "NAM A2 on Android"
+internal const val APP_TITLE = "NAM A2 Jam"
 
 internal object Tab {
     const val RIG = 0

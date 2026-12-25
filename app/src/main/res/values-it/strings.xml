@@ -334,7 +334,7 @@
     <string name="paste_link">Incolla il link</string>
     <string name="pause">Pausa</string>
     <string name="pc_1_first_preset_in">PC 1 = primo global preset. Un Program Change assegnato qui sotto fa solo la sua azione.</string>
-    <string name="permission_was_denied_enable_in">Il permesso è stato negato: abilitalo in Impostazioni › App › NAM A2 on Android › Autorizzazioni › Microfono.</string>
+    <string name="permission_was_denied_enable_in">Il permesso è stato negato: abilitalo in Impostazioni › App › NAM A2 Jam › Autorizzazioni › Microfono.</string>
     <string name="pick_profile_tap_download_file">Scegli un profilo e tocca Download: il file va su NAM %1$s.</string>
     <string name="pick_sound_with_arrows">Scegli un suono con le frecce</string>
     <string name="ping_pong_l_r_bounce">Ping-pong (rimbalzo L/R)</string>
@@ -520,7 +520,7 @@
     <string name="video_not_prepared_0">Video non preparato: %1$s</string>
     <string name="video_not_saved">Video non salvato</string>
     <string name="video_prepared_once_with_chosen">Il video si prepara una volta sola, con la rotazione scelta, e non perde qualità.</string>
-    <string name="video_saved_in_movies_folder">Video salvato in Film/NamA2OnAndroid</string>
+    <string name="video_saved_in_movies_folder">Video salvato in Film/NAM A2 Jam</string>
     <string name="volume_0">Volume di %1$s</string>
     <string name="volume_model_output">Volume (uscita modello)</string>
     <string name="wait">Attendi…</string>
@@ -578,7 +578,7 @@
     <string name="library_from_older_version">salvato da una versione precedente</string>
     <string name="ir_saved_library_load_model_first">IR salvata nella libreria. Carica prima un modello per usarla.</string>
     <string name="send_report">Invia rapporto</string>
-    <string name="report_email_subject">NAM A2 on Android %1$s: rapporto di diagnosi</string>
+    <string name="report_email_subject">NAM A2 Jam %1$s: rapporto di diagnosi</string>
     <string name="report_email_body">Descrivi qui cosa è successo (scheda audio usata, cosa stavi facendo, se capita sempre):\n\n\n(Il rapporto è allegato: contiene i passi del motore audio, le schede collegate e gli errori. Nessun audio e nessun dato personale.)</string>
     <string name="no_email_app_use_save_report">Nessuna app di posta trovata: usa «Salva rapporto» e allegalo a mano</string>
     <string name="profile_saved_models_0_1">«%1$s»: %2$s modelli salvati nella libreria</string>

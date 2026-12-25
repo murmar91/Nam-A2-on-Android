@@ -898,7 +898,7 @@ class RecordingController(
         }
     }
 
-    /** Salva il video in Film/NamA2OnAndroid (visibile nella Galleria) e, con [share], apre la condivisione. */
+    /** Salva il video in Film/NAM A2 Jam (visibile nella Galleria) e, con [share], apre la condivisione. */
     fun saveVideo(share: Boolean, turns: Int? = null) {
         val t = videoTake ?: return
         if (turns != null) {

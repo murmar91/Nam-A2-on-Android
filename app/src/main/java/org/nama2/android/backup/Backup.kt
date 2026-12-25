@@ -132,7 +132,7 @@ object Backup {
             report.irs = entries.count { it.kind == LibKind.IR }
 
             put("manifest.json", MiniJson.write(linkedMapOf(
-                "format" to FORMAT, "version" to VERSION, "app" to "NAM A2 on Android", "appVersion" to appVersion,
+                "format" to FORMAT, "version" to VERSION, "app" to "NAM A2 Jam", "appVersion" to appVersion,
                 "createdAt" to createdAt,
                 "counts" to linkedMapOf("models" to report.models, "irs" to report.irs, "presets" to report.presets),
                 "notIncluded" to listOf("recordedSessions", "audioDevices", "bluetoothDevices", "measuredLatency"),
@@ -340,7 +340,7 @@ object Backup {
         return MiniJson.write(LinkedHashMap(ex).also { it["presets"] = exList + added })
     }
 
-    private const val README = """NAM A2 on Android - backup / backup
+    private const val README = """NAM A2 Jam - backup / backup
 Format: $FORMAT, version $VERSION. A zip file with UTF-8 JSON and the original model (.nam) and impulse response (.wav) files.
 
 manifest.json        format, version, app version, counts

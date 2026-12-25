@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">NAM A2 on Android</string>
+    <string name="app_name" translatable="false">NAM A2 Jam</string>
     <string name="a2_size">A2 size</string>
     <string name="action">Action</string>
     <string name="add_assignment">Add assignment</string>
@@ -335,7 +335,7 @@
     <string name="paste_link">Paste the link</string>
     <string name="pause">Pause</string>
     <string name="pc_1_first_preset_in">PC 1 = first global preset. A Program Change assigned below does only its own action.</string>
-    <string name="permission_was_denied_enable_in">The permission was denied: enable it in Settings › Apps › NAM A2 on Android › Permissions › Microphone.</string>
+    <string name="permission_was_denied_enable_in">The permission was denied: enable it in Settings › Apps › NAM A2 Jam › Permissions › Microphone.</string>
     <string name="pick_profile_tap_download_file">Pick a profile and tap Download: the file goes to NAM %1$s.</string>
     <string name="pick_sound_with_arrows">Pick a sound with the arrows</string>
     <string name="ping_pong_l_r_bounce">Ping-pong (L/R bounce)</string>
@@ -521,7 +521,7 @@
     <string name="video_not_prepared_0">Video not prepared: %1$s</string>
     <string name="video_not_saved">Video not saved</string>
     <string name="video_prepared_once_with_chosen">The video is prepared once, with the chosen rotation, and loses no quality.</string>
-    <string name="video_saved_in_movies_folder">Video saved in Movies/NamA2OnAndroid</string>
+    <string name="video_saved_in_movies_folder">Video saved in Movies/NAM A2 Jam</string>
     <string name="volume_0">Volume of %1$s</string>
     <string name="volume_model_output">Volume (model output)</string>
     <string name="wait">Wait…</string>
@@ -579,7 +579,7 @@
     <string name="library_from_older_version">saved by an earlier version</string>
     <string name="ir_saved_library_load_model_first">IR saved in the library. Load a model first to use it.</string>
     <string name="send_report">Send report</string>
-    <string name="report_email_subject">NAM A2 on Android %1$s: diagnostic report</string>
+    <string name="report_email_subject">NAM A2 Jam %1$s: diagnostic report</string>
     <string name="report_email_body">Describe here what happened (audio interface used, what you were doing, whether it always happens):\n\n\n(The report is attached: it contains the audio engine steps, the connected interfaces and the errors. No audio and no personal data.)</string>
     <string name="no_email_app_use_save_report">No email app found: use “Save report” and attach it by hand</string>
     <string name="profile_saved_models_0_1">«%1$s»: %2$s models saved to the library</string>

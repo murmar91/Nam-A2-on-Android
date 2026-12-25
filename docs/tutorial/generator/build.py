@@ -250,7 +250,7 @@ def layout(caps, lang, out):
             boards[f'{c["id"]}-{i}.dc.html'] = dict(x=(i - 1) * (w + 80), y=y, w=w, h=h, is_interactive=True, title=re.sub('<[^>]+>', '', p['titolo']))
         note[f't{r}'] = dict(x=0, y=y - 300, text=f'{r} · {c["nome"]}', kind='title1', maxW=max(1330, len(c['pagine']) * (w + 80) - 80))
         y += h + 400
-    json.dump({'v': 3, 'createdOnFiles': {'v': 1, 'at': '2026-11-19T12:00:00Z'}, 'title': 'Tutorial NAM A2 on Android', 'launch': {'view': 'canvas'},
+    json.dump({'v': 3, 'createdOnFiles': {'v': 1, 'at': '2026-11-19T12:00:00Z'}, 'title': 'Tutorial NAM A2 Jam', 'launch': {'view': 'canvas'},
                'pages': [], 'boards': boards, 'order': list(boards), 'notes': note, 'designSystems': []}, open(f'{out}/canvas.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 

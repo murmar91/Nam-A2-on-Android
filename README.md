@@ -1,4 +1,4 @@
-# NAM A2 on Android
+# NAM A2 Jam
 
 **English** · [Italiano](README.it.md)
 
@@ -131,7 +131,7 @@ The backing track keeps the speed and key of the first take, since the backing i
 | **How it works** | Rec starts the camera first and, once the camera confirms, the audio recording. After Stop, the video is muxed **without re-encoding** into an MP4 with the session mix (AAC 256 kbit/s): it takes a few seconds and the footage keeps its full quality. |
 | **Sync** | The two streams are aligned using the monotonic clock (first audio sample ↔ camera start) plus half the output delay; fine adjustment from −500 to +500 ms in the video window, remembered per phone. |
 | **Rotation** | "Rotate 90°" rotates the picture clockwise in quarter turns, both in the preview **before recording** and in the video window **afterwards**, when you check the sync. The file is saved with the chosen rotation (on top of the camera's own). The video isn't re-encoded: only the orientation flag in the file changes, so there's no quality loss and the video is prepared **only once**, when you press Save to Movies or Share (you can rotate as often as you like without waiting, and the audio isn't re-rendered). The rotation is saved with the take. |
-| **Saving** | Movies/NamA2OnAndroid (it appears in the Gallery, no storage permission needed) and Share. The take keeps its video: "Video" on the take's card regenerates it with the current mix. |
+| **Saving** | Movies/NAM A2 Jam (it appears in the Gallery, no storage permission needed) and Share. The take keeps its video: "Video" on the take's card regenerates it with the current mix. |
 
 ## Tuner
 
@@ -280,7 +280,7 @@ Nam-A2-on-Android/
 ### Option A — GitHub Actions (nothing to install)
 1. Fork the repository.
 2. Pushes and pull requests only run the tests (no APK). For the APK: **Actions › CI › Run workflow**; after the tests it builds
-   the debug APK: **Artifacts › NamA2OnAndroid-debug-apk**.
+   the debug APK: **Artifacts › NamA2Jam-debug-apk**.
 3. Install the APK (it's signed with the runner's debug key: to install over a previous version you need the same
    key, see *APK signing* below).
 
