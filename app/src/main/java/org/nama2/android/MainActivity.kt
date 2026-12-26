@@ -1231,9 +1231,8 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     )
 
     /**
-     * Suoni di serie (modalità Easy): copia il modello A2 incluso e crea tre preset globali che lo usano. Una volta sola.
-     * Con l'app vuota (nessun preset, nessun modello) li carica subito; se c'è già qualcosa (aggiornamento, prove fatte)
-     * li aggiunge soltanto all'elenco, senza toccare il suono attuale. Chi li ha cancellati non li ritrova.
+     * Suono di partenza: copia il modello A2 incluso e, con l'app vuota (nessun preset, nessun modello), lo carica.
+     * Una volta sola, senza creare preset (§7z61).
      */
     private fun installFactorySounds() {
         if (prefs.getBoolean("factory_v2", false)) return
@@ -1246,15 +1245,11 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         try {
             dir.mkdirs()
             assets.open(FactorySounds.ASSET).use { src -> file.outputStream().use { dst -> src.copyTo(dst) } }
-            val list = FactorySounds.presets(Uri.fromFile(file).toString())
-            list.forEach { presetStore.save(it) }
-            presetsVersion++
             if (fresh) {
-                rig.apply(list[0], scenes) // parametri, modello e scene (si carica come ogni altro)
-                markActive(list[0])
+                rig.apply(FactorySounds.start(Uri.fromFile(file).toString()), scenes) // parametri, modello e scene
                 // app appena installata: nella catena solo i blocchi dell'impostazione di partenza (2/12); gli altri si
                 // rimettono dalla vista Setup della Board
-                hiddenBlocks = (0 until Block.COUNT).toSet() - org.nama2.android.rig.LiveSetup.DEFAULT_PRESENT
+                hiddenBlocks = (0 until Block.ALL).toSet() - org.nama2.android.rig.LiveSetup.DEFAULT_PRESENT
                 saveHiddenBlocks()
             }
         } catch (e: Exception) {
@@ -1873,7 +1868,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
         tuner.recordingReady = false
         val (samples, rate) = tuner.takeRecording() ?: run { message = T.s(R.string.recording_not_available); return }
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
-        val comment = "NAM A2 on Android $version · accordatore cromatico" +
+        val comment = "NAM A2 Jam $version · accordatore cromatico" +
             " · La4 ${tuner.a4.roundToInt()} Hz · ingresso ${inputDev.name} IN${inputChannel + 1}" +
             " · $rate Hz · Android ${Build.VERSION.RELEASE} ${Build.MANUFACTURER} ${Build.MODEL}"
         pendingWav = org.nama2.android.tuner.WavWriter.float32(samples, rate, comment)
@@ -2551,7 +2546,7 @@ class MainActivity : ComponentActivity(), PlayerHost, RigHost, MidiTarget {
     /** Rapporto completo per la diagnosi: app, telefono, schede audio, stato del motore, registri. */
     private fun buildDiagnosticReport(): String = buildString {
         val now = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
-        appendLine("NAM A2 on Android ${appBuild()} · rapporto di diagnosi · $now")
+        appendLine("NAM A2 Jam ${appBuild()} · rapporto di diagnosi · $now")
         appendLine("Telefono: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}), Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("Chip e USB: ${chipAndUsbHostInfo()}")
         appendLine("Motore: ${if (running) "acceso" else "spento"}${if (busy) ", operazione in corso" else ""}")

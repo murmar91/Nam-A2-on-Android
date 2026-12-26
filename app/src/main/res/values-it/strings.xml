@@ -182,6 +182,7 @@
     <string name="format_not_supported_by_this">Formato non supportato da questo telefono (%1$s)</string>
     <string name="format_not_supported_for_m4a">formato non supportato per M4A</string>
     <string name="free_tempo">tempo libero</string>
+    <string name="from_0_1">da %1$s · %2$s</string>
     <string name="front">Frontale</string>
     <string name="full_mix">Mix completo</string>
     <string name="gate_closed">Gate chiuso</string>
@@ -270,6 +271,7 @@
     <string name="move_controllers_expression_pedal_or">Muovi il pedale d\'espressione.</string>
     <string name="move_down">Sposta giù</string>
     <string name="move_up">Sposta su</string>
+    <string name="multi_head">Multi-testina</string>
     <string name="mute_output">Silenzia l\'uscita</string>
     <string name="nam_model_0">Modello NAM %1$s</string>
     <string name="nams_work_in_mono_for">"I NAM lavorano in mono: per il classico \"pedali → ampli → effetti\" mettili prima di Chorus, Phaser, "</string>
@@ -332,7 +334,7 @@
     <string name="paste_link">Incolla il link</string>
     <string name="pause">Pausa</string>
     <string name="pc_1_first_preset_in">PC 1 = primo global preset. Un Program Change assegnato qui sotto fa solo la sua azione.</string>
-    <string name="permission_was_denied_enable_in">Il permesso è stato negato: abilitalo in Impostazioni › App › NAM A2 on Android › Autorizzazioni › Microfono.</string>
+    <string name="permission_was_denied_enable_in">Il permesso è stato negato: abilitalo in Impostazioni › App › NAM A2 Jam › Autorizzazioni › Microfono.</string>
     <string name="pick_profile_tap_download_file">Scegli un profilo e tocca Download: il file va su NAM %1$s.</string>
     <string name="pick_sound_with_arrows">Scegli un suono con le frecce</string>
     <string name="ping_pong_l_r_bounce">Ping-pong (rimbalzo L/R)</string>
@@ -418,7 +420,6 @@
     <string name="s_6_stages">6 stadi</string>
     <string name="s_8_stages">8 stadi</string>
     <string name="same_pedal_will_be_used">Per il wah (in arrivo) si userà lo stesso pedale.</string>
-    <string name="save_diagnostic_report">Salva rapporto di diagnosi</string>
     <string name="save_movies">Salva in Film</string>
     <string name="save_new">Salva nuovo</string>
     <string name="save_report">Salva rapporto</string>
@@ -429,6 +430,7 @@
     <string name="search_bluetooth">Cerca Bluetooth</string>
     <string name="searching">Ricerca…</string>
     <string name="second_only">Solo il secondo</string>
+    <string name="selected">selezionato</string>
     <string name="separate_tracks">Tracce separate</string>
     <string name="series_0_1">"Serie  %1$s → %2$s"</string>
     <string name="session">Sessione</string>
@@ -518,7 +520,7 @@
     <string name="video_not_prepared_0">Video non preparato: %1$s</string>
     <string name="video_not_saved">Video non salvato</string>
     <string name="video_prepared_once_with_chosen">Il video si prepara una volta sola, con la rotazione scelta, e non perde qualità.</string>
-    <string name="video_saved_in_movies_folder">Video salvato in Film/NamA2OnAndroid</string>
+    <string name="video_saved_in_movies_folder">Video salvato in Film/NAM A2 Jam</string>
     <string name="volume_0">Volume di %1$s</string>
     <string name="volume_model_output">Volume (uscita modello)</string>
     <string name="wait">Attendi…</string>
@@ -576,7 +578,7 @@
     <string name="library_from_older_version">salvato da una versione precedente</string>
     <string name="ir_saved_library_load_model_first">IR salvata nella libreria. Carica prima un modello per usarla.</string>
     <string name="send_report">Invia rapporto</string>
-    <string name="report_email_subject">NAM A2 on Android %1$s: rapporto di diagnosi</string>
+    <string name="report_email_subject">NAM A2 Jam %1$s: rapporto di diagnosi</string>
     <string name="report_email_body">Descrivi qui cosa è successo (scheda audio usata, cosa stavi facendo, se capita sempre):\n\n\n(Il rapporto è allegato: contiene i passi del motore audio, le schede collegate e gli errori. Nessun audio e nessun dato personale.)</string>
     <string name="no_email_app_use_save_report">Nessuna app di posta trovata: usa «Salva rapporto» e allegalo a mano</string>
     <string name="profile_saved_models_0_1">«%1$s»: %2$s modelli salvati nella libreria</string>
@@ -1199,4 +1201,7 @@
     <string name="tutorial_hint">Scegli un capitolo e rivedilo quando vuoi.</string>
     <string name="tutorial_open">Rivedi il tutorial</string>
     <string name="place_0_1">%1$s di %2$s</string>
+    <string name="diag_record_hint">Per la diagnosi: suona una corda alla volta. Il file contiene solo il segnale della chitarra che arriva dalla scheda.</string>
+    <string name="support_title">Supportaci</string>
+    <string name="support_coffee">Offrici un caffè</string>
 </resources>

@@ -44,7 +44,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -303,7 +305,19 @@ private fun AmpPlate(host: PlayerHost, block: Int, macro: Int, edit: Boolean, on
                 val side = h < d.of(100.dp, 90.dp, 80.dp) // poca altezza: valore e nome di fianco alla manopola
                 val value = d.of(21f, 25f, 20f)
                 val under = with(LocalDensity.current) { (value * 1.18f).sp.toDp() + d.labelLine.sp.toDp() } + 2.dp
-                val size = if (side) (h - 6.dp).coerceIn(40.dp, 58.dp) else minOf(h - under, w / EasyMacros.COUNT - 12.dp).coerceIn(48.dp, d.of(112.dp, 150.dp, 112.dp))
+                // di fianco: le tre manopole si stringono quanto serve perché valore e nome stiano per intero (non «VOL…»)
+                val fit = if (!side) 0.dp else {
+                    val measurer = rememberTextMeasurer()
+                    val number = wStyle(19f, 19f * 1.1f, FontWeight.Bold)
+                    val caption = wStyle(13.5f, 13.5f * 1.17f, FontWeight.Bold, NeuFonts.condensed, 0.02f)
+                    with(LocalDensity.current) {
+                        fun width(text: String, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
+                        val widest = width(EasyMacros.scaleText(1f), number)
+                        val columns = (0 until EasyMacros.COUNT).sumOf { maxOf(widest, width(EasyMacros.names[it].uppercase(), caption)) }
+                        (w - columns.toDp()) / EasyMacros.COUNT - 5.dp
+                    }
+                }
+                val size = if (side) minOf(h - 6.dp, fit).coerceIn(40.dp, 58.dp) else minOf(h - under, w / EasyMacros.COUNT - 12.dp).coerceIn(48.dp, d.of(112.dp, 150.dp, 112.dp))
                 val read: (Int) -> Float = { host.params[it] }
                 Row(Modifier.fillMaxWidth(), if (side) Arrangement.SpaceBetween else Arrangement.SpaceAround, Alignment.CenterVertically) {
                     for (m in 0 until EasyMacros.COUNT) {
@@ -312,10 +326,10 @@ private fun AmpPlate(host: PlayerHost, block: Int, macro: Int, edit: Boolean, on
                         val text = EasyMacros.scaleText(f)
                         val set: (Float) -> Unit = { nf -> EasyMacros.changes(m, nf, macro).forEach { (id, v) -> host.setParam(id, v) } }
                         val reset = { set(EasyMacros.fraction(m, { Param.DEFAULTS[it] }, macro)) }
-                        if (side) WSideKnob(name, text, f, set, reset, size, 19f, 13.5f, reserve = listOf("10,0"))
+                        if (side) WSideKnob(name, text, f, set, reset, size, 19f, 13.5f, reserve = listOf(EasyMacros.scaleText(1f)))
                         else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             NeuKnob(name, text, f, set, size = size, onReset = reset, showText = false)
-                            WText(text, value, weight = FontWeight.Bold, line = value * 1.18f, align = TextAlign.Center, reserve = listOf("10,0"))
+                            WText(text, value, weight = FontWeight.Bold, line = value * 1.18f, align = TextAlign.Center, reserve = listOf(EasyMacros.scaleText(1f)))
                             WLabel(name)
                         }
                     }

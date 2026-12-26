@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">NAM A2 on Android</string>
+    <string name="app_name" translatable="false">NAM A2 Jam</string>
     <string name="a2_size">A2 size</string>
     <string name="action">Action</string>
     <string name="add_assignment">Add assignment</string>
@@ -183,6 +183,7 @@
     <string name="format_not_supported_by_this">Format not supported by this phone (%1$s)</string>
     <string name="format_not_supported_for_m4a">format not supported for M4A</string>
     <string name="free_tempo">free tempo</string>
+    <string name="from_0_1">from %1$s · %2$s</string>
     <string name="front">Front</string>
     <string name="full_mix">Full mix</string>
     <string name="gate_closed">Gate closed</string>
@@ -271,6 +272,7 @@
     <string name="move_controllers_expression_pedal_or">Move the expression pedal.</string>
     <string name="move_down">Move down</string>
     <string name="move_up">Move up</string>
+    <string name="multi_head">Multi-head</string>
     <string name="mute_output">Mute the output</string>
     <string name="nam_model_0">NAM model %1$s</string>
     <string name="nams_work_in_mono_for">"NAMs work in mono: for the classic \"pedals → amp → effects\" put them before Chorus, Phaser, "</string>
@@ -333,7 +335,7 @@
     <string name="paste_link">Paste the link</string>
     <string name="pause">Pause</string>
     <string name="pc_1_first_preset_in">PC 1 = first global preset. A Program Change assigned below does only its own action.</string>
-    <string name="permission_was_denied_enable_in">The permission was denied: enable it in Settings › Apps › NAM A2 on Android › Permissions › Microphone.</string>
+    <string name="permission_was_denied_enable_in">The permission was denied: enable it in Settings › Apps › NAM A2 Jam › Permissions › Microphone.</string>
     <string name="pick_profile_tap_download_file">Pick a profile and tap Download: the file goes to NAM %1$s.</string>
     <string name="pick_sound_with_arrows">Pick a sound with the arrows</string>
     <string name="ping_pong_l_r_bounce">Ping-pong (L/R bounce)</string>
@@ -419,7 +421,6 @@
     <string name="s_6_stages">6 stages</string>
     <string name="s_8_stages">8 stages</string>
     <string name="same_pedal_will_be_used">The same pedal will be used for the wah (coming soon).</string>
-    <string name="save_diagnostic_report">Save diagnostic report</string>
     <string name="save_movies">Save to Movies</string>
     <string name="save_new">Save new</string>
     <string name="save_report">Save report</string>
@@ -430,6 +431,7 @@
     <string name="search_bluetooth">Search Bluetooth</string>
     <string name="searching">Searching…</string>
     <string name="second_only">Second only</string>
+    <string name="selected">selected</string>
     <string name="separate_tracks">Separate tracks</string>
     <string name="series_0_1">"Series  %1$s → %2$s"</string>
     <string name="session">Session</string>
@@ -519,7 +521,7 @@
     <string name="video_not_prepared_0">Video not prepared: %1$s</string>
     <string name="video_not_saved">Video not saved</string>
     <string name="video_prepared_once_with_chosen">The video is prepared once, with the chosen rotation, and loses no quality.</string>
-    <string name="video_saved_in_movies_folder">Video saved in Movies/NamA2OnAndroid</string>
+    <string name="video_saved_in_movies_folder">Video saved in Movies/NAM A2 Jam</string>
     <string name="volume_0">Volume of %1$s</string>
     <string name="volume_model_output">Volume (model output)</string>
     <string name="wait">Wait…</string>
@@ -577,7 +579,7 @@
     <string name="library_from_older_version">saved by an earlier version</string>
     <string name="ir_saved_library_load_model_first">IR saved in the library. Load a model first to use it.</string>
     <string name="send_report">Send report</string>
-    <string name="report_email_subject">NAM A2 on Android %1$s: diagnostic report</string>
+    <string name="report_email_subject">NAM A2 Jam %1$s: diagnostic report</string>
     <string name="report_email_body">Describe here what happened (audio interface used, what you were doing, whether it always happens):\n\n\n(The report is attached: it contains the audio engine steps, the connected interfaces and the errors. No audio and no personal data.)</string>
     <string name="no_email_app_use_save_report">No email app found: use “Save report” and attach it by hand</string>
     <string name="profile_saved_models_0_1">«%1$s»: %2$s models saved to the library</string>
@@ -1200,4 +1202,7 @@
     <string name="tutorial_hint">Pick a chapter and review it whenever you like.</string>
     <string name="tutorial_open">Open the tutorial</string>
     <string name="place_0_1">%1$s of %2$s</string>
+    <string name="diag_record_hint">For diagnostics: play one string at a time. The file contains only the guitar signal coming from the audio interface.</string>
+    <string name="support_title">Support us</string>
+    <string name="support_coffee">Buy us a coffee</string>
 </resources>

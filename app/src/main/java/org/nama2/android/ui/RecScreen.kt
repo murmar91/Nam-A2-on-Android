@@ -114,10 +114,10 @@ private fun lanes(s: Session): List<LaneInfo> = buildList {
 
 internal fun gainText(g: Float): String = if (g <= 0.001f) "−∞ dB" else {
     val db = 20f * log10(g)
-    (if (db >= 0.05f) "+" else if (db <= -0.05f) "−" else "") + "%.1f dB".format(kotlin.math.abs(db)).replace('.', ',')
+    (if (db >= 0.05f) "+" else if (db <= -0.05f) "−" else "") + "%.1f dB".format(kotlin.math.abs(db))
 }
 
-internal fun ms(v: Float) = "%.1f ms".format(v).replace('.', ',')
+internal fun ms(v: Float) = "%.1f ms".format(v)
 
 /** Lo spazio di un tempo fino a 99 minuti («00:00,0»): il tempo che scorre non sposta quello che gli sta accanto. */
 internal val TIME_RESERVE: String get() = digitsToZero(formatTime(5999.9))
@@ -225,7 +225,7 @@ internal fun studioNote(rc: RecordingController): String {
 /** «da 0:09 · 4:02», o «Layer del loop · 0:18». */
 internal fun takeNote(s: Session, t: Take): String =
     if (t.isLayer) T.s(R.string.loop_layer_subtitle, RecordingController.formatSec(t.segLen.toDouble() / s.rate))
-    else "da ${formatTime(t.start.toDouble() / s.rate, false)} · ${RecordingController.formatSec(t.frames.toDouble() / s.rate)}"
+    else T.s(R.string.from_0_1, formatTime(t.start.toDouble() / s.rate, false), RecordingController.formatSec(t.frames.toDouble() / s.rate))
 
 /** Una sola take accesa fra tante: è in Solo. */
 internal fun isSolo(s: Session, t: Take): Boolean = s.takes.count { !it.mute } == 1 && !t.mute && s.takes.size > 1

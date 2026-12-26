@@ -4,37 +4,25 @@ import org.nama2.android.Block
 import org.nama2.android.Param
 
 /**
- * Suoni di serie: al primo avvio (nessun preset e nessun modello già caricato) l'app copia un modello NAM A2 incluso
- * (A2.nam di NeuralAmpModelerCore, licenza MIT) e crea tre preset globali che lo usano, così la modalità Easy
- * suona subito, senza dover caricare nulla. Nomi in inglese in ogni lingua dell'app (§7z54). Funzioni pure: provate nei test.
+ * Suono di partenza: al primo avvio (nessun preset e nessun modello già caricato) l'app copia un modello NAM A2 incluso
+ * (A2.nam di NeuralAmpModelerCore, licenza MIT) e lo carica, così suona subito. Non crea preset (§7z61).
+ * Funzioni pure: provate nei test.
  */
 object FactorySounds {
     /** Percorso nelle risorse dell'app e nome con cui il modello compare nell'elenco. */
     const val ASSET = "factory/amp_a2.nam"
     const val FILE_NAME = "Amp A2 (di serie).nam"
 
-    private class Sound(val id: String, val name: String, val changes: Map<Int, Float>)
-
-    // NAM 2 spento in tutti: non ha un modello e non fa parte dell'impostazione di partenza (acceso ricomparirebbe vuoto nella Board)
-    private val sounds = listOf(
-        // «Base» è il suono con cui si apre l'app appena installata: acceso solo NAM 1, come nell'impostazione di partenza (2/12)
-        Sound("factory-base", "Amp A2 · base", mapOf(Param.AMP1_ON to 1f, Param.AMP1_IN_DB to 0f, Param.GATE_ON to 0f, Param.AMP2_ON to 0f)),
-        Sound("factory-grinta", "Amp A2 · more grit", mapOf(Param.AMP1_ON to 1f, Param.AMP1_IN_DB to 8f, Param.AMP2_ON to 0f)),
-        Sound(
-            "factory-eco", "Amp A2 · echo and reverb",
-            mapOf(Param.AMP1_ON to 1f, Param.AMP1_IN_DB to 0f, Param.AMP2_ON to 0f, Param.DELAY_ON to 1f, Param.REVERB_ON to 1f),
-        ),
-    )
-
-    /** I preset globali di serie, che puntano al modello [modelUri] nello slot 1 (indice 0). */
-    fun presets(modelUri: String): List<Preset> = sounds.map { s ->
+    /** Il suono con cui si apre l'app appena installata (acceso solo NAM 1), con il modello [modelUri] nello slot 1. */
+    fun start(modelUri: String): Preset {
+        val changes = mapOf(Param.AMP1_ON to 1f, Param.AMP1_IN_DB to 0f, Param.GATE_ON to 0f, Param.AMP2_ON to 0f)
         val params = LinkedHashMap<String, Any?>()
-        for (id in Blocks.BOARD_PARAMS + Blocks.GLOBAL_ONLY) params[id.toString()] = (s.changes[id] ?: Param.DEFAULTS[id]).toDouble()
+        for (id in Blocks.BOARD_PARAMS + Blocks.GLOBAL_ONLY) params[id.toString()] = (changes[id] ?: Param.DEFAULTS[id]).toDouble()
         val data = linkedMapOf<String, Any?>(
             "params" to params,
             "order" to Block.DEFAULT_ORDER,
             "models" to listOf(mapOf("slot" to 0, "uri" to modelUri, "name" to FILE_NAME, "full" to false)),
         )
-        Preset(s.id, PresetKind.GLOBAL, s.name, -1, data)
+        return Preset("factory-base", PresetKind.GLOBAL, "Amp A2", -1, data)
     }
 }

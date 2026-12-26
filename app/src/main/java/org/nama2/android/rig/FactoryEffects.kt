@@ -19,17 +19,17 @@ object FactoryEffects {
     // Delay: tempi in ms coerenti con BPM e suddivisione salvati (così il tap/BPM della UI resta allineato).
     // 1/8 puntato a 120 BPM = 375 ms; 1/4 a 100 BPM = 600 ms.
     private val delays = listOf(
-        fx("dly-edge", "Edge · dotted 1/8", Block.DELAY,
+        fx("dly-edge", "Edge of Pop · dotted 1/8", Block.DELAY,
             Param.DELAY_MODEL to 0f, Param.DELAY_SUBDIV to 1f, Param.DELAY_BPM to 120f, Param.DELAY_TIME_MS to 375f,
             Param.DELAY_FEEDBACK to 0.38f, Param.DELAY_MIX to 0.32f, Param.DELAY_TONE to 0.62f, Param.DELAY_MOD to 0.05f,
             Param.DELAY_MULTI to 0f, Param.DELAY_PING_PONG to 0f, Param.DELAY_DUCK to 0f),
-        fx("dly-edge-stereo", "Edge · wide ping-pong", Block.DELAY,
+        fx("dly-edge-stereo", "Edge of Pop · wide ping-pong", Block.DELAY,
             Param.DELAY_MODEL to 0f, Param.DELAY_SUBDIV to 1f, Param.DELAY_BPM to 124f, Param.DELAY_TIME_MS to 363f,
             Param.DELAY_FEEDBACK to 0.42f, Param.DELAY_MIX to 0.30f, Param.DELAY_TONE to 0.68f, Param.DELAY_PING_PONG to 1f),
-        fx("dly-gilmour", "Gilmour · 1/4 tape", Block.DELAY,
+        fx("dly-gilmour", "Tape · 1/4 notes", Block.DELAY,
             Param.DELAY_MODEL to 2f, Param.DELAY_SUBDIV to 0f, Param.DELAY_BPM to 100f, Param.DELAY_TIME_MS to 600f,
             Param.DELAY_FEEDBACK to 0.34f, Param.DELAY_MIX to 0.30f, Param.DELAY_TONE to 0.40f, Param.DELAY_MOD to 0.25f),
-        fx("dly-gilmour-lungo", "Gilmour · long solo", Block.DELAY,
+        fx("dly-gilmour-lungo", "Long solo tape", Block.DELAY,
             Param.DELAY_MODEL to 2f, Param.DELAY_SUBDIV to 0f, Param.DELAY_BPM to 80f, Param.DELAY_TIME_MS to 750f,
             Param.DELAY_FEEDBACK to 0.45f, Param.DELAY_MIX to 0.34f, Param.DELAY_TONE to 0.35f, Param.DELAY_MOD to 0.3f),
         fx("dly-solo-ducked", "Solo · clean ducking", Block.DELAY,

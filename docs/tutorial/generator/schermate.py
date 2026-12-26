@@ -3,15 +3,15 @@ from kit import *
 from testi import S, L
 import random
 
-N_PRESET = 32
-PRESET = ['Amp A2 · base', 'Amp A2 · more grit', 'Amp A2 · echo and reverb', 'Pink Floyd · solo (HW 412)', 'Pink Floyd · clean rhythm',
-          'JCM800 · classic rock', 'JCM800 hot-rod · dirtier hard rock', 'Wizard 800 · hard rock', 'Edge · chime and dotted delay',
-          'Queen · May-style solo', 'Santana · singing solo', 'Mayer · transparent blues']
+N_PRESET = 30
+PRESET = ['Pinky Fluid · solo (HW 412)', 'Pinky Fluid · clean rhythm',
+          'JCM800 · classic rock', 'JCM800 hot-rod · dirtier hard rock', 'Wizard 800 · hard rock', 'Edge of Pop · chime and dotted delay',
+          'Queentarist · solo', 'San Tana · singing solo', 'Clean Pop Blues']
 
 
 # ------------------------------------------------------------------ Board
 
-def barra_preset(i=0):
+def barra_preset(i=8):
     return (f'<div class="pan row" style="border-radius:22px;padding:8px 10px;gap:8px">{rnd("◀", t="prev")}'
             f'<div class="w1" data-t="nome"><div class="meta el">{S("preset_0_1", i + 1, N_PRESET)}</div><div class="nm el pri" style="font-size:20px;line-height:24px">{PRESET[i]}</div></div>'
             f'{rnd("▶", t="next")}{btn("Preset", t="preset", st="height:40px")}</div>')
@@ -48,7 +48,7 @@ def riga_sezione(nome, dx):
     return f'<div class="row" style="gap:8px;padding:0 4px"><div class="w1 sec">{nome}</div>{dx}</div>'
 
 
-def board(i=0):
+def board(i=8):
     t = [tile('gate', 'Gate', S('threshold'), '-60 dB', True, t='p1'), tile('boost', 'Boost', 'Clean', '+6 dB', False, t='p2'),
          tile('comp', 'Comp', S('simple'), 'Sustain 50%', True, t='p3'), tile('drive', 'Drive', 'Overdrive', 'Gain 5', True, t='p4')]
     return (barra_preset(i) + striscia() + schede() + riga_sezione('Pre', chip(S('board_setup'), t='setup'))
@@ -138,6 +138,18 @@ def imp_buffer():
             + f'<div class="row" style="padding:0 2px">{chip(S("minimum_latency"), t="lat")}</div>')
 
 
+def imp_diagnosi():
+    """In fondo a Impostazioni: le ultime due schede, Motore e Diagnosi."""
+    r = lambda x, d=13, o=1: f'<div class="el" style="font-size:{d}px;line-height:{d * 1.35:.1f}px;opacity:{o}">{x}</div>'
+    v = ',' if testi.lingua == 'it' else '.'
+    motore = (r(f'48000 Hz · buffer 192 (burst 96) · {S("buffer_auto")}') + r(f'{S("exclusive_mmap")} · ~8 ms · xrun 0')
+              + r(S('input_bridge_0_1_2', f'2{v}0', '+3', 0), 12, .7) + r('ADPF attivo · CPU 6 %', 12, .7))
+    return (f'<div class="well col" style="padding:14px;gap:4px"><div class="ct">{S("engine")}</div>{motore}</div>'
+            f'<div class="well col" style="padding:16px;gap:10px" data-t="diag"><div class="ct">{S("diagnostics")}</div>'
+            f'<div class="hint" style="opacity:.75">{S("if_problems_send_report")}</div>'
+            f'<div class="row" style="gap:10px">{btn(S("send_report"), True, t="invia")}{btn(S("save_report"), t="salva")}</div></div>')
+
+
 def dialogo_ingresso():
     body = (f'<div class="col" style="gap:14px"><div class="row">{bar(46, h=12)}</div><div class="row"><span style="font-size:16px;line-height:22px" data-t="esito">{S("ig_low")}</span></div><div style="height:26px"></div></div>')
     return dialog(S('ig_title'), body, [(S('close'), '', 0), (S('ig_apply_0', '+8'), 'app', 0)], top=196)
@@ -148,7 +160,7 @@ def dialogo_ingresso():
 def global_preset():
     rows = ''
     for i, n in enumerate(PRESET[:12]):
-        on = i == 5
+        on = i == 2
         st = 'background:linear-gradient(180deg,#E3C47A,#CBA44F,#B48C3C);border:1.5px solid #F3ECD8;border-radius:8px;color:#15110A;box-shadow:3px 3px 7px #000000E6' if on else 'background:#2A241A;border-radius:8px'
         rows += (f'<div class="row" style="flex:none;height:56px;padding-left:12px;{st}"{T(f"r{i+1}")}>{led(on, 15)}<span class="nm" style="font-size:19px;width:33px;text-align:right;margin:0 11px 0 0;padding-left:7px;color:{"#15110A" if on else SEC}">{i+1}</span>'
                  f'<span class="nm w1" style="font-size:22px;line-height:23px;text-wrap:balance">{n}</span><span style="width:44px;height:56px;display:flex;align-items:center;justify-content:center" data-t="m{i+1}">{ico("more", 22, DARK if on else SEC)}</span></div>')
@@ -185,7 +197,7 @@ def manopole_live():
     return f'<div class="plate row" style="justify-content:space-evenly;padding:14px 8px" data-t="manopole">{ks}</div>'
 
 
-def rig_live(i=5):
+def rig_live(i=2):
     return (f'<div class="col" style="align-items:center;gap:4px;padding-top:2px"><div class="ct" style="font-size:20px;color:#CAA24F">{S("choose_sound")}</div><div class="row" style="width:100%;gap:8px">{rnd("◀", 56, "sprev", fs=19)}'
             f'<div class="w1" style="text-align:center"><div class="nm pri" style="font-size:32px;line-height:33px;text-wrap:balance">{PRESET[i]}</div><div style="opacity:.75;line-height:19px;margin-top:2px">{S("sound_0_1", i + 1, N_PRESET)}</div></div>{rnd("▶", 56, "snext", fs=19)}</div></div>')
 
@@ -237,7 +249,7 @@ def performance():
         return (f'<div class="w1 col{"" if on else " rz"}" style="aspect-ratio:1.05;border-radius:22px;padding:12px;justify-content:space-between;{st}"{T(t)}><div class="row" style="justify-content:space-between"><span style="font-size:15px;font-weight:700;opacity:.8">{l}</span>{led(on, 12)}</div>'
                 f'<div style="font-size:20px;line-height:26px;font-weight:700">{x}</div><div style="font-size:12px;line-height:16px;min-height:16px;opacity:.8">{lunga}</div></div>')
     k = [q('A', n[0], S('perf_long_0', S('tuner')), t='tasto'), q('B', n[1], '', True), q('C', n[2], S('perf_long_0', 'Boost')), q('D', 'Drive', S('perf_long_0', S('perf_preset_plus')))]
-    return (f'<div class="row" style="padding:0 4px"><div class="w1"><div class="nm" style="font-size:26px;line-height:31px">{n[1]}</div><div class="meta">{PRESET[5]}</div></div>{chip(S("perf_edit"), True, "modifica")}</div>{griglia(k, 2)}')
+    return (f'<div class="row" style="padding:0 4px"><div class="w1"><div class="nm" style="font-size:26px;line-height:31px">{n[1]}</div><div class="meta">{PRESET[2]}</div></div>{chip(S("perf_edit"), True, "modifica")}</div>{griglia(k, 2)}')
 
 
 # ------------------------------------------------------------------ MIDI

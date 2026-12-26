@@ -7,7 +7,7 @@ com'è, ingrandita; nell'altro verso la schermata si rimpicciolisce e il riquadr
 La X dell'indice va a ./chiudi: la prende l'app e chiude. Con ?salta (primo accesso) c'è anche «Salta», nell'indice e in ogni pagina.
 """
 import html, os, re
-import build, kit, largo, testi
+import build, kit, testi
 from build import ico
 from kit import CSS, CSS_TUT, DARK, INK
 from pagine import capitoli
@@ -56,14 +56,14 @@ a:focus-visible{outline:3px solid #E0443A;outline-offset:2px}
 .in{max-width:1100px;gap:10px}
 .gruppi{flex-direction:row;gap:18px}.gr,.gr.due{max-height:440px}.gr{flex:1 1 0}.gr.due{flex:1.7 1 0}
 .gg{grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(40px,1fr);gap:7px}.cel{padding:5px 9px;flex-direction:row;align-items:center}.cn{font-size:16.5px;line-height:18px}.gr{gap:6px}.gr.due .gg{grid-template-columns:repeat(2,minmax(0,1fr))}
-.cel.lar{grid-column:auto}.in>.via{display:none}.cima .via{display:flex;height:48px;padding:0 24px}
+.in>.via{display:none}.cima .via{display:flex;height:48px;padding:0 24px}
 }
 @media (min-height:600px) and (orientation:landscape){.in{gap:24px;padding:26px 24px}.cel{padding:14px;flex-direction:column;align-items:flex-start}.cn{font-size:24px;line-height:27px}.cp{font-size:16px;line-height:20px}.gr .sub{font-size:21px;line-height:24px}.gr,.gr.due{max-height:none}}
 '''
 
 JS = '''
 if(location.search==='?salta')document.documentElement.classList.add('primo');
-const $=i=>document.getElementById(i),pag=$('pag'),foto=$('foto'),fuori=$('fuori'),indice=$('indice'),largoCss=$('largo');
+const $=i=>document.getElementById(i),pag=$('pag'),foto=$('foto'),fuori=$('fuori'),indice=$('indice');
 let ora='Main',card=null,stile='';
 function apri(id){
   const t=$('t-'+id);
@@ -72,7 +72,6 @@ function apri(id){
   indice.hidden=!!t;pag.hidden=!t;
   if(!t)return;
   foto.appendChild(t.content.cloneNode(true));
-  largoCss.disabled=t.dataset.w==='390';
   card=foto.querySelector('.card');stile=card.getAttribute('style');
   posa();
 }
@@ -139,10 +138,11 @@ def indice(caps):
     out = ''
     for nome, cc in gruppi:
         celle = ''
-        for c in cc:
+        for k, c in enumerate(cc, 1):
+            lar = ' lar' if k == len(cc) and k % 3 == 2 else ''  # l'ultima chiude la riga
             col = c['colore']
             grad = f'linear-gradient(180deg,{kit.mix(col, "#FFFFFF", .14)},{col} 30%,{col} 60%,{kit.mix(col, "#000000", .14)})'
-            celle += (f'<a class="cel{" lar" if c["largo"] else ""}" href="#{c["id"]}-1" style="background:{grad};color:{c["ink"]}"><span class="cn">{c["nome"]}</span>'
+            celle += (f'<a class="cel{lar}" href="#{c["id"]}-1" style="background:{grad};color:{c["ink"]}"><span class="cn">{c["nome"]}</span>'
                       f'<span class="cp">{len(c["pagine"])} {L("passi", "steps")}</span></a>')
         out += f'<div class="gr{" due" if len(cc) > 3 else ""}"><div class="sub">{nome}</div><div class="gg">{celle}</div></div>'
     via = f'<a class="via" href="#{caps[0]["id"]}-1">{L("Inizia", "Start")} {ico("next", 15, DARK)}</a>'
@@ -166,7 +166,6 @@ def scrivi(lang, br):
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Tutorial</title>
 <style>{FONT}{CSS}{CSS_TUT}{CSS_APP}</style>
-<style id="largo">{largo.CSS_LARGO}{build.CSS_CARD_LARGO}</style>
 </head>
 <body>
 <div class="tex"></div>

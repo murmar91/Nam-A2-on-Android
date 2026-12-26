@@ -252,7 +252,7 @@ class RecordingController(
     fun newSession(): Session {
         stopTransport()
         val now = System.currentTimeMillis()
-        val name = T.s(R.string.recording) + SimpleDateFormat("d MMM HH:mm", Locale.ITALIAN).format(Date(now))
+        val name = T.s(R.string.recording) + SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(now))
         val rate = engineRate()
         val s = Session(id = "s$now", name = name, created = now, rate = rate)
         update(s)
@@ -583,7 +583,7 @@ class RecordingController(
      * sessione corrente: si apre da Studio.
      */
     fun addLoopSession(now: Long, frames: Long, rate: Int, bpm: Double, meter: Int): Session {
-        val s = Sessions.loopSession(now, T.s(R.string.loop_session_name_0, SimpleDateFormat("d MMM HH:mm", Locale.ITALIAN).format(Date(now))),
+        val s = Sessions.loopSession(now, T.s(R.string.loop_session_name_0, SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(now))),
             T.s(R.string.loop_take_name), frames, rate, bpm, meter)
         write(s)
         sessions = (listOf(s) + sessions.filter { it.id != s.id }).sortedByDescending { it.created }
@@ -898,7 +898,7 @@ class RecordingController(
         }
     }
 
-    /** Salva il video in Film/NamA2OnAndroid (visibile nella Galleria) e, con [share], apre la condivisione. */
+    /** Salva il video in Film/NAM A2 Jam (visibile nella Galleria) e, con [share], apre la condivisione. */
     fun saveVideo(share: Boolean, turns: Int? = null) {
         val t = videoTake ?: return
         if (turns != null) {

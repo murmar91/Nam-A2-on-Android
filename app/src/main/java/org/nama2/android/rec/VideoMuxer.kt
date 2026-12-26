@@ -99,9 +99,9 @@ object VideoMuxer {
 
 /** Salvataggio del video finito nella raccolta Film del telefono (si vede nella Galleria), senza permessi. */
 object VideoStore {
-    const val FOLDER = "Movies/NamA2OnAndroid"
+    const val FOLDER = "Movies/NAM A2 Jam"
 
-    /** Copia [file] in Film/NamA2OnAndroid come [displayName] (con .mp4). Restituisce l'indirizzo, o null se non riesce. */
+    /** Copia [file] in Film/NAM A2 Jam come [displayName] (con .mp4). Restituisce l'indirizzo, o null se non riesce. */
     fun saveToMovies(context: Context, file: File, displayName: String): Uri? {
         val resolver = context.contentResolver
         val name = if (displayName.endsWith(".mp4")) displayName else "$displayName.mp4"

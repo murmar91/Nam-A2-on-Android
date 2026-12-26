@@ -1,12 +1,12 @@
 # Tutorial dell'app
 
-11 capitoli e 33 pagine, in italiano e in inglese. Nell'app: `app/src/main/assets/tutorial/it.html` ed `en.html`, aperti da
+11 capitoli e 32 pagine, in italiano e in inglese. Nell'app: `app/src/main/assets/tutorial/it.html` ed `en.html`, aperti da
 `ui/TutorialScreen.kt` (DECISIONI §7z57). Sono file generati: si cambia qui, non lì.
 
 | Che cosa | Dove |
 | --- | --- |
 | Testi, ordine, comandi evidenziati | `generator/pagine.py` (ogni frase ha italiano e inglese affiancati) |
-| Schermate in verticale e in orizzontale | `generator/schermate.py`, `generator/largo.py` |
+| Schermate | `generator/schermate.py` |
 | Pedali, manopole, targa, menu, colori | `generator/kit.py` |
 | Indice e adattamento allo schermo nell'app | `generator/app.py` |
 

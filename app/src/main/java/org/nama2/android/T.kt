@@ -6,7 +6,7 @@ import androidx.annotation.StringRes
 /**
  * Testi dell'interfaccia: un solo punto d'accesso alle risorse `strings.xml` anche fuori da Compose (controller, motore, messaggi).
  * La lingua base è l'inglese (`values/`), l'italiano sta in `values-it/`. Android sceglie in base alla lingua del telefono o a quella
- * impostata per l'app (Impostazioni › App › NAM A2 on Android › Lingua).
+ * impostata per l'app (Impostazioni › App › NAM A2 Jam › Lingua).
  *
  * Nei test sul PC il contesto manca: [s] restituisce allora il nome della risorsa (più gli argomenti), così i test confrontano
  * il nome e non una lingua.

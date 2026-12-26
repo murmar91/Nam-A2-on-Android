@@ -95,8 +95,9 @@ private fun SettingsList(host: PlayerHost) {
         }
         key(open) {
             WScroll(
-                Modifier.weight(1f).fillMaxHeight().wPanel(), gap = d.of(14.dp, 18.dp),
-                padding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                // «Backup e diagnosi» è più fitta sul telefono: ci sta anche «Supportaci» senza scorrere
+                Modifier.weight(1f).fillMaxHeight().wPanel(), gap = if (open == 5) d.of(8.dp, 18.dp) else d.of(14.dp, 18.dp),
+                padding = PaddingValues(start = 16.dp, end = 16.dp, top = if (open == 5) 10.dp else 12.dp, bottom = if (open == 5) 10.dp else 16.dp),
             ) {
                 when (open) {
                     0 -> CardsPart(host)
@@ -104,7 +105,7 @@ private fun SettingsList(host: PlayerHost) {
                     2 -> RatePart(host)
                     3 -> LookPart(host, false)
                     4 -> MidiPart(host)
-                    else -> BackupPart(host)
+                    else -> { BackupPart(host); WSupportStrip(host) }
                 }
             }
         }
@@ -118,18 +119,22 @@ private fun SettingsColumns(host: PlayerHost) {
     fun panel(gap: Dp = 13.dp, content: @Composable ColumnScope.() -> Unit) =
         Column(Modifier.fillMaxWidth().wPanel().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
     val pad = PaddingValues(2.dp)
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        WScroll(Modifier.width(338.dp).fillMaxHeight(), gap = 12.dp, padding = pad) {
-            panel { CardsPart(host) }
-            panel { LevelsPart(host) }
-            panel(6.dp) { EnginePart(host) }
+    // «Supportaci» sotto le tre colonne, che scorrono nello spazio che resta
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WScroll(Modifier.width(338.dp).fillMaxHeight(), gap = 12.dp, padding = pad) {
+                panel { CardsPart(host) }
+                panel { LevelsPart(host) }
+                panel(6.dp) { EnginePart(host) }
+            }
+            WScroll(Modifier.width(396.dp).fillMaxHeight(), gap = 12.dp, padding = pad) {
+                panel { LookPart(host, true) }
+                panel { RatePart(host) }
+                panel { BackupPart(host) }
+            }
+            WScroll(Modifier.weight(1f).fillMaxHeight(), padding = pad) { panel { MidiPart(host) } }
         }
-        WScroll(Modifier.width(396.dp).fillMaxHeight(), gap = 12.dp, padding = pad) {
-            panel { LookPart(host, true) }
-            panel { RatePart(host) }
-            panel { BackupPart(host) }
-        }
-        WScroll(Modifier.weight(1f).fillMaxHeight(), padding = pad) { panel { MidiPart(host) } }
+        WSupportStrip(host, Modifier.padding(horizontal = 2.dp), panel = true)
     }
 }
 
@@ -291,7 +296,7 @@ private fun ColumnScope.BackupPart(host: PlayerHost) {
     }
     WFlow(gap = 9.dp) {
         WBtn(T.s(R.string.send_report), { host.sendDiagnosticReport() }, primary = true)
-        WBtn(T.s(R.string.save_diagnostic_report), { host.saveDiagnosticReport() })
+        WBtn(T.s(R.string.save_report), { host.saveDiagnosticReport() })
     }
 }
 
